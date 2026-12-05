@@ -10,6 +10,28 @@ declare(strict_types=1);
  */
 
 define('DOMO_INSTALLER_ROOT', __DIR__);
+
+// Controllo immediato versione PHP (compatibile anche con PHP 7.x per evitare errori criptici su 'mixed')
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    header('Content-Type: text/html; charset=utf-8');
+    $ver = htmlspecialchars(PHP_VERSION, ENT_QUOTES, 'UTF-8');
+    echo '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+    echo '<title>Domo — Versione PHP non supportata</title><link rel="stylesheet" href="assets/css/app.css"></head>';
+    echo '<body class="auth-body" style="padding:1.5rem 1rem;"><main class="auth-wrap" style="max-width:620px;"><section class="auth-card">';
+    echo '<div class="auth-brand"><img src="assets/icon.svg" alt="Domo" width="44" height="44"><div><h1>Versione PHP non supportata</h1><p>Domo richiede PHP 8.1 o superiore</p></div></div>';
+    echo '<div class="alert alert-danger"><div>Il server sta eseguendo <strong>PHP ' . $ver . '</strong>, mentre Domo utilizza sintassi nativa di <strong>PHP 8.1+</strong> (consigliato <strong>PHP 8.2</strong> o <strong>8.3</strong>).</div></div>';
+    echo '<div class="lookup-result stack-sm"><strong>Come risolvere su Hosting Linux Aruba (1 minuto):</strong>';
+    echo '<ol style="margin:0.35rem 0 0 1.2rem;">';
+    echo '<li>Accedi al <strong>Pannello di Controllo Hosting Aruba</strong> (<code>admin.aruba.it</code>).</li>';
+    echo '<li>Apri <strong>Hosting Linux → Strumenti e Impostazioni → Scegli versione PHP</strong>.</li>';
+    echo '<li>Seleziona <strong>PHP 8.2</strong> o <strong>PHP 8.3</strong> e salva (attendi 1–2 minuti la propagazione).</li>';
+    echo '<li>Ricarica questa pagina (<code>install.php</code>).</li>';
+    echo '</ol></div>';
+    echo '</section></main></body></html>';
+    exit;
+}
+
 $lockFile = DOMO_INSTALLER_ROOT . '/config/install.lock';
 $configFile = DOMO_INSTALLER_ROOT . '/config/config.php';
 
@@ -72,7 +94,7 @@ if (domo_installer_is_locked($lockFile, $configFile)) {
     exit;
 }
 
-function h(mixed $v): string
+function h($v): string
 {
     return htmlspecialchars((string) ($v ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
@@ -171,7 +193,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasFatalReqError) {
     $basePath = trim((string) ($_POST['base_path'] ?? $defaultBasePath));
     if ($basePath === '/') {
         $basePath = '';
-    } elseif ($basePath !== '' && !str_starts_with($basePath, '/')) {
+    } elseif ($basePath !== '' && substr($basePath, 0, 1) !== '/') {
         $basePath = '/' . $basePath;
     }
 
