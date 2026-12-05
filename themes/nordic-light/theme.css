@@ -17,6 +17,7 @@
     --shadow-card: 0 2px 10px rgba(15, 33, 45, 0.05);
     --font-heading: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
     --font-body: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-size-base: 16px;
 
     --domo-bg-app: var(--bg-app);
     --domo-bg-surface: var(--bg-surface);

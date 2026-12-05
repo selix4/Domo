@@ -1,6 +1,6 @@
 /* Domo - Service Worker PWA v7 (Asset 100% locali + 4 Temi + Ricerca Prodotti SSL-safe + AI Context-Aware + Cache Offline + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v10';
-const DOMO_DATA_CACHE = 'domo-data-v10';
+const DOMO_STATIC_CACHE = 'domo-static-v11';
+const DOMO_DATA_CACHE = 'domo-data-v11';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',

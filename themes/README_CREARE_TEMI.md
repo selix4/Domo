@@ -90,6 +90,7 @@ Tutti i componenti di Domo (`assets/css/app.css`) leggono queste CSS Custom Prop
 | `--domo-text-muted` | `--text-muted` | Testo secondario, didascalie, date e placeholder |
 | `--domo-font-heading` | `--font-heading` | Famiglia font per titoli `h1..h4` e valori KPI (solo font locali/di sistema o `.woff2` inclusi nel tema) |
 | `--domo-font-body` | `--font-body` | Famiglia font per tutto il corpo interfaccia |
+| `--domo-font-size-base` | `--font-size-base` | Dimensione minima del testo base: **mai inferiore a `16px`** (protetto da `max(16px, ...)` per prevenire zoom involontari e garantire leggibilità su smartphone) |
 
 ### Accenti e Interazioni
 | Variabile `--domo-*` | Alias breve | Descrizione |
@@ -186,8 +187,9 @@ Non usare mai `@import url('https://fonts.googleapis.com/...')` (bloccato dalla 
    - `--domo-accent-primary-text` su `--domo-accent-primary`: scegli `#ffffff` per accenti scuri/medi, oppure un colore scuro (`#061a24`) se usi accenti molto luminosi (come ciano o giallo/oro).
 2. **Stati semantici sempre riconoscibili:** non sostituire rosso (`--domo-danger`) e ambra (`--domo-warning`) con colori simili al primario neutro: gli utenti si affidano a quei colori per individuare a colpo d'occhio prodotti scaduti, pulizie arretrate e stato offline.
 3. **Desktop (`>= 992px`) e Mobile PWA (`< 992px`):**
-   - Evita di sovrascrivere le media query strutturali di `.sidebar`, `.app-main` e `.bottom-nav` in `theme.css`, così la bottom bar a 5 voci su smartphone (con `safe-area-inset-bottom`) e la sidebar fissa su desktop restano sempre intatte.
-   - Mantieni le altezze touch minime dei controlli (`>= 40px` per bottoni/input, `>= 36px` per le spunte spesa).
+   - **Regola dei `16px` minimi su mobile:** non impostare mai `--font-size-base` sotto `16px` (`1rem`) e non ridurre i campi `<input>`, `<select>` e `<textarea>` sotto `16px` su smartphone (su Safari iOS valori inferiori a `16px` attivano lo zoom automatico indesiderato al tocco).
+   - Evita di sovrascrivere le media query strutturali di `.sidebar`, `.app-main`, `.bottom-nav`, `.data-table` (card verticali su `<= 768px`) e `.modal` (bottom-sheet su `< 640px`) in `theme.css`.
+   - Mantieni le altezze touch minime dei controlli (`>= 44px–48px` per bottoni, input, spunte lista spesa e voci bottom-bar, con etichette `>= 12px`).
 4. **Regole di sicurezza per i pacchetti `.zip` importabili:**
    - Estensioni ammesse: **solo** `.json`, `.css`, `.svg`, `.png`, `.woff2` (max 3 MB, max 30 file).
    - Qualsiasi file `.php`, `.js`, `.html`, `.htaccess`, riferimento URL esterno in CSS o `<script>` / attributo `on*=` dentro un `.svg` causa il rifiuto immediato del pacchetto.

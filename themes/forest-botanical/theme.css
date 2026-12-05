@@ -16,6 +16,7 @@
     --shadow-card: 0 8px 24px rgba(4, 11, 8, 0.45);
     --font-heading: Georgia, "Times New Roman", serif;
     --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-size-base: 16px;
 
     --domo-bg-app: var(--bg-app);
     --domo-bg-surface: var(--bg-surface);

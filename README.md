@@ -36,7 +36,9 @@ Funziona nativamente su **hosting condiviso Linux (Aruba, cPanel, Plesk)**, **VP
 
 ### 1. Hosting Condiviso Linux (Aruba, cPanel, Plesk)
 
-1. Scarica o clona il repository e carica tutti i file nella cartella desiderata del tuo spazio web (es. `/domo` oppure nella root del dominio) via FTP/SFTP.
+> **Deploy automatico da GitHub su Aruba (consigliato):** se vuoi aggiornare automaticamente Domo sul tuo spazio Aruba ad ogni `git push` senza usare client FTP manuali e senza toccare `config.php`, `data/` e `uploads/`, segui la guida dedicata **[docs/DEPLOY_ARUBA_GITHUB.md](docs/DEPLOY_ARUBA_GITHUB.md)** (usa il workflow già pronto `.github/workflows/deploy-aruba.yml`).
+
+1. Scarica o clona il repository e carica tutti i file nella cartella desiderata del tuo spazio web (es. `/domo` oppure nella root del dominio) via FTP/SFTP (oppure attiva il deploy automatico GitHub Actions qui sopra).
 2. Verifica che le cartelle `config/`, `data/` e `uploads/` siano scrivibili (`750` o `755`).
 3. Crea un database MySQL dal pannello del tuo hosting (su Aruba ricevi host `31.11.39.xxx`, nome DB, utente e password) — *oppure scegli **SQLite** nel wizard per partire senza server MySQL*.
 4. Apri nel browser `https://tuodominio.it/domo/install.php`:

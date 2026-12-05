@@ -28,6 +28,8 @@
     --domo-shadow-elevated: 0 14px 34px rgba(15, 33, 45, 0.12);
     --domo-font-heading: var(--font-heading, "Segoe UI", system-ui, -apple-system, sans-serif);
     --domo-font-body: var(--font-body, "Segoe UI", system-ui, -apple-system, sans-serif);
+    --font-size-base: 16px;
+    --domo-font-size-base: max(16px, var(--font-size-base, 16px));
 
     --domo-success: #15803d;
     --domo-success-soft: #dcfce7;
@@ -120,14 +122,29 @@
     box-sizing: border-box;
 }
 
+html {
+    font-size: 16px;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: hidden;
+}
+
 html, body {
     margin: 0;
     padding: 0;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     font-family: var(--domo-font-body);
+    font-size: var(--domo-font-size-base);
     background-color: var(--domo-bg-app);
     color: var(--domo-text-primary);
-    line-height: 1.52;
+    line-height: 1.54;
     -webkit-font-smoothing: antialiased;
+}
+
+img, video, svg {
+    max-width: 100%;
 }
 
 h1, h2, h3, h4 {
@@ -1276,23 +1293,24 @@ code {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 0.2rem;
-    min-height: 56px;
+    gap: 0.22rem;
+    min-height: 54px;
     padding: 0.35rem 0.2rem;
     color: var(--domo-text-muted);
     background: transparent;
     border: none;
     font: inherit;
-    font-size: 0.72rem;
-    font-weight: 600;
+    font-size: 0.75rem;
+    line-height: 1.15;
+    font-weight: 700;
     cursor: pointer;
     text-decoration: none;
 }
 .bottom-nav-item .icon { width: 22px; height: 22px; }
 .bottom-nav-item.is-scan { color: var(--domo-accent-primary); }
 .bottom-nav-item.is-scan .scan-pill {
-    width: 44px;
-    height: 30px;
+    width: 48px;
+    height: 32px;
     border-radius: 999px;
     background: var(--domo-accent-primary);
     color: var(--domo-accent-primary-text);
@@ -1305,13 +1323,19 @@ code {
 @media (max-width: 991.98px) {
     .mobile-only { display: inline-grid; }
     .bottom-nav.mobile-only { display: grid; }
-    .sidebar { transform: translateX(-100%); width: min(84vw, 300px); }
+    .sidebar { transform: translateX(-100%); width: min(86vw, 310px); }
     .sidebar.is-open { transform: translateX(0); }
+    .app-shell, .app-main, .content-wrap, .card {
+        max-width: 100%;
+        min-width: 0;
+    }
     .app-main {
         margin-left: 0;
-        padding-bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 0.75rem);
+        width: 100%;
     }
-    .content-wrap { padding: 0.9rem; }
+    .content-wrap {
+        padding: 0.95rem 0.9rem calc(80px + env(safe-area-inset-bottom, 0px));
+    }
     .grid-2 { grid-template-columns: 1fr; }
     .settings-layout { grid-template-columns: 1fr; gap: 0.85rem; }
     .settings-nav {
@@ -1319,15 +1343,16 @@ code {
         flex-direction: row;
         overflow-x: auto;
         padding: 0.45rem;
-        gap: 0.35rem;
+        gap: 0.4rem;
         -webkit-overflow-scrolling: touch;
     }
     .settings-tab {
-        padding: 0.5rem 0.78rem;
+        min-height: 44px;
+        padding: 0.55rem 0.9rem;
         border-radius: 999px;
         border: 1px solid var(--domo-border-color);
         background: var(--domo-bg-subtle);
-        font-size: 0.84rem;
+        font-size: 0.92rem;
     }
     .settings-tab.is-active {
         background: var(--domo-accent-primary);
@@ -1341,8 +1366,299 @@ code {
     .toast-stack {
         left: 0.75rem;
         right: 0.75rem;
-        bottom: calc(var(--bottom-nav-h) + 0.75rem);
+        bottom: calc(82px + env(safe-area-inset-bottom, 0px));
         max-width: none;
+    }
+}
+
+/* ============================================================================
+ * Smartphone Mobile-First (<= 768px): Tipografia >= 16px, Anti-Zoom iOS,
+ * Touch Targets >= 44px-48px e Tabelle convertite in Card Verticali
+ * ============================================================================ */
+@media (max-width: 767.98px) {
+    body {
+        font-size: 1rem;
+    }
+
+    h1, .topbar-title { font-size: 1.25rem; }
+    h2 { font-size: 1.2rem; }
+    h3 { font-size: 1.08rem; }
+
+    /* Previene zoom automatico su Safari iOS e rende comodi tutti i campi touch */
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+    select,
+    textarea,
+    .input-inline,
+    .select-inline,
+    .field input,
+    .field select,
+    .field textarea,
+    .shopping-add-bar input,
+    .shopping-add-bar select {
+        font-size: 16px !important;
+        min-height: 46px;
+        max-width: 100%;
+    }
+
+    .checkbox-row {
+        min-height: 44px;
+        font-size: 0.96rem;
+        gap: 0.65rem;
+    }
+    .checkbox-row input[type="checkbox"],
+    input[type="checkbox"],
+    input[type="radio"] {
+        width: 22px;
+        height: 22px;
+        flex-shrink: 0;
+    }
+
+    .field label {
+        font-size: 0.94rem;
+    }
+
+    /* Pulsanti e controlli touch >= 44px-48px */
+    .btn {
+        min-height: 46px;
+        padding: 0.65rem 1rem;
+        font-size: 0.96rem;
+    }
+    .btn-sm {
+        min-height: 44px;
+        padding: 0.52rem 0.9rem;
+        font-size: 0.9rem;
+    }
+    .icon-btn,
+    .btn-quick-add {
+        width: 46px;
+        min-width: 46px;
+        height: 46px;
+        min-height: 46px;
+    }
+    .pill {
+        min-height: 42px;
+        padding: 0.5rem 0.92rem;
+        font-size: 0.9rem;
+    }
+    .badge {
+        font-size: 0.8rem;
+        padding: 0.28rem 0.64rem;
+    }
+    .alert,
+    .help-accordion-body,
+    .help-link-inline,
+    .demo-mode-bar,
+    .settings-support-footer {
+        font-size: 0.94rem;
+    }
+
+    /* Card, toolbar e griglie senza overflow orizzontale */
+    .card {
+        width: 100%;
+        padding: 1rem;
+    }
+    .form-grid {
+        grid-template-columns: 1fr;
+        gap: 0.85rem;
+    }
+    .toolbar {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.65rem;
+    }
+    .toolbar-group {
+        width: 100%;
+        gap: 0.55rem;
+    }
+    .toolbar-group > .input-inline,
+    .toolbar-group > .select-inline,
+    .toolbar-group > input[type="search"],
+    .toolbar-group > input[type="text"],
+    .toolbar-group > select {
+        width: 100%;
+        flex: 1 1 100%;
+        min-width: 0 !important;
+    }
+
+    /* Lista Spesa e Dispensa ottimizzate per una sola mano al supermercato */
+    .shopping-add-bar {
+        flex-direction: row;
+        gap: 0.55rem;
+    }
+    .shopping-add-bar input[name="item_name"] {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+    .shopping-add-bar .input-qty,
+    .shopping-add-bar .input-unit {
+        flex: 1 1 44%;
+        width: auto;
+    }
+    .shopping-add-bar select,
+    .shopping-add-bar .select-with-add,
+    .shopping-add-bar button[type="submit"] {
+        flex: 1 1 100%;
+        width: 100%;
+    }
+    .shop-row {
+        padding: 0.8rem 0.85rem;
+        gap: 0.8rem;
+    }
+    .shop-check {
+        width: 44px;
+        height: 44px;
+        font-size: 1.1rem;
+    }
+    .shop-body strong,
+    .pantry-row strong {
+        font-size: 1rem;
+        line-height: 1.3;
+    }
+    .shop-body small,
+    .pantry-row small {
+        font-size: 0.875rem;
+    }
+    .pantry-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.75rem;
+        padding: 0.9rem;
+    }
+    .pantry-controls,
+    .pantry-row > .toolbar-group {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .qty-stepper .icon-btn,
+    .qty-stepper .btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .qty-value {
+        font-size: 1rem;
+        min-width: 68px;
+    }
+
+    /* Tabelle -> Card verticali impilate su smartphone (Catalogo, Storico, Utenti, Impostazioni...) */
+    .table-wrap {
+        overflow-x: visible;
+    }
+    .data-table,
+    .data-table tbody,
+    .data-table tr,
+    .data-table td {
+        display: block;
+        width: 100%;
+    }
+    .data-table thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+    }
+    .data-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    .data-table tbody tr {
+        background: var(--domo-bg-surface);
+        border: 1px solid var(--domo-border-color);
+        border-radius: var(--domo-radius-card);
+        padding: 0.8rem 0.9rem;
+        box-shadow: var(--domo-shadow-card);
+    }
+    .data-table tbody tr:hover {
+        background: var(--domo-bg-surface);
+    }
+    .data-table td {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        text-align: left !important;
+        padding: 0.48rem 0;
+        border-bottom: 1px dashed var(--domo-border-color);
+        font-size: 0.96rem;
+        line-height: 1.4;
+    }
+    .data-table td:last-child {
+        border-bottom: none;
+        padding-bottom: 0.15rem;
+        padding-top: 0.6rem;
+    }
+    .data-table td[data-label]::before {
+        content: attr(data-label);
+        font-size: 0.82rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--domo-text-muted);
+        flex-shrink: 0;
+    }
+    .data-table td[colspan] {
+        display: block;
+        border-bottom: none;
+        padding: 0.4rem 0;
+    }
+    .data-table td[colspan]::before {
+        display: none;
+    }
+    .data-table td .toolbar-group {
+        justify-content: flex-start;
+    }
+
+    /* Card login/install comode su schermi piccoli */
+    .auth-body {
+        padding: 1rem 0.75rem;
+    }
+    .auth-card {
+        padding: 1.25rem 1.05rem;
+    }
+    .theme-gallery {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* ============================================================================
+ * Modali a Schermo Pieno / Bottom-Sheet su Smartphone (< 640px)
+ * ============================================================================ */
+@media (max-width: 639.98px) {
+    .modal-backdrop {
+        align-items: flex-end;
+        padding: 0;
+    }
+    .modal {
+        width: 100% !important;
+        max-width: 100% !important;
+        max-height: 92vh;
+        border-radius: 20px 20px 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        padding: 1.15rem 1rem calc(1.35rem + env(safe-area-inset-bottom, 0px));
+    }
+    .modal-header {
+        margin-bottom: 0.9rem;
+        padding-bottom: 0.65rem;
+        border-bottom: 1px solid var(--domo-border-color);
+    }
+    .modal-header h3 {
+        font-size: 1.12rem;
+    }
+    .modal .toolbar {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+    }
+    .modal .toolbar > .btn {
+        flex: 1 1 44%;
     }
 }
 

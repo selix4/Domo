@@ -215,7 +215,7 @@ $loginThemeVariant = (string) ($loginThemeState['theme']['variant'] ?? 'light');
 <html lang="it" data-theme="<?= domo_e($loginThemeVariant) ?>" data-theme-slug="<?= domo_e($loginThemeSlug) ?>">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0b6e7c">
     <title><?= $firstRun ? 'Configurazione iniziale' : 'Accedi' ?> · <?= domo_e($appName) ?></title>
     <link rel="manifest" href="<?= domo_e(domo_url('manifest.json')) ?>">

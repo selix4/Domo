@@ -514,6 +514,55 @@
         refreshList();
     }
 
+    // ------------------------------------------------------------------------
+    // Tabelle responsive -> Card verticali su smartphone (auto-assegna data-label)
+    // ------------------------------------------------------------------------
+    function annotateResponsiveTable(table) {
+        if (!table || !table.classList || !table.classList.contains('data-table')) return;
+        const headers = Array.from(table.querySelectorAll('thead th')).map((th) => (th.textContent || '').trim());
+        if (!headers.length) return;
+        table.querySelectorAll('tbody tr').forEach((tr) => {
+            const cells = Array.from(tr.children).filter((el) => el.tagName === 'TD');
+            cells.forEach((td, idx) => {
+                if (td.hasAttribute('colspan') || td.hasAttribute('data-label')) return;
+                if (headers[idx]) {
+                    td.setAttribute('data-label', headers[idx]);
+                }
+            });
+        });
+    }
+
+    function initResponsiveTables() {
+        document.querySelectorAll('table.data-table').forEach(annotateResponsiveTable);
+        const root = document.querySelector('.content-wrap') || document.body;
+        if (!root || typeof MutationObserver === 'undefined') return;
+        const obs = new MutationObserver((mutations) => {
+            const touched = new Set();
+            for (const m of mutations) {
+                const tbl = m.target && m.target.closest ? m.target.closest('table.data-table') : null;
+                if (tbl) {
+                    touched.add(tbl);
+                } else if (m.addedNodes && m.addedNodes.length) {
+                    m.addedNodes.forEach((n) => {
+                        if (n.nodeType !== 1) return;
+                        if (n.matches && n.matches('table.data-table')) touched.add(n);
+                        if (n.querySelectorAll) {
+                            n.querySelectorAll('table.data-table').forEach((t) => touched.add(t));
+                        }
+                    });
+                }
+            }
+            touched.forEach(annotateResponsiveTable);
+        });
+        obs.observe(root, { childList: true, subtree: true });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initResponsiveTables);
+    } else {
+        initResponsiveTables();
+    }
+
     window.Domo = {
         url,
         csrfToken,
@@ -525,5 +574,6 @@
         closeModal,
         openQuickLookup,
         openAttachmentsModal,
+        annotateResponsiveTable,
     };
 })();

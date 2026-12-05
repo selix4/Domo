@@ -1,0 +1,82 @@
+name: Deploy automatico Domo su Aruba (FTPS)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Simula il deploy senza caricare file su Aruba (dry-run)"
+        required: false
+        default: false
+        type: boolean
+
+# Evita deploy concorrenti sulla stessa cartella Aruba
+concurrency:
+  group: aruba-ftps-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-aruba:
+    name: Carica aggiornamenti su Hosting Linux Aruba via FTPS
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Verifica configurazione GitHub Secrets Aruba
+        id: check_secrets
+        env:
+          FTP_SERVER: ${{ secrets.ARUBA_FTP_SERVER }}
+          FTP_USER: ${{ secrets.ARUBA_FTP_USER }}
+          FTP_PASS: ${{ secrets.ARUBA_FTP_PASS }}
+          FTP_DIR: ${{ secrets.ARUBA_FTP_DIR }}
+        run: |
+          if [ -z "$FTP_SERVER" ] || [ -z "$FTP_USER" ] || [ -z "$FTP_PASS" ] || [ -z "$FTP_DIR" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Deploy su Aruba saltato: configura i Secrets ARUBA_FTP_SERVER, ARUBA_FTP_USER, ARUBA_FTP_PASS e ARUBA_FTP_DIR (vedi docs/DEPLOY_ARUBA_GITHUB.md)."
+            exit 0
+          fi
+          case "$FTP_DIR" in
+            */) NORMALIZED_DIR="$FTP_DIR" ;;
+            *)  NORMALIZED_DIR="${FTP_DIR}/" ;;
+          esac
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+          echo "server_dir=$NORMALIZED_DIR" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout sorgenti Domo
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: actions/checkout@v4
+
+      - name: Deploy incrementale FTPS su Aruba
+        if: steps.check_secrets.outputs.configured == 'true'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.ARUBA_FTP_SERVER }}
+          username: ${{ secrets.ARUBA_FTP_USER }}
+          password: ${{ secrets.ARUBA_FTP_PASS }}
+          protocol: ftps
+          port: 21
+          # Aruba condiviso usa spesso un certificato TLS wildcard (*.aruba.it) diverso da ftp.tuodominio.it:
+          # 'loose' mantiene la cifratura TLS dell'intera sessione evitando errori di hostname mismatch.
+          security: loose
+          local-dir: ./
+          server-dir: ${{ steps.check_secrets.outputs.server_dir }}
+          dangerous-clean-slate: false
+          dry-run: ${{ inputs.dry_run || false }}
+          log-level: standard
+          exclude: |
+            **/.git*
+            **/.github/**
+            config/config.php
+            config/cacert.pem
+            config/install.lock
+            **/install.lock
+            data/**
+            uploads/**
+            backups/**
+            Dockerfile
+            docker-compose.yml
+            test.php
+            *.log
+            **/.DS_Store
+            **/Thumbs.db

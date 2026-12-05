@@ -22,6 +22,7 @@ declare(strict_types=1);
         <a class="pill" href="#calendario">Calendario (.ics)</a>
         <a class="pill" href="#spesa-dispensa">Barcode, Dispensa &amp; Offline</a>
         <a class="pill" href="#casa-temi">La Mia Casa &amp; Temi</a>
+        <a class="pill" href="#deploy-aruba">Deploy Automatico Aruba</a>
     </div>
 </section>
 
@@ -200,6 +201,30 @@ declare(strict_types=1);
                     <li>Gli amministratori possono esportare un tema in <code>.zip</code> come base per crearne uno personalizzato (seguendo <code>themes/README_CREARE_TEMI.md</code>) e reimportarlo in sicurezza (ammessi solo <code>.json</code>, <code>.css</code>, <code>.svg</code>, <code>.png</code>, <code>.woff2</code>; blocco totale di file <code>.php</code>).</li>
                 </ul>
             </div>
+        </div>
+    </details>
+
+    <!-- 6. DEPLOY AUTOMATICO GITHUB -> ARUBA -->
+    <details class="help-accordion" id="deploy-aruba">
+        <summary>
+            <span>6. Deploy automatico da GitHub su Hosting Linux Aruba (FTPS, senza Docker)</span>
+            <span class="badge badge-primary">GitHub Actions</span>
+        </summary>
+        <div class="help-accordion-body">
+            <p>
+                Puoi aggiornare automaticamente Domo sul tuo spazio web <strong>Aruba</strong> ad ogni <code>git push</code> sul branch <code>main</code> (o con avvio manuale dalla scheda <em>Actions</em>), senza client FTP manuali e senza Docker.
+            </p>
+            <div class="lookup-result stack-sm" style="margin-top:0;">
+                <strong>Configurazione rapida in 3 passi:</strong>
+                <ol>
+                    <li>Apri il tuo repository su GitHub → <strong>Settings → Secrets and variables → Actions → New repository secret</strong>.</li>
+                    <li>Aggiungi i 4 secret: <code>ARUBA_FTP_SERVER</code> (es. <code>ftp.tuodominio.it</code>), <code>ARUBA_FTP_USER</code> (es. <code>12345678@aruba.it</code>), <code>ARUBA_FTP_PASS</code> e <code>ARUBA_FTP_DIR</code> (es. <code>/www.tuodominio.it/domo/</code>).</li>
+                    <li>Il workflow <code>.github/workflows/deploy-aruba.yml</code> carica in FTPS solo i file modificati ed esclude automaticamente <code>config/config.php</code>, <code>config/install.lock</code>, <code>data/</code>, <code>uploads/</code> e <code>backups/</code>.</li>
+                </ol>
+            </div>
+            <p class="muted" style="font-size:0.86rem;">
+                Trovi la guida passo-passo completa (permessi 755/644, certificato FTPS Aruba, PHP 8.2/8.3 e Cron Job) nel file <code>docs/DEPLOY_ARUBA_GITHUB.md</code> del repository.
+            </p>
         </div>
     </details>
 </div>

@@ -16,7 +16,7 @@ if (PHP_VERSION_ID < 80100) {
     http_response_code(500);
     header('Content-Type: text/html; charset=utf-8');
     $ver = htmlspecialchars(PHP_VERSION, ENT_QUOTES, 'UTF-8');
-    echo '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+    echo '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">';
     echo '<title>Domo — Versione PHP non supportata</title><link rel="stylesheet" href="assets/css/app.css"></head>';
     echo '<body class="auth-body" style="padding:1.5rem 1rem;"><main class="auth-wrap" style="max-width:620px;"><section class="auth-card">';
     echo '<div class="auth-brand"><img src="assets/icon.svg" alt="Domo" width="44" height="44"><div><h1>Versione PHP non supportata</h1><p>Domo richiede PHP 8.1 o superiore</p></div></div>';
@@ -83,7 +83,7 @@ function domo_installer_is_locked(string $lockFile, string $configFile): bool
 if (domo_installer_is_locked($lockFile, $configFile)) {
     http_response_code(403);
     header('Content-Type: text/html; charset=utf-8');
-    echo '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">';
+    echo '<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">';
     echo '<title>Domo — Installazione completata</title><link rel="stylesheet" href="assets/css/app.css"></head>';
     echo '<body class="auth-body"><main class="auth-wrap"><section class="auth-card">';
     echo '<h1>Installazione bloccata</h1>';
@@ -404,7 +404,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasFatalReqError) {
 <html lang="it">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Installazione guidata · Domo</title>
     <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
     <link rel="stylesheet" href="assets/css/app.css">

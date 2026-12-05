@@ -69,7 +69,7 @@ if (count($mobileQuickNav) < 4) {
       data-sidebar-style="<?= domo_e($themeSidebarStyle) ?>">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="csrf-token" content="<?= domo_e($csrfToken) ?>">
     <meta name="domo-base" content="<?= domo_e($baseUrl) ?>">
     <meta name="theme-color" content="<?= domo_e($themeColorHex) ?>">
