@@ -220,7 +220,7 @@ $loginThemeVariant = (string) ($loginThemeState['theme']['variant'] ?? 'light');
     <title><?= $firstRun ? 'Configurazione iniziale' : 'Accedi' ?> · <?= domo_e($appName) ?></title>
     <link rel="manifest" href="<?= domo_e(domo_url('manifest.json')) ?>">
     <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icon.svg')) ?>">
-    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css')) ?>">
+    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/css/app.css') ?: '12'))) ?>">
     <link rel="stylesheet" href="<?= domo_e(domo_url('themes/' . $loginThemeSlug . '/theme.css')) ?>">
 </head>
 <body class="auth-body">

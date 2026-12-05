@@ -1,6 +1,6 @@
 /* Domo - Service Worker PWA v7 (Asset 100% locali + 4 Temi + Ricerca Prodotti SSL-safe + AI Context-Aware + Cache Offline + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v11';
-const DOMO_DATA_CACHE = 'domo-data-v11';
+const DOMO_STATIC_CACHE = 'domo-static-v12';
+const DOMO_DATA_CACHE = 'domo-data-v12';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
@@ -66,21 +66,19 @@ self.addEventListener('fetch', (event) => {
         return;
     }
 
-    // 1. Asset statici e fogli stile temi: stale-while-revalidate
+    // 1. Asset statici e fogli stile temi: network-first con fallback immediato alla cache offline
+    // (evita che lo smartphone resti bloccato su vecchi CSS/JS dopo un aggiornamento)
     if (url.pathname.includes('/assets/') || url.pathname.includes('/themes/') || url.pathname.endsWith('/manifest.json')) {
         event.respondWith(
-            caches.match(req).then((cached) => {
-                const netFetch = fetch(req)
-                    .then((res) => {
-                        if (res && res.status === 200) {
-                            const copy = res.clone();
-                            caches.open(DOMO_STATIC_CACHE).then((cache) => cache.put(req, copy));
-                        }
-                        return res;
-                    })
-                    .catch(() => cached);
-                return cached || netFetch;
-            })
+            fetch(req)
+                .then((res) => {
+                    if (res && res.status === 200) {
+                        const copy = res.clone();
+                        caches.open(DOMO_STATIC_CACHE).then((cache) => cache.put(req, copy));
+                    }
+                    return res;
+                })
+                .catch(() => caches.match(req, { ignoreSearch: true }))
         );
         return;
     }

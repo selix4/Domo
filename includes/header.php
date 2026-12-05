@@ -80,7 +80,7 @@ if (count($mobileQuickNav) < 4) {
     <link rel="manifest" href="<?= domo_e(domo_url('manifest.json')) ?>">
     <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icon.svg')) ?>">
     <link rel="apple-touch-icon" href="<?= domo_e(domo_url('assets/icon.svg')) ?>">
-    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css')) ?>">
+    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/css/app.css') ?: '12'))) ?>">
     <link rel="stylesheet" id="domoThemeCss" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
     <link rel="stylesheet" id="domoCustomCss" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">
 </head>
