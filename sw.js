@@ -1,6 +1,6 @@
 /* Domo - Service Worker PWA v7 (Asset 100% locali + 4 Temi + Ricerca Prodotti SSL-safe + AI Context-Aware + Cache Offline + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v9';
-const DOMO_DATA_CACHE = 'domo-data-v9';
+const DOMO_STATIC_CACHE = 'domo-static-v10';
+const DOMO_DATA_CACHE = 'domo-data-v10';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
@@ -54,6 +54,15 @@ self.addEventListener('fetch', (event) => {
 
     const url = new URL(req.url);
     if (url.origin !== self.location.origin) {
+        return;
+    }
+
+    // Non intercettare mai le pagine di autenticazione o installazione
+    if (
+        url.pathname.endsWith('/login.php')
+        || url.pathname.endsWith('/logout.php')
+        || url.pathname.endsWith('/install.php')
+    ) {
         return;
     }
 

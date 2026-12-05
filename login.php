@@ -9,6 +9,8 @@ require_once __DIR__ . '/includes/helpers.php';
 require_once __DIR__ . '/auth/rate_limit.php';
 
 domo_start_session();
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 // Se gia autenticato, vai alla pagina di default dell'utente
 $existingUser = domo_current_user();

@@ -8,6 +8,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/includes/helpers.php';
 
 domo_start_session();
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     domo_require_csrf(false);
