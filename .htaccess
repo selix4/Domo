@@ -1,0 +1,71 @@
+# =============================================================================
+# Domo - Configurazione Apache Hardened per Shared Hosting Linux (Aruba)
+# =============================================================================
+
+AddDefaultCharset UTF-8
+DirectoryIndex index.php
+
+# Disabilita listing directory e content negotiation ambigua
+Options -Indexes -MultiViews
+
+# -----------------------------------------------------------------------------
+# 1. Protezione directory interne, allegati e file sensibili
+# -----------------------------------------------------------------------------
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Forza HTTPS in produzione (decommenta su Aruba quando il certificato SSL e attivo)
+    # RewriteCond %{HTTPS} !=on
+    # RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
+    # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+    # Blocca accesso diretto via web a directory interne, dati SQLite, allegati e backup
+    RewriteRule ^(config|auth|includes|sql|backups|data|uploads)(/|$) - [F,L,NC]
+
+    # Blocca accesso diretto a file/directory nascosti (.git, .env, .htaccess) eccetto .well-known
+    RewriteRule ^\.(?!well-known(/|$)) - [F,L]
+
+    # Blocca eventuali file JSON di backup/stato caricati nella root (lascia accessibile manifest.json)
+    RewriteRule ^(domo_backup_.*|backup.*|cron_last_run)\.json$ - [F,L,NC]
+</IfModule>
+
+# Blocco aggiuntivo per estensioni e file sensibili anche senza mod_rewrite
+<FilesMatch "(^(\.ht|\.env|\.git)|(\.(sql|sqlite|sqlite3|db|bak|backup|log|ini|sh|md|lock))$|^(config(\.example)?\.php|db\.php|composer\.(json|lock)|domo_backup_.*\.json))$">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# -----------------------------------------------------------------------------
+# 2. Intestazioni HTTP di sicurezza e CSP restrittiva (zero CDN esterni)
+# -----------------------------------------------------------------------------
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # Fotocamera consentita solo allo stesso origin per il lettore barcode locale
+    Header always set Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+    # CSP restrittiva: script, stili, font e chiamate API esclusivamente da 'self' (nessun CDN esterno)
+    Header always set Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+
+    # Evita caching aggressivo del Service Worker per aggiornamenti PWA affidabili
+    <Files "sw.js">
+        Header set Cache-Control "no-cache, no-store, must-revalidate"
+    </Files>
+</IfModule>
+
+# -----------------------------------------------------------------------------
+# 3. MIME types PWA e compressione statica
+# -----------------------------------------------------------------------------
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest .json
+    AddType text/calendar .ics
+</IfModule>
+
+<IfModule mod_deflate.c>
+    AddOutputFilterByType DEFLATE text/html text/plain text/css application/javascript application/json application/manifest+json image/svg+xml
+</IfModule>

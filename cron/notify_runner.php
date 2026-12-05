@@ -1,0 +1,638 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Modulo H: Script Cron Notifiche Multi-Canale (Aruba CLI o HTTP protetto da chiave).
+ *
+ * Utilizzo su Aruba Cron Job (CLI):
+ *   php /web/htdocs/www.tuodominio.it/home/domo/cron/notify_runner.php
+ *
+ * Utilizzo via ping HTTP (cron esterno gratuito o Aruba HTTP):
+ *   https://tuodominio.it/domo/cron/notify_runner.php?key=<security.cron_secret>
+ *
+ * Puo essere incluso come libreria di invio definendo DOMO_NOTIFY_LIB_ONLY = true.
+ */
+
+require_once dirname(__DIR__) . '/includes/helpers.php';
+
+/**
+ * Effettua HTTP POST JSON/form (compatibile con Aruba cURL / allow_url_fopen).
+ *
+ * @param array<string, string> $headers
+ * @return array{ok: bool, status: int, body: string, error: string}
+ */
+function domo_notify_http_request(string $method, string $url, ?string $payload = null, array $headers = []): array
+{
+    $timeout = max(4, (int) domo_config('external_apis.timeout_seconds', 8));
+
+    if (function_exists('curl_init')) {
+        $opts = [
+            CURLOPT_URL => $url,
+            CURLOPT_CUSTOMREQUEST => strtoupper($method),
+            CURLOPT_CONNECTTIMEOUT => $timeout,
+            CURLOPT_TIMEOUT => $timeout,
+            CURLOPT_HTTPHEADER => $headers,
+        ];
+        if ($payload !== null) {
+            $opts[CURLOPT_POSTFIELDS] = $payload;
+        }
+        $res = domo_curl_exec($opts);
+        return [
+            'ok' => $res['ok'],
+            'status' => $res['status'],
+            'body' => $res['body'],
+            'error' => $res['error'],
+        ];
+    }
+
+    if (ini_get('allow_url_fopen')) {
+        $ctx = stream_context_create([
+            'http' => [
+                'method' => strtoupper($method),
+                'header' => implode("\r\n", $headers) . "\r\n",
+                'content' => $payload ?? '',
+                'timeout' => $timeout,
+                'ignore_errors' => true,
+            ],
+        ]);
+        $body = @file_get_contents($url, false, $ctx);
+        $status = 200;
+        if (isset($http_response_header[0]) && preg_match('/\s(\d{3})\s/', $http_response_header[0], $m)) {
+            $status = (int) $m[1];
+        }
+        if ($body === false) {
+            return ['ok' => false, 'status' => 0, 'body' => '', 'error' => 'Errore stream HTTP.'];
+        }
+        return [
+            'ok' => $status >= 200 && $status < 300,
+            'status' => $status,
+            'body' => (string) $body,
+            'error' => $status >= 200 && $status < 300 ? '' : "HTTP {$status}",
+        ];
+    }
+
+    return ['ok' => false, 'status' => 0, 'body' => '', 'error' => 'Ne cURL ne allow_url_fopen disponibili su questo server.'];
+}
+
+/**
+ * Invia una email tramite PHP mail() oppure socket SMTP autenticato (Aruba SSL/TLS).
+ *
+ * @return array{ok: bool, error: string}
+ */
+function domo_dispatch_email(string $to, string $subject, string $body): array
+{
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        return ['ok' => false, 'error' => 'Indirizzo email destinatario non valido.'];
+    }
+
+    $transport = (string) domo_config('notifications.mail.transport', 'mail');
+    $fromEmail = (string) domo_config('notifications.mail.from_email', 'noreply@localhost');
+    $fromName = (string) domo_config('notifications.mail.from_name', 'Domo');
+    $encodedSubject = '=?UTF-8?B?' . base64_encode($subject) . '?=';
+
+    if ($transport === 'smtp') {
+        $host = (string) domo_config('notifications.mail.smtp_host', '');
+        $port = (int) domo_config('notifications.mail.smtp_port', 465);
+        $enc = strtolower((string) domo_config('notifications.mail.smtp_encryption', 'ssl'));
+        $user = (string) domo_config('notifications.mail.smtp_user', '');
+        $pass = (string) domo_config('notifications.mail.smtp_pass', '');
+
+        if ($host === '' || $user === '' || $pass === '') {
+            return ['ok' => false, 'error' => 'Parametri SMTP incompleti in config/config.php.'];
+        }
+
+        $remote = ($enc === 'ssl' ? 'ssl://' : '') . $host . ':' . $port;
+        $fp = @stream_socket_client($remote, $errno, $errstr, 8);
+        if (!$fp) {
+            return ['ok' => false, 'error' => "Connessione SMTP fallita: {$errstr} ({$errno})"];
+        }
+        stream_set_timeout($fp, 8);
+
+        $read = static function ($sock): string {
+            $resp = '';
+            while (($line = fgets($sock, 515)) !== false) {
+                $resp .= $line;
+                if (isset($line[3]) && $line[3] === ' ') {
+                    break;
+                }
+            }
+            return $resp;
+        };
+        $send = static function ($sock, string $cmd) use ($read): string {
+            fwrite($sock, $cmd . "\r\n");
+            return $read($sock);
+        };
+
+        $read($fp);
+        $send($fp, 'EHLO domo.local');
+        if ($enc === 'tls') {
+            $send($fp, 'STARTTLS');
+            @stream_socket_enable_crypto($fp, true, STREAM_CRYPTO_METHOD_TLS_CLIENT);
+            $send($fp, 'EHLO domo.local');
+        }
+        $send($fp, 'AUTH LOGIN');
+        $send($fp, base64_encode($user));
+        $authResp = $send($fp, base64_encode($pass));
+        if (!str_starts_with($authResp, '235')) {
+            fclose($fp);
+            return ['ok' => false, 'error' => 'Autenticazione SMTP rifiutata.'];
+        }
+
+        $send($fp, "MAIL FROM:<{$fromEmail}>");
+        $send($fp, "RCPT TO:<{$to}>");
+        $send($fp, 'DATA');
+
+        $rawMsg = "From: {$fromName} <{$fromEmail}>\r\n"
+            . "To: <{$to}>\r\n"
+            . "Subject: {$encodedSubject}\r\n"
+            . "MIME-Version: 1.0\r\n"
+            . "Content-Type: text/plain; charset=UTF-8\r\n\r\n"
+            . $body . "\r\n.";
+        $dataResp = $send($fp, $rawMsg);
+        $send($fp, 'QUIT');
+        fclose($fp);
+
+        return str_starts_with($dataResp, '250')
+            ? ['ok' => true, 'error' => '']
+            : ['ok' => false, 'error' => 'Invio SMTP fallito: ' . trim($dataResp)];
+    }
+
+    $headers = [
+        'MIME-Version: 1.0',
+        'Content-Type: text/plain; charset=UTF-8',
+        "From: {$fromName} <{$fromEmail}>",
+    ];
+    $sent = @mail($to, $encodedSubject, $body, implode("\r\n", $headers));
+    return $sent
+        ? ['ok' => true, 'error' => '']
+        : ['ok' => false, 'error' => 'PHP mail() non ha accettato il messaggio (verifica SMTP in locale o pannello Aruba).'];
+}
+
+/**
+ * Invia un messaggio tramite Telegram Bot API.
+ *
+ * @return array{ok: bool, error: string}
+ */
+function domo_dispatch_telegram(string $botToken, string $chatId, string $text): array
+{
+    $token = trim($botToken) !== '' ? trim($botToken) : trim((string) domo_config('notifications.telegram.default_bot_token', ''));
+    $chat = trim($chatId);
+
+    if ($token === '' || $chat === '') {
+        return ['ok' => false, 'error' => 'Bot Token o Chat ID Telegram mancanti.'];
+    }
+
+    $url = 'https://api.telegram.org/bot' . rawurlencode($token) . '/sendMessage';
+    $payload = json_encode([
+        'chat_id' => $chat,
+        'text' => $text,
+        'disable_web_page_preview' => true,
+    ], JSON_UNESCAPED_UNICODE);
+
+    $res = domo_notify_http_request('POST', $url, (string) $payload, ['Content-Type: application/json']);
+    return $res['ok']
+        ? ['ok' => true, 'error' => '']
+        : ['ok' => false, 'error' => 'Telegram API: ' . ($res['error'] ?: $res['body'])];
+}
+
+/**
+ * Invia una notifica WhatsApp modulare (CallMeBot, WhatsApp Cloud API o Webhook).
+ *
+ * @param array<string, mixed> $settings
+ * @return array{ok: bool, error: string}
+ */
+function domo_dispatch_whatsapp(array $settings, string $title, string $message): array
+{
+    $provider = (string) ($settings['whatsapp_provider'] ?: domo_config('notifications.whatsapp.default_provider', 'none'));
+    $recipient = preg_replace('/[^\d+]/', '', (string) ($settings['whatsapp_recipient'] ?? ''));
+    $apiKey = trim((string) ($settings['whatsapp_api_key'] ?? ''));
+    $webhookUrl = trim((string) ($settings['whatsapp_webhook_url'] ?: domo_config('notifications.whatsapp.default_webhook_url', '')));
+    $fullText = $title . "\n" . $message;
+
+    if ($provider === 'callmebot') {
+        if ($recipient === '' || $apiKey === '') {
+            return ['ok' => false, 'error' => 'CallMeBot richiede numero telefono e API key.'];
+        }
+        $url = 'https://api.callmebot.com/whatsapp.php?phone=' . rawurlencode($recipient)
+            . '&text=' . rawurlencode($fullText)
+            . '&apikey=' . rawurlencode($apiKey);
+        $res = domo_notify_http_request('GET', $url);
+        return ['ok' => $res['ok'], 'error' => $res['error']];
+    }
+
+    if ($provider === 'cloud_api') {
+        $token = $apiKey !== '' ? $apiKey : (string) domo_config('notifications.whatsapp.cloud_api_token', '');
+        $phoneId = (string) domo_config('notifications.whatsapp.cloud_api_phone_number_id', '');
+        $toDigits = preg_replace('/\D+/', '', (string) $recipient);
+        if ($token === '' || $phoneId === '' || $toDigits === '') {
+            return ['ok' => false, 'error' => 'Configurazione WhatsApp Cloud API incompleta.'];
+        }
+        $url = "https://graph.facebook.com/v19.0/{$phoneId}/messages";
+        $payload = json_encode([
+            'messaging_product' => 'whatsapp',
+            'to' => $toDigits,
+            'type' => 'text',
+            'text' => ['body' => $fullText],
+        ], JSON_UNESCAPED_UNICODE);
+        $res = domo_notify_http_request('POST', $url, (string) $payload, [
+            'Content-Type: application/json',
+            'Authorization: Bearer ' . $token,
+        ]);
+        return ['ok' => $res['ok'], 'error' => $res['error']];
+    }
+
+    if ($provider === 'webhook') {
+        if ($webhookUrl === '' || !filter_var($webhookUrl, FILTER_VALIDATE_URL)) {
+            return ['ok' => false, 'error' => 'URL Webhook WhatsApp non valido.'];
+        }
+        $payload = json_encode([
+            'app' => 'Domo',
+            'recipient' => $recipient,
+            'title' => $title,
+            'message' => $message,
+            'sent_at' => domo_now(),
+        ], JSON_UNESCAPED_UNICODE);
+        $headers = ['Content-Type: application/json'];
+        if ($apiKey !== '') {
+            $headers[] = 'Authorization: Bearer ' . $apiKey;
+        }
+        $res = domo_notify_http_request('POST', $webhookUrl, (string) $payload, $headers);
+        return ['ok' => $res['ok'], 'error' => $res['error']];
+    }
+
+    return ['ok' => false, 'error' => 'Nessun provider WhatsApp selezionato.'];
+}
+
+/**
+ * Dispatcher Web Push leggero (richiede endpoint sottoscrizione salvato dal browser e VAPID).
+ * Nota: la cifratura payload RFC 8291 richiede openssl/lib dedicata; qui esegue un tickle push
+ * autenticato/compatibile quando configurato e traccia l'esito nei log.
+ *
+ * @return array{ok: bool, error: string}
+ */
+function domo_dispatch_webpush(?string $subscriptionJson): array
+{
+    if ($subscriptionJson === null || trim($subscriptionJson) === '') {
+        return ['ok' => false, 'error' => 'Nessun dispositivo Web Push sottoscritto per questo utente.'];
+    }
+    $sub = json_decode($subscriptionJson, true);
+    $endpoint = is_array($sub) ? (string) ($sub['endpoint'] ?? '') : '';
+    if ($endpoint === '' || !filter_var($endpoint, FILTER_VALIDATE_URL)) {
+        return ['ok' => false, 'error' => 'Endpoint Web Push non valido.'];
+    }
+
+    $vapidPublic = trim((string) domo_config('notifications.webpush.vapid_public_key', ''));
+    $vapidPrivate = trim((string) domo_config('notifications.webpush.vapid_private_key', ''));
+    if ($vapidPublic === '' || $vapidPrivate === '') {
+        return ['ok' => false, 'error' => 'Chiavi VAPID non configurate in config/config.php.'];
+    }
+
+    // Invio push tickle (il Service Worker sw.js mostra comunque la notifica di default di Domo)
+    $res = domo_notify_http_request('POST', $endpoint, '', [
+        'TTL: 3600',
+        'Content-Length: 0',
+    ]);
+    return $res['ok']
+        ? ['ok' => true, 'error' => '']
+        : ['ok' => false, 'error' => 'Web Push endpoint ha risposto ' . ($res['error'] ?: 'errore') . ' (per payload cifrati installare minishlink/web-push).'];
+}
+
+// ============================================================================
+// ESECUZIONE CRON (solo quando invocato direttamente da CLI o HTTP)
+// ============================================================================
+if (defined('DOMO_NOTIFY_LIB_ONLY') && DOMO_NOTIFY_LIB_ONLY === true) {
+    return;
+}
+
+$isCli = (PHP_SAPI === 'cli');
+if (!$isCli) {
+    if (!(bool) domo_config('security.allow_http_cron', true)) {
+        http_response_code(403);
+        echo 'HTTP cron disabilitato.';
+        exit;
+    }
+    $expected = (string) domo_config('security.cron_secret', '');
+    $provided = (string) ($_GET['key'] ?? $_SERVER['HTTP_X_CRON_KEY'] ?? '');
+    if (
+        $expected === '' ||
+        $expected === 'SOSTITUISCI_CON_CHIAVE_SEGRETA_CASUALE_LUNGA' ||
+        $provided === '' ||
+        !hash_equals($expected, $provided)
+    ) {
+        http_response_code(403);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => false, 'error' => 'Chiave cron non valida o non configurata.']);
+        exit;
+    }
+}
+
+$pdo = domo_db();
+$today = date('Y-m-d');
+$nowTime = date('H:i:s');
+
+/**
+ * Verifica se l'ora corrente rientra nelle quiet hours configurate.
+ */
+function domo_in_quiet_hours(?string $start, ?string $end, string $nowTime): bool
+{
+    if (!$start || !$end) {
+        return false;
+    }
+    if ($start <= $end) {
+        return $nowTime >= $start && $nowTime <= $end;
+    }
+    // Fascia notturna a cavallo di mezzanotte (es. 22:00 -> 07:30)
+    return $nowTime >= $start || $nowTime <= $end;
+}
+
+/**
+ * Controlla se un evento e gia stato inviato oggi su un canale per quell'utente.
+ */
+function domo_already_notified_today(PDO $pdo, int $userId, string $channel, string $eventKey, string $today): bool
+{
+    $stmt = $pdo->prepare(
+        "SELECT 1 FROM notification_logs
+         WHERE user_id = :uid AND channel = :ch AND event_key = :ek AND sent_date = :dt AND status = 'sent'
+         LIMIT 1"
+    );
+    $stmt->execute([
+        ':uid' => $userId,
+        ':ch' => $channel,
+        ':ek' => $eventKey,
+        ':dt' => $today,
+    ]);
+    return (bool) $stmt->fetchColumn();
+}
+
+/**
+ * Registra l'esito di un invio nella tabella notification_logs (upsert sicuro SQLite + MySQL).
+ */
+function domo_record_notification_log(
+    PDO $pdo,
+    int $userId,
+    string $channel,
+    string $domain,
+    int $refId,
+    string $eventKey,
+    string $today,
+    string $status,
+    string $title,
+    string $message,
+    string $errorMsg = ''
+): void {
+    $now = domo_now();
+    if (domo_db_driver() === 'sqlite') {
+        $sql = 'INSERT INTO notification_logs
+                    (user_id, channel, event_domain, event_ref_id, event_key, sent_date, status, title, message, error_message, created_at)
+                VALUES
+                    (:uid, :ch, :dom, :ref, :ek, :dt, :st, :title, :msg, :err, :now)
+                ON CONFLICT(user_id, channel, event_key, sent_date) DO UPDATE SET
+                    status = excluded.status,
+                    title = excluded.title,
+                    message = excluded.message,
+                    error_message = excluded.error_message';
+    } else {
+        $sql = 'INSERT INTO notification_logs
+                    (user_id, channel, event_domain, event_ref_id, event_key, sent_date, status, title, message, error_message, created_at)
+                VALUES
+                    (:uid, :ch, :dom, :ref, :ek, :dt, :st, :title, :msg, :err, :now)
+                ON DUPLICATE KEY UPDATE
+                    status = VALUES(status),
+                    title = VALUES(title),
+                    message = VALUES(message),
+                    error_message = VALUES(error_message)';
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([
+        ':uid' => $userId,
+        ':ch' => $channel,
+        ':dom' => $domain,
+        ':ref' => $refId,
+        ':ek' => substr($eventKey, 0, 120),
+        ':dt' => $today,
+        ':st' => $status,
+        ':title' => mb_substr($title, 0, 191),
+        ':msg' => $message,
+        ':err' => $errorMsg !== '' ? $errorMsg : null,
+        ':now' => $now,
+    ]);
+}
+
+// Carica tutti gli utenti attivi con relative impostazioni notifica
+$usersStmt = $pdo->query(
+    'SELECT u.id, u.username, u.display_name, u.email, u.role, ns.*
+     FROM users u
+     INNER JOIN notification_settings ns ON ns.user_id = u.id
+     WHERE u.is_active = 1'
+);
+$userRows = $usersStmt->fetchAll();
+
+// Carica una volta sola gli eventi candidati del giorno
+$pantryRows = $pdo->query('SELECT * FROM pantry_items')->fetchAll();
+$cleaningRows = $pdo->query('SELECT * FROM cleaning_tasks WHERE is_active = 1')->fetchAll();
+$maintRows = $pdo->query("SELECT * FROM maintenance_items WHERE status = 'pending'")->fetchAll();
+$petRows = $pdo->query(
+    'SELECT s.*, p.name AS pet_name
+     FROM pet_care_schedules s
+     INNER JOIN pets p ON p.id = s.pet_id
+     WHERE s.is_active = 1 AND p.is_active = 1'
+)->fetchAll();
+$gardenRows = $pdo->query('SELECT * FROM garden_tasks WHERE is_active = 1')->fetchAll();
+
+$stats = ['users_checked' => 0, 'sent' => 0, 'failed' => 0, 'skipped' => 0];
+
+foreach ($userRows as $row) {
+    $stats['users_checked']++;
+    $userId = (int) $row['user_id'];
+    $userObj = ['id' => $userId, 'role' => (string) $row['role']];
+
+    if (domo_in_quiet_hours($row['quiet_hours_start'] ?: null, $row['quiet_hours_end'] ?: null, $nowTime)) {
+        $stats['skipped']++;
+        continue;
+    }
+
+    $channels = [];
+    if ((int) $row['email_enabled'] === 1) {
+        $channels[] = 'email';
+    }
+    if ((int) $row['telegram_enabled'] === 1) {
+        $channels[] = 'telegram';
+    }
+    if ((int) $row['whatsapp_enabled'] === 1) {
+        $channels[] = 'whatsapp';
+    }
+    if ((int) $row['webpush_enabled'] === 1) {
+        $channels[] = 'webpush';
+    }
+
+    if (empty($channels)) {
+        continue;
+    }
+
+    $events = [];
+
+    // 1. Dispensa (scadenze e sotto soglia)
+    if (domo_can_view('pantry', $userObj)) {
+        $expDays = max(0, (int) ($row['pantry_expiry_days_before'] ?? 3));
+        $expLimit = date('Y-m-d', strtotime("+{$expDays} days"));
+
+        foreach ($pantryRows as $pi) {
+            if ((int) $row['notify_pantry_expiry'] === 1 && (float) $pi['quantity'] > 0 && !empty($pi['expiry_date']) && $pi['expiry_date'] <= $expLimit) {
+                $events[] = [
+                    'domain' => 'pantry',
+                    'ref_id' => (int) $pi['id'],
+                    'key' => 'pantry_exp:' . $pi['id'] . ':' . $pi['expiry_date'],
+                    'title' => 'Scadenza dispensa: ' . $pi['custom_name'],
+                    'message' => 'Ubicazione: ' . $pi['location'] . ' · Scadenza: ' . domo_format_date((string) $pi['expiry_date']),
+                ];
+            }
+            if ((int) $row['notify_pantry_low_stock'] === 1 && (float) $pi['min_threshold'] > 0 && (float) $pi['quantity'] <= (float) $pi['min_threshold']) {
+                $events[] = [
+                    'domain' => 'pantry',
+                    'ref_id' => (int) $pi['id'],
+                    'key' => 'pantry_low:' . $pi['id'],
+                    'title' => 'Scorta bassa: ' . $pi['custom_name'],
+                    'message' => 'Quantita attuale: ' . domo_format_qty($pi['quantity']) . ' ' . $pi['unit'] . ' (soglia ' . domo_format_qty($pi['min_threshold']) . ')',
+                ];
+            }
+        }
+    }
+
+    // 2. Pulizie
+    if ((int) $row['notify_cleaning'] === 1 && domo_can_view('cleaning', $userObj)) {
+        foreach ($cleaningRows as $c) {
+            if (!empty($c['assigned_user_id']) && (int) $c['assigned_user_id'] !== $userId && $row['role'] === 'limited') {
+                continue;
+            }
+            $remind = max(0, (int) $c['remind_days_before']);
+            $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
+            if ((string) $c['next_due_at'] <= $thresholdDate) {
+                $events[] = [
+                    'domain' => 'cleaning',
+                    'ref_id' => (int) $c['id'],
+                    'key' => 'cleaning:' . $c['id'] . ':' . $c['next_due_at'],
+                    'title' => 'Pulizia: ' . $c['title'],
+                    'message' => 'Stanza: ' . $c['room'] . ' · Scadenza: ' . domo_format_date((string) $c['next_due_at']),
+                ];
+            }
+        }
+    }
+
+    // 3. Manutenzioni casa
+    if ((int) $row['notify_maintenance'] === 1 && domo_can_view('maintenance', $userObj)) {
+        foreach ($maintRows as $m) {
+            $remind = max(0, (int) $m['remind_days_before']);
+            $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
+            if ((string) $m['due_date'] <= $thresholdDate) {
+                $events[] = [
+                    'domain' => 'maintenance',
+                    'ref_id' => (int) $m['id'],
+                    'key' => 'maint:' . $m['id'] . ':' . $m['due_date'],
+                    'title' => 'Manutenzione casa: ' . $m['title'],
+                    'message' => 'Categoria: ' . $m['category'] . ' · Scadenza: ' . domo_format_date((string) $m['due_date']),
+                ];
+            }
+        }
+    }
+
+    // 4. Animali domestici
+    if ((int) $row['notify_pets'] === 1 && domo_can_view('pets', $userObj)) {
+        foreach ($petRows as $p) {
+            $remind = max(0, (int) $p['remind_days_before']);
+            $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
+            $dueDay = substr((string) $p['next_due_at'], 0, 10);
+            if ($dueDay <= $thresholdDate) {
+                $events[] = [
+                    'domain' => 'pets',
+                    'ref_id' => (int) $p['id'],
+                    'key' => 'pet:' . $p['id'] . ':' . $dueDay,
+                    'title' => 'Animali (' . $p['pet_name'] . '): ' . $p['title'],
+                    'message' => 'Quando: ' . domo_format_datetime((string) $p['next_due_at']) . ($p['dosage_or_notes'] ? ' · ' . $p['dosage_or_notes'] : ''),
+                ];
+            }
+        }
+    }
+
+    // 5. Giardino
+    if ((int) $row['notify_garden'] === 1 && domo_can_view('garden', $userObj)) {
+        foreach ($gardenRows as $g) {
+            $remind = max(0, (int) $g['remind_days_before']);
+            $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
+            if ((string) $g['next_due_at'] <= $thresholdDate) {
+                $events[] = [
+                    'domain' => 'garden',
+                    'ref_id' => (int) $g['id'],
+                    'key' => 'garden:' . $g['id'] . ':' . $g['next_due_at'],
+                    'title' => 'Giardino: ' . $g['title'],
+                    'message' => 'Zona/Pianta: ' . $g['zone_or_plant'] . ' · Data: ' . domo_format_date((string) $g['next_due_at']),
+                ];
+            }
+        }
+    }
+
+    foreach ($events as $ev) {
+        foreach ($channels as $ch) {
+            if (domo_already_notified_today($pdo, $userId, $ch, $ev['key'], $today)) {
+                $stats['skipped']++;
+                continue;
+            }
+
+            $res = match ($ch) {
+                'email' => domo_dispatch_email(
+                    (string) ($row['email_address'] ?: $row['email']),
+                    '[Domo] ' . $ev['title'],
+                    $ev['title'] . "\n\n" . $ev['message']
+                ),
+                'telegram' => domo_dispatch_telegram(
+                    (string) ($row['telegram_bot_token'] ?? ''),
+                    (string) ($row['telegram_chat_id'] ?? ''),
+                    "🏠 Domo\n" . $ev['title'] . "\n" . $ev['message']
+                ),
+                'whatsapp' => domo_dispatch_whatsapp($row, '[Domo] ' . $ev['title'], $ev['message']),
+                'webpush' => domo_dispatch_webpush($row['webpush_subscription'] ?? null),
+                default => ['ok' => false, 'error' => 'Canale sconosciuto'],
+            };
+
+            domo_record_notification_log(
+                $pdo,
+                $userId,
+                $ch,
+                $ev['domain'],
+                $ev['ref_id'],
+                $ev['key'],
+                $today,
+                $res['ok'] ? 'sent' : 'failed',
+                $ev['title'],
+                $ev['message'],
+                $res['error']
+            );
+
+            if ($res['ok']) {
+                $stats['sent']++;
+            } else {
+                $stats['failed']++;
+            }
+        }
+    }
+}
+
+$output = ['ok' => true, 'date' => $today, 'ran_at' => domo_now(), 'mode' => $isCli ? 'cli' : 'http', 'stats' => $stats];
+
+// Salva heartbeat dell'ultima esecuzione per il pannello Diagnostica (admin)
+$heartbeatDir = DOMO_ROOT . '/data';
+if (!is_dir($heartbeatDir)) {
+    @mkdir($heartbeatDir, 0750, true);
+}
+@file_put_contents(
+    $heartbeatDir . '/cron_last_run.json',
+    json_encode($output, JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT),
+    LOCK_EX
+);
+
+if ($isCli) {
+    echo json_encode($output, JSON_UNESCAPED_UNICODE) . PHP_EOL;
+} else {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($output, JSON_UNESCAPED_UNICODE);
+}

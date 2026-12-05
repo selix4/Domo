@@ -1,0 +1,396 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Modulo C: Pulizie e Turni Ricorrenti.
+ */
+
+$canOperate = domo_can_operate('cleaning', $currentUser);
+$canManageLookups = domo_is_standard_or_admin($currentUser);
+$aiEnabled = domo_ai_is_available($currentUser);
+$usersList = domo_db()->query('SELECT id, username, display_name FROM users WHERE is_active = 1 ORDER BY display_name ASC')->fetchAll();
+$houseRooms = domo_house_rooms();
+$defaultRoom = domo_lookup_default_label('house_room', 'Generale');
+
+// Riepilogo automatico del contesto reale della casa (stanze, animali, aree esterne) per l'AI
+$aiContextPreview = '';
+if ($aiEnabled && $canOperate) {
+    $pdoCtx = domo_db();
+    $roomCount = count($houseRooms);
+    $ctxParts = [$roomCount === 1 ? '1 stanza configurata' : "{$roomCount} stanze configurate"];
+
+    $petRows = $pdoCtx->query('SELECT species FROM pets WHERE is_active = 1')->fetchAll();
+    if (!empty($petRows)) {
+        $spCounts = [];
+        foreach ($petRows as $pr) {
+            $sp = mb_strtolower(trim((string) ($pr['species'] ?? 'animale')));
+            if ($sp === '') {
+                $sp = 'animale';
+            }
+            $spCounts[$sp] = ($spCounts[$sp] ?? 0) + 1;
+        }
+        $plMap = [
+            'cane' => 'cani', 'gatto' => 'gatti', 'gatta' => 'gatte', 'coniglio' => 'conigli',
+            'criceto' => 'criceti', 'pappagallo' => 'pappagalli', 'canarino' => 'canarini',
+            'tartaruga' => 'tartarughe', 'pesce' => 'pesci', 'furetto' => 'furetti', 'cavia' => 'cavie',
+        ];
+        $petLabels = [];
+        foreach ($spCounts as $sp => $cnt) {
+            if ($cnt === 1) {
+                $petLabels[] = "1 {$sp}";
+            } elseif (isset($plMap[$sp])) {
+                $petLabels[] = "{$cnt} {$plMap[$sp]}";
+            } elseif (str_ends_with($sp, 'o') || str_ends_with($sp, 'e')) {
+                $petLabels[] = "{$cnt} " . mb_substr($sp, 0, -1) . 'i';
+            } elseif (str_ends_with($sp, 'a')) {
+                $petLabels[] = "{$cnt} " . mb_substr($sp, 0, -1) . 'e';
+            } else {
+                $petLabels[] = "{$cnt} {$sp}";
+            }
+        }
+        $lastPet = array_pop($petLabels);
+        $ctxParts[] = empty($petLabels) ? $lastPet : (implode(', ', $petLabels) . ' e ' . $lastPet);
+    }
+
+    $gardenZonesCount = (int) $pdoCtx->query('SELECT COUNT(DISTINCT zone_or_plant) FROM garden_tasks WHERE is_active = 1')->fetchColumn();
+    $aiContextPreview = 'Rilevate ' . implode(', ', $ctxParts);
+    if ($gardenZonesCount > 0) {
+        $aiContextPreview .= $gardenZonesCount === 1 ? ' · 1 area giardino' : " · {$gardenZonesCount} aree giardino";
+    }
+}
+?>
+
+<section class="card">
+    <div class="toolbar">
+        <div class="pill-bar" id="cleanFilterPills">
+            <button type="button" class="pill is-active" data-filter="all">Tutte</button>
+            <button type="button" class="pill" data-filter="due_today">Oggi / Arretrate</button>
+            <button type="button" class="pill" data-filter="next_7">Prossimi 7 gg</button>
+        </div>
+
+        <div class="toolbar-group">
+            <select id="cleanRoomFilter" class="select-inline">
+                <option value="">Tutte le stanze</option>
+                <?php foreach ($houseRooms as $r): ?>
+                    <option value="<?= domo_e($r) ?>"><?= domo_e($r) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <select id="cleanUserFilter" class="select-inline">
+                <option value="0">Tutti gli assegnatari</option>
+                <?php foreach ($usersList as $u): ?>
+                    <option value="<?= (int) $u['id'] ?>"><?= domo_e($u['display_name'] ?: $u['username']) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if ($canOperate): ?>
+                <button type="button" class="btn btn-primary btn-sm" id="btnNewCleaning">
+                    <?= domo_icon('plus') ?> Nuova pulizia
+                </button>
+            <?php endif; ?>
+            <?php if ($aiEnabled): ?>
+                <button type="button" class="btn btn-ai btn-sm" id="btnAiTimeOpt">&#10024; Ho N minuti</button>
+                <?php if ($canOperate): ?>
+                    <button type="button" class="btn btn-ai btn-sm" id="btnAiCleanPlan">&#10024; Genera piano pulizie con AI</button>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php if ($aiContextPreview !== ''): ?>
+        <div class="alert alert-info" style="margin-top:0.75rem;padding:0.55rem 0.85rem;font-size:0.84rem;">
+            <div>
+                <strong>Contesto AI rilevato automaticamente:</strong> <?= domo_e($aiContextPreview) ?>.
+                <a href="<?= domo_e(domo_url('index.php?page=settings&tab=house')) ?>" style="margin-left:0.35rem;font-weight:600;">Gestisci stanze &rarr;</a>
+            </div>
+        </div>
+    <?php endif; ?>
+</section>
+
+<section class="card">
+    <div id="cleaningList" class="stack-sm">
+        <p class="muted">Caricamento attivita di pulizia...</p>
+    </div>
+</section>
+
+<?php if ($canOperate): ?>
+<div class="modal-backdrop" id="cleaningModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cleaningModalTitle">
+        <div class="modal-header">
+            <h3 id="cleaningModalTitle">Attivita di pulizia</h3>
+            <button type="button" class="icon-btn" data-modal-close aria-label="Chiudi">&times;</button>
+        </div>
+        <form id="cleaningForm" class="stack-md">
+            <input type="hidden" id="cf_id" name="id" value="0">
+
+            <div class="form-grid">
+                <div class="field">
+                    <label for="cf_title">Attivita *</label>
+                    <input type="text" id="cf_title" name="title" placeholder="es. Lavare pavimenti, Cambio lenzuola" required maxlength="191">
+                </div>
+                <div class="field">
+                    <label for="cf_room">Stanza / Zona ("La Mia Casa")</label>
+                    <div class="select-with-add">
+                        <select id="cf_room" name="room">
+                            <?php foreach ($houseRooms as $r): ?>
+                                <option value="<?= domo_e($r) ?>"><?= domo_e($r) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php if ($canManageLookups): ?>
+                            <button type="button" class="btn-quick-add" data-quick-lookup="house_room" data-target-select="#cf_room" data-sync-selects="#cleanRoomFilter" title="Nuova stanza in La Mia Casa">+</button>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="field">
+                    <label for="cf_freq">Ricorrenza</label>
+                    <select id="cf_freq" name="frequency_type">
+                        <option value="daily">Giornaliera</option>
+                        <option value="weekly" selected>Settimanale</option>
+                        <option value="monthly">Mensile</option>
+                        <option value="seasonal">Stagionale (3 mesi)</option>
+                        <option value="custom_days">Personalizzata (ogni N giorni)</option>
+                    </select>
+                </div>
+                <div class="field" id="cf_days_wrap">
+                    <label for="cf_days">Ogni quanti giorni</label>
+                    <input type="number" id="cf_days" name="interval_days" min="1" max="365" value="7">
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="field">
+                    <label for="cf_next_due">Prossima scadenza</label>
+                    <input type="date" id="cf_next_due" name="next_due_at" value="<?= domo_e(date('Y-m-d')) ?>" required>
+                </div>
+                <div class="field">
+                    <label for="cf_assigned">Assegnata a (opzionale)</label>
+                    <select id="cf_assigned" name="assigned_user_id">
+                        <option value="">— Chiunque in casa —</option>
+                        <?php foreach ($usersList as $u): ?>
+                            <option value="<?= (int) $u['id'] ?>"><?= domo_e($u['display_name'] ?: $u['username']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="cf_remind">Avviso anticipo (giorni)</label>
+                    <input type="number" id="cf_remind" name="remind_days_before" min="0" max="30" value="0">
+                </div>
+            </div>
+
+            <div class="field">
+                <label for="cf_desc">Note / dettagli</label>
+                <textarea id="cf_desc" name="description" placeholder="Prodotti da usare, dettagli..."></textarea>
+            </div>
+
+            <div class="toolbar" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost" data-modal-close>Annulla</button>
+                <button type="submit" class="btn btn-primary">Salva attivita</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const canOperate = <?= $canOperate ? 'true' : 'false' ?>;
+    const defaultRoom = <?= json_encode($defaultRoom, JSON_UNESCAPED_UNICODE) ?>;
+    const listEl = document.getElementById('cleaningList');
+    const roomSel = document.getElementById('cleanRoomFilter');
+    const userSel = document.getElementById('cleanUserFilter');
+    let currentFilter = 'all';
+    let cache = [];
+
+    function esc(s) {
+        const d = document.createElement('div');
+        d.textContent = s == null ? '' : String(s);
+        return d.innerHTML;
+    }
+
+    function freqLabel(type, days) {
+        const map = {
+            daily: 'Giornaliera',
+            weekly: 'Settimanale',
+            monthly: 'Mensile',
+            seasonal: 'Stagionale',
+            custom_days: `Ogni ${days} gg`,
+        };
+        return map[type] || `Ogni ${days} gg`;
+    }
+
+    function dueBadge(dateStr) {
+        const today = new Date();
+        today.setHours(0, 0, 0, 0);
+        const t = new Date(dateStr + 'T00:00:00');
+        const diff = Math.round((t - today) / 86400000);
+        const it = dateStr.split('-').reverse().join('/');
+        if (diff < 0) return `<span class="badge badge-danger">Arretrata (${it})</span>`;
+        if (diff === 0) return `<span class="badge badge-warning">Oggi</span>`;
+        if (diff === 1) return `<span class="badge badge-warning">Domani</span>`;
+        if (diff <= 7) return `<span class="badge badge-info">Tra ${diff} gg (${it})</span>`;
+        return `<span class="badge badge-neutral">${it}</span>`;
+    }
+
+    async function load() {
+        const params = new URLSearchParams();
+        if (currentFilter !== 'all') params.set('filter', currentFilter);
+        if (roomSel.value) params.set('room', roomSel.value);
+        if (userSel.value !== '0') params.set('assigned_user_id', userSel.value);
+
+        try {
+            const res = await Domo.api('api/cleaning.php?' + params.toString());
+            cache = res.items || [];
+            render();
+        } catch (err) {
+            Domo.toast(err.message, 'danger');
+        }
+    }
+
+    function render() {
+        if (!cache.length) {
+            listEl.innerHTML = '<div class="empty-inline">Nessuna attivita di pulizia per i filtri selezionati.</div>';
+            return;
+        }
+
+        listEl.innerHTML = cache.map((it) => `
+            <div class="pantry-row">
+                <div class="item-main">
+                    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                        <strong>${esc(it.title)}</strong>
+                        <span class="badge badge-neutral">${esc(it.room)}</span>
+                        <span class="badge badge-primary">${esc(freqLabel(it.frequency_type, it.interval_days))}</span>
+                        ${dueBadge(it.next_due_at)}
+                    </div>
+                    <small class="muted">
+                        ${it.assigned_name ? 'Assegnata a: ' + esc(it.assigned_name) : 'Turno libero'}
+                        ${it.last_completed_at ? ' · Ultima volta: ' + esc(it.last_completed_at.slice(0, 16).replace('T', ' ')) + (it.last_completed_by_name ? ' (' + esc(it.last_completed_by_name) + ')' : '') : ''}
+                    </small>
+                    ${it.description ? `<small class="muted">${esc(it.description)}</small>` : ''}
+                </div>
+                ${canOperate ? `
+                    <div class="toolbar-group">
+                        <button type="button" class="btn btn-primary btn-sm" data-complete="${it.id}">&#10003; Fatto</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-edit="${it.id}">Modifica</button>
+                        <button type="button" class="btn btn-danger btn-sm" data-del="${it.id}">Elimina</button>
+                    </div>
+                ` : ''}
+            </div>
+        `).join('');
+    }
+
+    function syncFreqVisibility() {
+        const freq = document.getElementById('cf_freq');
+        const wrap = document.getElementById('cf_days_wrap');
+        if (freq && wrap) {
+            wrap.hidden = freq.value !== 'custom_days';
+        }
+    }
+
+    function openForm(item = null) {
+        if (!canOperate) return;
+        document.getElementById('cleaningModalTitle').textContent = item ? 'Modifica pulizia' : 'Nuova attivita di pulizia';
+        document.getElementById('cf_id').value = item ? item.id : 0;
+        document.getElementById('cf_title').value = item ? item.title : '';
+        const roomVal = item ? item.room : defaultRoom;
+        const roomSelect = document.getElementById('cf_room');
+        if (roomSelect && roomVal && !Array.from(roomSelect.options).some((o) => o.value === roomVal)) {
+            const opt = document.createElement('option');
+            opt.value = roomVal;
+            opt.textContent = roomVal;
+            roomSelect.appendChild(opt);
+        }
+        roomSelect.value = roomVal;
+        document.getElementById('cf_freq').value = item ? item.frequency_type : 'weekly';
+        document.getElementById('cf_days').value = item ? item.interval_days : 7;
+        document.getElementById('cf_next_due').value = item ? item.next_due_at : new Date().toISOString().slice(0, 10);
+        document.getElementById('cf_assigned').value = item ? (item.assigned_user_id || '') : '';
+        document.getElementById('cf_remind').value = item ? item.remind_days_before : 0;
+        document.getElementById('cf_desc').value = item ? (item.description || '') : '';
+        syncFreqVisibility();
+        Domo.openModal('cleaningModal');
+    }
+
+    document.getElementById('cleanFilterPills').addEventListener('click', (ev) => {
+        const pill = ev.target.closest('[data-filter]');
+        if (!pill) return;
+        currentFilter = pill.getAttribute('data-filter');
+        document.querySelectorAll('#cleanFilterPills .pill').forEach((p) => p.classList.remove('is-active'));
+        pill.classList.add('is-active');
+        load();
+    });
+
+    roomSel.addEventListener('change', load);
+    userSel.addEventListener('change', load);
+
+    const btnNew = document.getElementById('btnNewCleaning');
+    if (btnNew) btnNew.addEventListener('click', () => openForm());
+
+    const freqSel = document.getElementById('cf_freq');
+    if (freqSel) freqSel.addEventListener('change', syncFreqVisibility);
+
+    const form = document.getElementById('cleaningForm');
+    if (form) {
+        form.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const payload = Object.fromEntries(new FormData(form).entries());
+            payload.action = 'save';
+            try {
+                await Domo.api('api/cleaning.php', { method: 'POST', body: payload });
+                Domo.closeModal('cleaningModal');
+                Domo.toast('Attivita salvata.', 'success');
+                load();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        });
+    }
+
+    listEl.addEventListener('click', async (ev) => {
+        const btnDone = ev.target.closest('[data-complete]');
+        if (btnDone) {
+            const id = Number(btnDone.getAttribute('data-complete'));
+            try {
+                const res = await Domo.api('api/cleaning.php', { method: 'POST', body: { action: 'complete', id } });
+                Domo.toast(`Completata! Prossima scadenza: ${res.next_due_at.split('-').reverse().join('/')}`, 'success');
+                load();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+            return;
+        }
+        const btnEd = ev.target.closest('[data-edit]');
+        if (btnEd) {
+            const it = cache.find((x) => Number(x.id) === Number(btnEd.getAttribute('data-edit')));
+            if (it) openForm(it);
+            return;
+        }
+        const btnDel = ev.target.closest('[data-del]');
+        if (btnDel) {
+            const id = Number(btnDel.getAttribute('data-del'));
+            if (!window.confirm('Eliminare questa attivita di pulizia?')) return;
+            try {
+                await Domo.api('api/cleaning.php', { method: 'POST', body: { action: 'delete', id } });
+                Domo.toast('Attivita eliminata.', 'success');
+                load();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        }
+    });
+
+    const btnAiPlan = document.getElementById('btnAiCleanPlan');
+    if (btnAiPlan) {
+        btnAiPlan.addEventListener('click', () => {
+            if (window.DomoAI) window.DomoAI.openCleaningPlanGenerator(() => load());
+        });
+    }
+    const btnAiOpt = document.getElementById('btnAiTimeOpt');
+    if (btnAiOpt) {
+        btnAiOpt.addEventListener('click', () => {
+            if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => load());
+        });
+    }
+
+    load();
+});
+</script>

@@ -1,0 +1,516 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Modulo B: Lista della Spesa Condivisa (Mobile-first supermercato).
+ */
+
+$canOperate = domo_can_operate('shopping', $currentUser);
+$canMovePantry = domo_can_operate('pantry', $currentUser);
+$canManageLookups = domo_is_standard_or_admin($currentUser);
+$aiEnabled = domo_ai_is_available($currentUser);
+$canViewPantry = domo_can_view('pantry', $currentUser);
+$categories = domo_default_categories();
+$locations = domo_pantry_locations();
+?>
+
+<div id="shoppingOfflineBanner" class="offline-banner" hidden>
+    <span id="shoppingOfflineBannerText">Offline — modifiche in coda</span>
+    <button type="button" class="btn btn-primary btn-sm" id="btnSyncOfflineNow" hidden>Sincronizza ora</button>
+</div>
+
+<?php if ($canOperate): ?>
+<section class="card">
+    <form id="quickAddShoppingForm" class="shopping-add-bar">
+        <div style="flex:2 1 220px;min-width:200px;">
+            <input type="text" id="shopQuickName" name="item_name" placeholder="Cosa serve comprare? (digita 3+ lettere per cercare nel catalogo...)" required maxlength="191" style="width:100%;">
+        </div>
+        <input type="number" id="shopQuickQty" name="quantity" step="0.1" min="0.1" value="1" class="input-qty" aria-label="Quantita">
+        <input type="text" id="shopQuickUnit" name="unit" value="pz" class="input-unit" aria-label="Unita" maxlength="30">
+        <div class="select-with-add" style="width:auto;min-width:170px;">
+            <select id="shopQuickCat" name="category" aria-label="Reparto">
+                <?php foreach ($categories as $cat): ?>
+                    <option value="<?= domo_e($cat) ?>"><?= domo_e($cat) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <?php if ($canManageLookups): ?>
+                <button type="button" class="btn-quick-add" data-quick-lookup="shopping_category" data-target-select="#shopQuickCat" title="Nuovo reparto spesa">+</button>
+            <?php endif; ?>
+        </div>
+        <select id="shopQuickPriority" name="priority" aria-label="Priorita">
+            <option value="normal">Normale</option>
+            <option value="high">Urgente</option>
+            <option value="low">Bassa</option>
+        </select>
+        <button type="submit" class="btn btn-primary">
+            <?= domo_icon('plus') ?> Aggiungi
+        </button>
+        <button type="button" class="btn btn-soft" id="btnScanToShop" title="Scansiona codice a barre">
+            <?= domo_icon('barcode') ?> EAN
+        </button>
+        <button type="button" class="btn btn-ghost" id="btnSearchOnlineShop" title="Cerca per nome o marca nel catalogo e online">
+            Cerca online
+        </button>
+        <?php if ($aiEnabled): ?>
+            <button type="button" class="btn btn-ai btn-sm" id="btnAiParseShop" title="Inserisci piu articoli da una frase naturale">&#10024; Da testo</button>
+            <?php if ($canViewPantry): ?>
+                <button type="button" class="btn btn-ai btn-sm" id="btnAiWeeklyMenuShop" title="Menu settimanale anti-spreco da dispensa">&#10024; Menu anti-spreco</button>
+            <?php endif; ?>
+        <?php endif; ?>
+    </form>
+</section>
+<?php endif; ?>
+
+<section class="stack-md" id="shoppingPendingContainer">
+    <div class="card"><p class="muted">Caricamento lista della spesa...</p></div>
+</section>
+
+<section class="card" id="shoppingPurchasedCard" hidden>
+    <div class="card-header">
+        <h3>Acquistati (<span id="purchasedCount">0</span>)</h3>
+        <?php if ($canOperate): ?>
+            <div class="toolbar-group">
+                <?php if ($canMovePantry): ?>
+                    <button type="button" class="btn btn-primary btn-sm" id="btnMoveAllPantry">
+                        <?= domo_icon('box') ?> Sposta tutti in Dispensa
+                    </button>
+                <?php endif; ?>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnClearPurchased">
+                    Pulisci acquistati
+                </button>
+            </div>
+        <?php endif; ?>
+    </div>
+    <div id="shoppingPurchasedList" class="stack-sm"></div>
+</section>
+
+<?php if ($canOperate && $canMovePantry): ?>
+<div class="modal-backdrop" id="movePantryModal" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="movePantryTitle">
+        <div class="modal-header">
+            <h3 id="movePantryTitle">Sposta in Dispensa</h3>
+            <button type="button" class="icon-btn" data-modal-close aria-label="Chiudi">&times;</button>
+        </div>
+        <form id="movePantryForm" class="stack-md">
+            <input type="hidden" id="mp_id" name="id" value="0">
+            <p id="mp_label" style="font-weight:600;"></p>
+            <div class="form-grid">
+                <div class="field">
+                    <label for="mp_location">Ubicazione</label>
+                    <div class="select-with-add">
+                        <select id="mp_location" name="location">
+                            <?php foreach ($locations as $k => $label): ?>
+                                <option value="<?= domo_e($k) ?>"><?= domo_e($label) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php if ($canManageLookups): ?>
+                            <button type="button" class="btn-quick-add" data-quick-lookup="pantry_location" data-target-select="#mp_location" title="Nuova ubicazione dispensa">+</button>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <div class="field">
+                    <label for="mp_expiry">Scadenza (opzionale)</label>
+                    <input type="date" id="mp_expiry" name="expiry_date">
+                </div>
+            </div>
+            <div class="toolbar" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost" data-modal-close>Annulla</button>
+                <button type="submit" class="btn btn-primary">Conferma in Dispensa</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const canOperate = <?= $canOperate ? 'true' : 'false' ?>;
+    const canMovePantry = <?= $canMovePantry ? 'true' : 'false' ?>;
+
+    const pendingContainer = document.getElementById('shoppingPendingContainer');
+    const purchasedCard = document.getElementById('shoppingPurchasedCard');
+    const purchasedList = document.getElementById('shoppingPurchasedList');
+    const purchasedCount = document.getElementById('purchasedCount');
+
+    let pendingItems = [];
+    let purchasedItems = [];
+
+    function esc(s) {
+        const d = document.createElement('div');
+        d.textContent = s == null ? '' : String(s);
+        return d.innerHTML;
+    }
+
+    function fmtQty(n) {
+        const v = Number(n || 0);
+        return Number.isInteger(v) ? String(v) : String(v).replace('.', ',');
+    }
+
+    async function loadShopping() {
+        try {
+            const res = await Domo.api('api/shopping.php');
+            pendingItems = res.pending || [];
+            purchasedItems = res.purchased || [];
+            if (window.DomoOffline) {
+                window.DomoOffline.saveShoppingSnapshot({ pending: pendingItems, purchased: purchasedItems });
+            }
+            render();
+        } catch (err) {
+            if (window.DomoOffline && window.DomoOffline.isLikelyNetworkError(err)) {
+                const snap = window.DomoOffline.loadShoppingSnapshot();
+                pendingItems = snap.pending || [];
+                purchasedItems = snap.purchased || [];
+                render();
+                window.DomoOffline.updateBadges();
+            } else {
+                Domo.toast(err.message, 'danger');
+            }
+        }
+    }
+
+    function render() {
+        if (!pendingItems.length) {
+            pendingContainer.innerHTML = `
+                <section class="card empty-state">
+                    <h3>Lista della spesa completata!</h3>
+                    <p class="muted">Non ci sono articoli in sospeso da acquistare.</p>
+                </section>
+            `;
+        } else {
+            const groups = {};
+            pendingItems.forEach((it) => {
+                const cat = it.category || 'Altro';
+                if (!groups[cat]) groups[cat] = [];
+                groups[cat].push(it);
+            });
+
+            pendingContainer.innerHTML = Object.keys(groups).sort().map((cat) => {
+                const rows = groups[cat].map((it) => `
+                    <div class="shop-row">
+                        <button type="button" class="shop-check" data-toggle="${it.id}" ${canOperate ? '' : 'disabled'} aria-label="Segna acquistato">
+                            <span class="check-circle"></span>
+                        </button>
+                        <div class="shop-body" ${canOperate ? `data-toggle="${it.id}"` : ''}>
+                            <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                                <strong>${esc(it.item_name)}</strong>
+                                <span class="badge ${it.priority === 'high' ? 'badge-danger' : 'badge-neutral'}">
+                                    ${fmtQty(it.quantity)} ${esc(it.unit)}
+                                </span>
+                                ${it.source_type === 'auto_threshold' ? '<span class="badge badge-warning">Auto-soglia</span>' : ''}
+                                ${it.source_type === 'pet_supply' ? '<span class="badge badge-info">Animali</span>' : ''}
+                            </div>
+                            <small class="muted">
+                                Aggiunto da ${esc(it.added_by_name || 'Casa')}
+                                ${it.notes ? ' · ' + esc(it.notes) : ''}
+                            </small>
+                        </div>
+                        ${canOperate ? `<button type="button" class="btn btn-ghost btn-sm" data-del="${it.id}" aria-label="Rimuovi">&times;</button>` : ''}
+                    </div>
+                `).join('');
+
+                return `
+                    <section class="card">
+                        <div class="card-header">
+                            <h3>${esc(cat)}</h3>
+                            <span class="badge badge-primary">${groups[cat].length}</span>
+                        </div>
+                        <div class="stack-sm">${rows}</div>
+                    </section>
+                `;
+            }).join('');
+        }
+
+        purchasedCount.textContent = purchasedItems.length;
+        purchasedCard.hidden = purchasedItems.length === 0;
+        if (purchasedItems.length) {
+            purchasedList.innerHTML = purchasedItems.map((it) => `
+                <div class="shop-row is-done">
+                    <button type="button" class="shop-check is-checked" data-toggle="${it.id}" ${canOperate ? '' : 'disabled'} aria-label="Rimetti in lista">
+                        <span class="check-circle">&#10003;</span>
+                    </button>
+                    <div class="shop-body">
+                        <strong>${esc(it.item_name)}</strong>
+                        <small class="muted">
+                            ${fmtQty(it.quantity)} ${esc(it.unit)} · Acquistato da ${esc(it.purchased_by_name || 'Casa')}
+                        </small>
+                    </div>
+                    ${canOperate ? `
+                        <div class="toolbar-group">
+                            ${canMovePantry ? `<button type="button" class="btn btn-soft btn-sm" data-move="${it.id}">In Dispensa</button>` : ''}
+                            <button type="button" class="btn btn-ghost btn-sm" data-del="${it.id}">&times;</button>
+                        </div>
+                    ` : ''}
+                </div>
+            `).join('');
+        }
+    }
+
+    const addForm = document.getElementById('quickAddShoppingForm');
+    if (addForm) {
+        addForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const fd = new FormData(addForm);
+            const payload = Object.fromEntries(fd.entries());
+            payload.action = 'add';
+            try {
+                await Domo.api('api/shopping.php', { method: 'POST', body: payload });
+                document.getElementById('shopQuickName').value = '';
+                document.getElementById('shopQuickQty').value = '1';
+                document.getElementById('shopQuickName').focus();
+                loadShopping();
+            } catch (err) {
+                if (window.DomoOffline && window.DomoOffline.isLikelyNetworkError(err)) {
+                    const tempId = 'temp_' + Date.now();
+                    const localItem = {
+                        id: tempId,
+                        item_name: payload.item_name,
+                        category: payload.category || 'Altro',
+                        quantity: Number(payload.quantity || 1),
+                        unit: payload.unit || 'pz',
+                        priority: payload.priority || 'normal',
+                        status: 'pending',
+                        source_type: 'manual',
+                        added_by_name: 'Offline (in coda)',
+                    };
+                    pendingItems.unshift(localItem);
+                    window.DomoOffline.saveShoppingSnapshot({ pending: pendingItems, purchased: purchasedItems });
+                    window.DomoOffline.enqueueShoppingAction({ temp_id: tempId, payload });
+                    document.getElementById('shopQuickName').value = '';
+                    document.getElementById('shopQuickQty').value = '1';
+                    render();
+                    Domo.toast('Salvato in coda offline: verra sincronizzato al ritorno della rete.', 'warning');
+                } else {
+                    Domo.toast(err.message, 'danger');
+                }
+            }
+        });
+    }
+
+    const btnScan = document.getElementById('btnScanToShop');
+    if (btnScan) {
+        btnScan.addEventListener('click', () => {
+            if (!window.DomoBarcodeScanner) return;
+            window.DomoBarcodeScanner.open({
+                onDetected: async (ean) => {
+                    try {
+                        const res = await Domo.api('api/barcode.php?ean=' + encodeURIComponent(ean));
+                        if (res.found && res.product) {
+                            await Domo.api('api/shopping.php', {
+                                method: 'POST',
+                                body: {
+                                    action: 'add',
+                                    product_id: res.product.id || null,
+                                    item_name: res.product.name,
+                                    category: res.product.category || 'Altro',
+                                    unit: res.product.default_unit || 'pz',
+                                    quantity: 1,
+                                    source_type: 'barcode',
+                                },
+                            });
+                            Domo.toast(`"${res.product.name}" aggiunto alla spesa!`, 'success');
+                            loadShopping();
+                        } else {
+                            document.getElementById('shopQuickName').value = '';
+                            document.getElementById('shopQuickName').focus();
+                            Domo.toast(`EAN ${ean} non trovato: inserisci il nome manualmente.`, 'warning');
+                        }
+                    } catch (err) {
+                        Domo.toast(err.message, 'danger');
+                    }
+                },
+            });
+        });
+    }
+
+    async function handleListClick(ev) {
+        const toggleEl = ev.target.closest('[data-toggle]');
+        if (toggleEl && canOperate) {
+            const rawId = toggleEl.getAttribute('data-toggle');
+            const id = String(rawId).startsWith('temp_') ? rawId : Number(rawId);
+            const applyLocalToggle = () => {
+                let idx = pendingItems.findIndex((x) => String(x.id) === String(id));
+                if (idx >= 0) {
+                    const [it] = pendingItems.splice(idx, 1);
+                    it.status = 'purchased';
+                    it.purchased_by_name = 'Offline (in coda)';
+                    purchasedItems.unshift(it);
+                } else {
+                    idx = purchasedItems.findIndex((x) => String(x.id) === String(id));
+                    if (idx >= 0) {
+                        const [it] = purchasedItems.splice(idx, 1);
+                        it.status = 'pending';
+                        pendingItems.unshift(it);
+                    }
+                }
+                if (window.DomoOffline) {
+                    window.DomoOffline.saveShoppingSnapshot({ pending: pendingItems, purchased: purchasedItems });
+                }
+                render();
+            };
+
+            if (!navigator.onLine || String(id).startsWith('temp_')) {
+                applyLocalToggle();
+                if (window.DomoOffline) {
+                    window.DomoOffline.enqueueShoppingAction({ payload: { action: 'toggle', id } });
+                }
+                return;
+            }
+
+            try {
+                await Domo.api('api/shopping.php', { method: 'POST', body: { action: 'toggle', id } });
+                loadShopping();
+            } catch (err) {
+                if (window.DomoOffline && window.DomoOffline.isLikelyNetworkError(err)) {
+                    applyLocalToggle();
+                    window.DomoOffline.enqueueShoppingAction({ payload: { action: 'toggle', id } });
+                } else {
+                    Domo.toast(err.message, 'danger');
+                }
+            }
+            return;
+        }
+
+        const moveEl = ev.target.closest('[data-move]');
+        if (moveEl && canMovePantry) {
+            const id = Number(moveEl.getAttribute('data-move'));
+            const item = purchasedItems.find((x) => Number(x.id) === id);
+            if (!item) return;
+            document.getElementById('mp_id').value = item.id;
+            document.getElementById('mp_label').textContent = `${item.item_name} (${fmtQty(item.quantity)} ${item.unit})`;
+            const mpLoc = document.getElementById('mp_location');
+            const defaultLoc = item.product_default_location || (mpLoc.options[0] ? mpLoc.options[0].value : 'Dispensa cucina');
+            if (!Array.from(mpLoc.options).some((o) => o.value === defaultLoc)) {
+                const o = document.createElement('option');
+                o.value = defaultLoc;
+                o.textContent = defaultLoc;
+                mpLoc.appendChild(o);
+            }
+            mpLoc.value = defaultLoc;
+            document.getElementById('mp_expiry').value = '';
+            Domo.openModal('movePantryModal');
+            return;
+        }
+
+        const delEl = ev.target.closest('[data-del]');
+        if (delEl && canOperate) {
+            const id = Number(delEl.getAttribute('data-del'));
+            try {
+                await Domo.api('api/shopping.php', { method: 'POST', body: { action: 'delete', id } });
+                loadShopping();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        }
+    }
+
+    pendingContainer.addEventListener('click', handleListClick);
+    purchasedList.addEventListener('click', handleListClick);
+
+    const mpForm = document.getElementById('movePantryForm');
+    if (mpForm) {
+        mpForm.addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const fd = new FormData(mpForm);
+            const payload = Object.fromEntries(fd.entries());
+            payload.action = 'move_to_pantry';
+            try {
+                await Domo.api('api/shopping.php', { method: 'POST', body: payload });
+                Domo.closeModal('movePantryModal');
+                Domo.toast('Articolo spostato in Dispensa!', 'success');
+                loadShopping();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        });
+    }
+
+    const btnMoveAll = document.getElementById('btnMoveAllPantry');
+    if (btnMoveAll) {
+        btnMoveAll.addEventListener('click', async () => {
+            if (!window.confirm('Spostare tutti gli articoli acquistati in Dispensa?')) return;
+            try {
+                const res = await Domo.api('api/shopping.php', { method: 'POST', body: { action: 'move_to_pantry' } });
+                Domo.toast(`${res.moved || 0} articoli spostati in Dispensa.`, 'success');
+                loadShopping();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        });
+    }
+
+    const btnClear = document.getElementById('btnClearPurchased');
+    if (btnClear) {
+        btnClear.addEventListener('click', async () => {
+            if (!window.confirm('Rimuovere dalla vista tutti gli articoli gia acquistati?')) return;
+            try {
+                await Domo.api('api/shopping.php', { method: 'POST', body: { action: 'clear_purchased' } });
+                Domo.toast('Elenco acquistati ripulito.', 'success');
+                loadShopping();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        });
+    }
+
+    const btnAiParse = document.getElementById('btnAiParseShop');
+    if (btnAiParse) {
+        btnAiParse.addEventListener('click', () => {
+            if (window.DomoAI) window.DomoAI.openShoppingParser(() => loadShopping());
+        });
+    }
+    const btnAiMenu = document.getElementById('btnAiWeeklyMenuShop');
+    if (btnAiMenu) {
+        btnAiMenu.addEventListener('click', () => {
+            if (window.DomoAI) window.DomoAI.openWeeklyMenu(() => loadShopping());
+        });
+    }
+
+    const btnSyncNow = document.getElementById('btnSyncOfflineNow');
+    if (btnSyncNow) {
+        btnSyncNow.addEventListener('click', () => {
+            if (window.DomoOffline) window.DomoOffline.syncQueue(false);
+        });
+    }
+    window.addEventListener('domo:offline-synced', () => loadShopping());
+
+    const btnSearchOnline = document.getElementById('btnSearchOnlineShop');
+    if (btnSearchOnline) {
+        btnSearchOnline.addEventListener('click', () => {
+            if (window.DomoProductSearch) {
+                window.DomoProductSearch.open({
+                    mode: 'shopping',
+                    initialQuery: (document.getElementById('shopQuickName') || {}).value || '',
+                    onSelected: () => loadShopping(),
+                });
+            }
+        });
+    }
+    const quickNameEl = document.getElementById('shopQuickName');
+    if (quickNameEl && window.DomoProductSearch) {
+        window.DomoProductSearch.attachInlineSuggest(quickNameEl, {
+            mode: 'shopping',
+            onPickLocal: (prod) => {
+                quickNameEl.value = prod.name;
+                const catSel = document.getElementById('shopQuickCat');
+                if (catSel && prod.category) {
+                    if (!Array.from(catSel.options).some((o) => o.value === prod.category)) {
+                        const o = document.createElement('option');
+                        o.value = prod.category;
+                        o.textContent = prod.category;
+                        catSel.appendChild(o);
+                    }
+                    catSel.value = prod.category;
+                }
+                const unitEl = document.getElementById('shopQuickUnit');
+                if (unitEl && prod.default_unit) unitEl.value = prod.default_unit;
+            },
+            onImportedOnline: () => {
+                quickNameEl.value = '';
+                loadShopping();
+            },
+        });
+    }
+
+    loadShopping();
+});
+</script>

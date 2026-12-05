@@ -1,0 +1,64 @@
+/* ============================================================================
+ * Domo Theme: Nordic Daylight (nordic-light)
+ * Variante: Light · Blu petrolio, salvia e bianco ghiaccio
+ * ============================================================================ */
+
+:root {
+    /* Alias standard e token --domo-* */
+    --bg-app: #f3f6f8;
+    --bg-surface: #ffffff;
+    --bg-sidebar: #eaf0f4;
+    --text-primary: #0f212d;
+    --text-muted: #506675;
+    --accent-primary: #0b6e7c;
+    --accent-secondary: #4f8a70;
+    --border-color: #d8e2e8;
+    --radius-card: 14px;
+    --shadow-card: 0 2px 10px rgba(15, 33, 45, 0.05);
+    --font-heading: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+    --font-body: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
+
+    --domo-bg-app: var(--bg-app);
+    --domo-bg-surface: var(--bg-surface);
+    --domo-bg-subtle: #edf3f6;
+    --domo-bg-sidebar: var(--bg-sidebar);
+    --domo-bg-topbar: rgba(255, 255, 255, 0.86);
+    --domo-text-primary: var(--text-primary);
+    --domo-text-muted: var(--text-muted);
+    --domo-accent-primary: var(--accent-primary);
+    --domo-accent-primary-hover: #085863;
+    --domo-accent-primary-soft: rgba(11, 110, 124, 0.11);
+    --domo-accent-primary-text: #ffffff;
+    --domo-accent-secondary: var(--accent-secondary);
+    --domo-accent-secondary-soft: rgba(79, 138, 112, 0.13);
+    --domo-border-color: var(--border-color);
+    --domo-border-strong: #bfced7;
+    --domo-radius-sm: 9px;
+    --domo-radius-card: var(--radius-card);
+    --domo-radius-lg: 18px;
+    --domo-shadow-card: var(--shadow-card);
+    --domo-shadow-elevated: 0 14px 34px rgba(15, 33, 45, 0.1);
+    --domo-font-heading: var(--font-heading);
+    --domo-font-body: var(--font-body);
+
+    /* Stati semantici ad alta leggibilita */
+    --domo-success: #15803d;
+    --domo-success-soft: #dcfce7;
+    --domo-warning: #b45309;
+    --domo-warning-soft: #fef3c7;
+    --domo-danger: #dc2626;
+    --domo-danger-soft: #fee2e2;
+    --domo-info: #0369a1;
+    --domo-info-soft: #e0f2fe;
+}
+
+/* Dettaglio firma del tema Nordic Daylight */
+.app-body {
+    background-image: radial-gradient(circle at 92% 4%, rgba(79, 138, 112, 0.08), transparent 36%),
+                      radial-gradient(circle at 6% 96%, rgba(11, 110, 124, 0.06), transparent 38%);
+    background-attachment: fixed;
+}
+
+.nav-link.is-active {
+    box-shadow: inset 3px 0 0 var(--domo-accent-primary);
+}

@@ -1,0 +1,252 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Modulo D: API Manutenzioni e Scadenze Casa.
+ */
+
+require_once dirname(__DIR__) . '/includes/helpers.php';
+
+$method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+$pdo = domo_db();
+
+if ($method === 'GET') {
+    domo_require_permission('maintenance', 'view', true);
+
+    $status = trim((string) ($_GET['status'] ?? 'pending'));
+    $category = trim((string) ($_GET['category'] ?? ''));
+    $room = trim((string) ($_GET['room'] ?? ''));
+
+    $where = [];
+    $params = [];
+
+    if (in_array($status, ['pending', 'completed', 'cancelled'], true)) {
+        $where[] = 'm.status = :status';
+        $params[':status'] = $status;
+    }
+    if ($category !== '') {
+        $where[] = 'm.category = :category';
+        $params[':category'] = $category;
+    }
+    if ($room !== '') {
+        $where[] = 'm.room = :room';
+        $params[':room'] = $room;
+    }
+
+    $sql = 'SELECT m.*,
+                   COALESCE(ua.display_name, ua.username) AS assigned_name,
+                   COALESCE(ul.display_name, ul.username) AS last_completed_by_name
+            FROM maintenance_items m
+            LEFT JOIN users ua ON ua.id = m.assigned_user_id
+            LEFT JOIN users ul ON ul.id = m.last_completed_by';
+    if (!empty($where)) {
+        $sql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $sql .= ' ORDER BY CASE m.status WHEN \'pending\' THEN 0 WHEN \'completed\' THEN 1 ELSE 2 END, m.due_date ASC';
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+
+    domo_json_ok([
+        'items' => $stmt->fetchAll(),
+    ]);
+}
+
+if ($method === 'POST') {
+    domo_require_csrf(true);
+    $currentUser = domo_require_permission('maintenance', 'operate', true);
+    $data = domo_request_data();
+    $action = (string) ($data['action'] ?? 'save');
+
+    if ($action === 'save') {
+        $id = (int) ($data['id'] ?? 0);
+        $title = trim((string) ($data['title'] ?? ''));
+        $category = trim((string) ($data['category'] ?? 'Impianti')) ?: 'Impianti';
+        $room = trim((string) ($data['room'] ?? ''));
+        $description = trim((string) ($data['description'] ?? ''));
+        $dueDate = trim((string) ($data['due_date'] ?? date('Y-m-d')));
+        $remindDays = max(0, min(365, (int) ($data['remind_days_before'] ?? 14)));
+        $isRecurring = (int) ($data['is_recurring'] ?? 0) === 1 ? 1 : 0;
+        $recurrenceUnit = (string) ($data['recurrence_unit'] ?? 'none');
+        $recurrenceValue = max(0, (int) ($data['recurrence_value'] ?? 0));
+        $status = (string) ($data['status'] ?? 'pending');
+        $assignedUserId = !empty($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
+        $vendor = trim((string) ($data['vendor_contact'] ?? ''));
+        $costRaw = trim((string) ($data['estimated_cost'] ?? ''));
+        $estimatedCost = $costRaw !== '' ? max(0.0, (float) str_replace(',', '.', $costRaw)) : null;
+
+        if ($title === '') {
+            domo_json_error('Il titolo della manutenzione/scadenza e obbligatorio.', 422);
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)) {
+            domo_json_error('Data scadenza non valida.', 422);
+        }
+        if (!in_array($recurrenceUnit, ['none', 'days', 'months', 'years'], true)) {
+            $recurrenceUnit = 'none';
+        }
+        if ($isRecurring === 0 || $recurrenceUnit === 'none' || $recurrenceValue <= 0) {
+            $isRecurring = 0;
+            $recurrenceUnit = 'none';
+            $recurrenceValue = 0;
+        }
+        if (!in_array($status, ['pending', 'completed', 'cancelled'], true)) {
+            $status = 'pending';
+        }
+
+        $now = domo_now();
+
+        if ($id > 0) {
+            $upd = $pdo->prepare(
+                'UPDATE maintenance_items
+                 SET title = :title,
+                     category = :category,
+                     room = :room,
+                     description = :description,
+                     due_date = :due_date,
+                     remind_days_before = :remind,
+                     is_recurring = :is_rec,
+                     recurrence_unit = :rec_unit,
+                     recurrence_value = :rec_val,
+                     status = :status,
+                     assigned_user_id = :assigned,
+                     vendor_contact = :vendor,
+                     estimated_cost = :cost,
+                     updated_at = :now
+                 WHERE id = :id'
+            );
+            $upd->execute([
+                ':title' => mb_substr($title, 0, 191),
+                ':category' => mb_substr($category, 0, 80),
+                ':room' => $room !== '' ? mb_substr($room, 0, 80) : null,
+                ':description' => $description !== '' ? $description : null,
+                ':due_date' => $dueDate,
+                ':remind' => $remindDays,
+                ':is_rec' => $isRecurring,
+                ':rec_unit' => $recurrenceUnit,
+                ':rec_val' => $recurrenceValue,
+                ':status' => $status,
+                ':assigned' => $assignedUserId,
+                ':vendor' => $vendor !== '' ? mb_substr($vendor, 0, 191) : null,
+                ':cost' => $estimatedCost,
+                ':now' => $now,
+                ':id' => $id,
+            ]);
+            domo_json_ok(['id' => $id]);
+        } else {
+            $ins = $pdo->prepare(
+                'INSERT INTO maintenance_items
+                    (title, category, room, description, due_date, remind_days_before, is_recurring,
+                     recurrence_unit, recurrence_value, status, assigned_user_id, vendor_contact,
+                     estimated_cost, created_by, created_at, updated_at)
+                 VALUES
+                    (:title, :category, :room, :description, :due_date, :remind, :is_rec,
+                     :rec_unit, :rec_val, :status, :assigned, :vendor,
+                     :cost, :created_by, :created_at, :updated_at)'
+            );
+            $ins->execute([
+                ':title' => mb_substr($title, 0, 191),
+                ':category' => mb_substr($category, 0, 80),
+                ':room' => $room !== '' ? mb_substr($room, 0, 80) : null,
+                ':description' => $description !== '' ? $description : null,
+                ':due_date' => $dueDate,
+                ':remind' => $remindDays,
+                ':is_rec' => $isRecurring,
+                ':rec_unit' => $recurrenceUnit,
+                ':rec_val' => $recurrenceValue,
+                ':status' => $status,
+                ':assigned' => $assignedUserId,
+                ':vendor' => $vendor !== '' ? mb_substr($vendor, 0, 191) : null,
+                ':cost' => $estimatedCost,
+                ':created_by' => (int) $currentUser['id'],
+                ':created_at' => $now,
+                ':updated_at' => $now,
+            ]);
+            domo_json_ok(['id' => (int) $pdo->lastInsertId()]);
+        }
+    }
+
+    if ($action === 'complete') {
+        $id = (int) ($data['id'] ?? 0);
+        $notes = trim((string) ($data['notes'] ?? ''));
+
+        $stmt = $pdo->prepare('SELECT * FROM maintenance_items WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $item = $stmt->fetch();
+        if (!$item) {
+            domo_json_error('Manutenzione non trovata.', 404);
+        }
+
+        $now = domo_now();
+        $isRecurring = (int) $item['is_recurring'] === 1
+            && (string) $item['recurrence_unit'] !== 'none'
+            && (int) $item['recurrence_value'] > 0;
+
+        if ($isRecurring) {
+            $nextDue = domo_compute_next_recurrence(
+                date('Y-m-d'),
+                (string) $item['recurrence_unit'],
+                (int) $item['recurrence_value'],
+                true
+            );
+            $newStatus = 'pending';
+        } else {
+            $nextDue = (string) $item['due_date'];
+            $newStatus = 'completed';
+        }
+
+        $upd = $pdo->prepare(
+            'UPDATE maintenance_items
+             SET status = :status,
+                 due_date = :due_date,
+                 last_completed_at = :done_at,
+                 last_completed_by = :done_by,
+                 updated_at = :now
+             WHERE id = :id'
+        );
+        $upd->execute([
+            ':status' => $newStatus,
+            ':due_date' => $nextDue,
+            ':done_at' => $now,
+            ':done_by' => (int) $currentUser['id'],
+            ':now' => $now,
+            ':id' => $id,
+        ]);
+
+        $details = 'Categoria: ' . $item['category'];
+        if ($isRecurring) {
+            $details .= ' · Prossima scadenza: ' . domo_format_date($nextDue);
+        }
+        if ($notes !== '') {
+            $details .= ' · Note: ' . $notes;
+        }
+
+        domo_log_history(
+            'maintenance',
+            'completed',
+            $id,
+            'Manutenzione eseguita: ' . $item['title'],
+            $details,
+            $currentUser
+        );
+
+        domo_json_ok([
+            'status' => $newStatus,
+            'due_date' => $nextDue,
+            'recurring_rescheduled' => $isRecurring,
+        ]);
+    }
+
+    if ($action === 'delete') {
+        $id = (int) ($data['id'] ?? 0);
+        if ($id <= 0) {
+            domo_json_error('ID non valido.', 422);
+        }
+        $stmt = $pdo->prepare('DELETE FROM maintenance_items WHERE id = :id');
+        $stmt->execute([':id' => $id]);
+        domo_json_ok(['deleted' => true]);
+    }
+
+    domo_json_error('Azione non supportata.', 400);
+}
+
+domo_json_error('Metodo HTTP non consentito.', 405);

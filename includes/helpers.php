@@ -1,0 +1,960 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Funzioni di utilita condivise (HTML, JSON, date, storico operativo, icone SVG).
+ */
+
+require_once dirname(__DIR__) . '/auth/permissions.php';
+
+/**
+ * Escape sicuro per output HTML.
+ */
+function domo_e(mixed $value): string
+{
+    return htmlspecialchars((string) ($value ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/**
+ * Invia una risposta JSON standard e termina l'esecuzione.
+ *
+ * @param array<string, mixed> $payload
+ */
+function domo_json_response(array $payload, int $status = 200): never
+{
+    if (!headers_sent()) {
+        http_response_code($status);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate');
+    }
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+/**
+ * @param array<string, mixed> $data
+ */
+function domo_json_ok(array $data = [], int $status = 200): never
+{
+    domo_json_response(['ok' => true] + $data, $status);
+}
+
+/**
+ * @param array<string, mixed> $extra
+ */
+function domo_json_error(string $message, int $status = 400, array $extra = []): never
+{
+    domo_json_response(['ok' => false, 'error' => $message] + $extra, $status);
+}
+
+/**
+ * Legge il payload della richiesta (JSON oppure POST form).
+ *
+ * @return array<string, mixed>
+ */
+function domo_request_data(): array
+{
+    $contentType = strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? ''));
+    if (str_contains($contentType, 'application/json')) {
+        $raw = file_get_contents('php://input');
+        if (is_string($raw) && trim($raw) !== '') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                return $decoded;
+            }
+        }
+        return [];
+    }
+
+    return $_POST;
+}
+
+/**
+ * Messaggi flash in sessione (success | error | warning | info).
+ */
+function domo_flash_set(string $type, string $message): void
+{
+    domo_start_session();
+    $_SESSION['_domo_flashes'][] = [
+        'type' => $type,
+        'message' => $message,
+    ];
+}
+
+/**
+ * @return list<array{type: string, message: string}>
+ */
+function domo_flash_consume(): array
+{
+    domo_start_session();
+    $flashes = $_SESSION['_domo_flashes'] ?? [];
+    unset($_SESSION['_domo_flashes']);
+    return is_array($flashes) ? $flashes : [];
+}
+
+/**
+ * Registra un evento nello Storico Operativo (Modulo G).
+ * Compatibile con MySQL e SQLite.
+ *
+ * @param array<string, mixed>|null $actor
+ */
+function domo_log_history(
+    string $domain,
+    string $actionType,
+    ?int $entityId,
+    string $title,
+    ?string $details = null,
+    ?array $actor = null
+): void {
+    $validDomains = ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden'];
+    if (!in_array($domain, $validDomains, true)) {
+        return;
+    }
+
+    $actor ??= domo_current_user();
+    $userId = $actor !== null ? (int) $actor['id'] : null;
+    $userName = $actor !== null ? (string) ($actor['display_name'] ?: $actor['username']) : 'Sistema';
+
+    $stmt = domo_db()->prepare(
+        'INSERT INTO operational_history
+            (domain, action_type, entity_id, title, details, performed_by, performed_by_name, performed_at)
+         VALUES
+            (:domain, :action_type, :entity_id, :title, :details, :performed_by, :performed_by_name, :performed_at)'
+    );
+
+    $stmt->execute([
+        ':domain' => $domain,
+        ':action_type' => substr($actionType, 0, 50),
+        ':entity_id' => $entityId,
+        ':title' => mb_substr(trim($title), 0, 191),
+        ':details' => $details !== null && trim($details) !== '' ? trim($details) : null,
+        ':performed_by' => $userId,
+        ':performed_by_name' => mb_substr($userName, 0, 100),
+        ':performed_at' => domo_now(),
+    ]);
+}
+
+/**
+ * Formatta una data ISO (YYYY-MM-DD o datetime) in formato italiano gg/mm/aaaa.
+ */
+function domo_format_date(?string $date): string
+{
+    if ($date === null || trim($date) === '') {
+        return '—';
+    }
+    $ts = strtotime($date);
+    return $ts === false ? $date : date('d/m/Y', $ts);
+}
+
+/**
+ * Formatta data/ora ISO in formato italiano gg/mm/aaaa HH:ii.
+ */
+function domo_format_datetime(?string $datetime): string
+{
+    if ($datetime === null || trim($datetime) === '') {
+        return '—';
+    }
+    $ts = strtotime($datetime);
+    return $ts === false ? $datetime : date('d/m/Y H:i', $ts);
+}
+
+/**
+ * Restituisce i giorni di differenza rispetto a oggi (<0 scaduto, 0 oggi, >0 futuro).
+ */
+function domo_days_until(?string $date): ?int
+{
+    if ($date === null || trim($date) === '') {
+        return null;
+    }
+    $onlyDate = substr(trim($date), 0, 10);
+    $target = DateTimeImmutable::createFromFormat('Y-m-d', $onlyDate);
+    if (!$target) {
+        return null;
+    }
+    $today = new DateTimeImmutable(date('Y-m-d'));
+    $diff = $today->diff($target);
+    $days = (int) $diff->days;
+    return $diff->invert === 1 ? -$days : $days;
+}
+
+/**
+ * Restituisce etichetta leggibile e classe badge per una scadenza.
+ *
+ * @return array{label: string, class: string}
+ */
+function domo_due_badge(?string $date): array
+{
+    $days = domo_days_until($date);
+    if ($days === null) {
+        return ['label' => 'Nessuna data', 'class' => 'badge-muted'];
+    }
+    if ($days < 0) {
+        $abs = abs($days);
+        return [
+            'label' => $abs === 1 ? 'Scaduto ieri' : "Scaduto da {$abs} gg",
+            'class' => 'badge-danger',
+        ];
+    }
+    if ($days === 0) {
+        return ['label' => 'Oggi', 'class' => 'badge-warning'];
+    }
+    if ($days === 1) {
+        return ['label' => 'Domani', 'class' => 'badge-warning'];
+    }
+    if ($days <= 7) {
+        return ['label' => "Tra {$days} gg", 'class' => 'badge-info'];
+    }
+    return ['label' => domo_format_date($date), 'class' => 'badge-neutral'];
+}
+
+/**
+ * Calcola la prossima data di scadenza per pulizie / ricorrenze a giorni/mesi.
+ */
+function domo_compute_next_due_date(string $fromDate, string $frequencyType, int $intervalDays = 7): string
+{
+    $base = new DateTimeImmutable(substr($fromDate, 0, 10));
+    $days = max(1, $intervalDays);
+
+    $next = match ($frequencyType) {
+        'daily' => $base->modify('+1 day'),
+        'weekly' => $base->modify('+7 days'),
+        'monthly' => $base->modify('+1 month'),
+        'seasonal' => $base->modify('+3 months'),
+        default => $base->modify("+{$days} days"),
+    };
+
+    return $next->format('Y-m-d');
+}
+
+/**
+ * Calcola la prossima data/ora per ricorrenze manutenzioni / cure animali.
+ */
+function domo_compute_next_recurrence(string $fromDatetime, string $unit, int $value, bool $dateOnly = false): string
+{
+    $base = new DateTimeImmutable($fromDatetime);
+    $amount = max(1, $value);
+
+    $next = match ($unit) {
+        'hours' => $base->modify("+{$amount} hours"),
+        'days' => $base->modify("+{$amount} days"),
+        'weeks' => $base->modify("+{$amount} weeks"),
+        'months' => $base->modify("+{$amount} months"),
+        'years' => $base->modify("+{$amount} years"),
+        default => $base,
+    };
+
+    return $dateOnly ? $next->format('Y-m-d') : $next->format('Y-m-d H:i:s');
+}
+
+/**
+ * Formatta una quantita rimuovendo gli zeri decimali inutili (es. 2.00 -> 2, 1.50 -> 1,5).
+ */
+function domo_format_qty(float|int|string $qty): string
+{
+    $num = (float) $qty;
+    if (abs($num - round($num)) < 0.001) {
+        return (string) (int) round($num);
+    }
+    return rtrim(rtrim(number_format($num, 2, ',', ''), '0'), ',');
+}
+
+/**
+ * Metadati dei 4 domini anagrafici configurabili in lookup_options.
+ *
+ * @return array<string, array{title: string, singular: string, placeholder: string, description: string}>
+ */
+function domo_lookup_domains(): array
+{
+    return [
+        'house_room' => [
+            'title' => 'La Mia Casa (Stanze / Zone)',
+            'singular' => 'stanza',
+            'placeholder' => 'es. Camera matrimoniale, Bagno servizio, Mansarda...',
+            'description' => 'Stanze e ambienti reali della tua casa, usati nelle tendine di Pulizie e Manutenzioni.',
+        ],
+        'shopping_category' => [
+            'title' => 'Reparti / Categorie Spesa',
+            'singular' => 'reparto',
+            'placeholder' => 'es. Ortofrutta, Latticini, Detersivi, Biologico...',
+            'description' => 'Reparti usati per raggruppare la Lista della Spesa e classificare il Catalogo Prodotti.',
+        ],
+        'pantry_location' => [
+            'title' => 'Locali / Ubicazioni Dispensa',
+            'singular' => 'ubicazione',
+            'placeholder' => 'es. Frigorifero, Cantina, Garage, Dispensa cucina...',
+            'description' => 'Dove conservi scorte e prodotti in casa.',
+        ],
+        'pet_care_type' => [
+            'title' => 'Tipi Attivita / Cura Animali',
+            'singular' => 'tipo attivita',
+            'placeholder' => 'es. Vaccini, Terapie cicliche, Toelettatura, Pesatura...',
+            'description' => 'Tipologie di interventi, terapie e scorte pianificabili nella sezione Animali.',
+        ],
+    ];
+}
+
+/**
+ * Carica le voci configurabili dalla tabella centralizzata lookup_options.
+ *
+ * @return list<array<string, mixed>>
+ */
+function domo_get_lookups(string $domain, bool $onlyActive = true): array
+{
+    $sql = 'SELECT id, domain, label, icon_or_color, sort_order, is_active
+            FROM lookup_options
+            WHERE domain = :domain';
+    if ($onlyActive) {
+        $sql .= ' AND is_active = 1';
+    }
+    $sql .= ' ORDER BY sort_order ASC, label ASC';
+
+    $stmt = domo_db()->prepare($sql);
+    $stmt->execute([':domain' => $domain]);
+    return $stmt->fetchAll();
+}
+
+/**
+ * Restituisce solo le etichette (label) di un dominio lookup.
+ *
+ * @return list<string>
+ */
+function domo_lookup_labels(string $domain, bool $onlyActive = true): array
+{
+    return array_values(array_map(
+        static fn(array $row): string => (string) $row['label'],
+        domo_get_lookups($domain, $onlyActive)
+    ));
+}
+
+/**
+ * Restituisce la prima etichetta attiva di un dominio lookup (con fallback sicuro).
+ */
+function domo_lookup_default_label(string $domain, string $fallback = 'Altro'): string
+{
+    $labels = domo_lookup_labels($domain, true);
+    return $labels[0] ?? $fallback;
+}
+
+/**
+ * Ubicazioni dinamiche della dispensa (da lookup_options: pantry_location).
+ *
+ * @return array<string, string>
+ */
+function domo_pantry_locations(): array
+{
+    $labels = domo_lookup_labels('pantry_location', true);
+    $out = [];
+    foreach ($labels as $lbl) {
+        $out[$lbl] = $lbl;
+    }
+    return $out;
+}
+
+/**
+ * Categorie/reparti dinamici per spesa e catalogo prodotti (da lookup_options: shopping_category).
+ *
+ * @return list<string>
+ */
+function domo_default_categories(): array
+{
+    return domo_lookup_labels('shopping_category', true);
+}
+
+/**
+ * Stanze dinamiche di "La Mia Casa" (da lookup_options: house_room).
+ *
+ * @return list<string>
+ */
+function domo_house_rooms(): array
+{
+    return domo_lookup_labels('house_room', true);
+}
+
+/**
+ * Tipi di cura/attivita animali dinamici (da lookup_options: pet_care_type).
+ *
+ * @return list<string>
+ */
+function domo_pet_care_types(): array
+{
+    return domo_lookup_labels('pet_care_type', true);
+}
+
+/**
+ * Restituisce la configurazione AI effettiva (personale o condivisa dall'admin)
+ * per l'utente corrente, oppure null se l'AI BYOK non e attiva/configurata.
+ *
+ * @param array<string, mixed>|null $user
+ * @return array<string, mixed>|null
+ */
+function domo_ai_effective_config(?array $user = null, bool $refresh = false): ?array
+{
+    static $cache = [];
+
+    $user ??= domo_current_user();
+    if ($user === null) {
+        return null;
+    }
+
+    $uid = (int) $user['id'];
+    if (!$refresh && array_key_exists($uid, $cache)) {
+        return $cache[$uid];
+    }
+
+    try {
+        $pdo = domo_db();
+
+        // 1. Configurazione personale attiva
+        $stmt = $pdo->prepare(
+            "SELECT id, user_id, provider, api_key_encrypted, api_key_hint, model_name,
+                    custom_endpoint, is_shared_with_family, is_enabled
+             FROM ai_settings
+             WHERE user_id = :uid AND is_enabled = 1 AND provider <> 'none'
+               AND api_key_encrypted IS NOT NULL AND api_key_encrypted <> ''
+             LIMIT 1"
+        );
+        $stmt->execute([':uid' => $uid]);
+        $own = $stmt->fetch();
+        if ($own) {
+            $own['source'] = 'personal';
+            $cache[$uid] = $own;
+            return $own;
+        }
+
+        // 2. Configurazione condivisa da un amministratore con la famiglia
+        $shared = $pdo->query(
+            "SELECT a.id, a.user_id, a.provider, a.api_key_encrypted, a.api_key_hint, a.model_name,
+                    a.custom_endpoint, a.is_shared_with_family, a.is_enabled
+             FROM ai_settings a
+             INNER JOIN users u ON u.id = a.user_id
+             WHERE u.role = 'admin' AND u.is_active = 1
+               AND a.is_enabled = 1 AND a.is_shared_with_family = 1
+               AND a.provider <> 'none'
+               AND a.api_key_encrypted IS NOT NULL AND a.api_key_encrypted <> ''
+             ORDER BY a.id ASC
+             LIMIT 1"
+        )->fetch();
+
+        if ($shared) {
+            $shared['source'] = 'family_shared';
+            $cache[$uid] = $shared;
+            return $shared;
+        }
+    } catch (Throwable $e) {
+        // Se la tabella ai_settings non esiste ancora su MySQL prima della migrazione, Domo continua al 100% senza AI
+        $cache[$uid] = null;
+        return null;
+    }
+
+    $cache[$uid] = null;
+    return null;
+}
+
+/**
+ * Indica se l'Assistente AI opzionale e attivo per l'utente corrente.
+ */
+function domo_ai_is_available(?array $user = null): bool
+{
+    return domo_ai_effective_config($user) !== null;
+}
+
+// ============================================================================
+// MOTORE TEMI MODULARI (themes/<slug>/) E PERSONALIZZAZIONI UTENTE
+// ============================================================================
+
+/**
+ * Elenco dei 4 temi core preinstallati in Domo (protetti da eliminazione accidentale).
+ *
+ * @return list<string>
+ */
+function domo_core_theme_slugs(): array
+{
+    return ['nordic-light', 'deep-marine', 'forest-botanical', 'warm-terracotta'];
+}
+
+/**
+ * Scansiona la directory themes/ e restituisce tutti i temi validi trovati.
+ *
+ * @return array<string, array<string, mixed>>
+ */
+function domo_discover_themes(bool $refresh = false): array
+{
+    static $cache = null;
+    if ($cache !== null && !$refresh) {
+        return $cache;
+    }
+
+    $themesDir = DOMO_ROOT . '/themes';
+    $found = [];
+
+    if (is_dir($themesDir)) {
+        $entries = scandir($themesDir) ?: [];
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            if (!preg_match('/^[a-z0-9-]{2,64}$/', $entry)) {
+                continue;
+            }
+            $dir = $themesDir . '/' . $entry;
+            $metaFile = $dir . '/theme.json';
+            $cssFile = $dir . '/theme.css';
+            if (!is_dir($dir) || !is_file($metaFile) || !is_file($cssFile)) {
+                continue;
+            }
+            $raw = @file_get_contents($metaFile);
+            if (!is_string($raw)) {
+                continue;
+            }
+            $meta = json_decode($raw, true);
+            if (!is_array($meta) || empty($meta['name'])) {
+                continue;
+            }
+
+            $slug = $entry;
+            $variant = strtolower((string) ($meta['variant'] ?? 'light')) === 'dark' ? 'dark' : 'light';
+            $found[$slug] = [
+                'slug' => $slug,
+                'name' => mb_substr((string) $meta['name'], 0, 80),
+                'description' => mb_substr((string) ($meta['description'] ?? ''), 0, 240),
+                'author' => mb_substr((string) ($meta['author'] ?? 'Domo'), 0, 80),
+                'version' => mb_substr((string) ($meta['version'] ?? '1.0.0'), 0, 20),
+                'variant' => $variant,
+                'preview' => is_array($meta['preview'] ?? null) ? $meta['preview'] : [],
+                'tokens' => is_array($meta['tokens'] ?? null) ? $meta['tokens'] : [],
+                'is_core' => in_array($slug, domo_core_theme_slugs(), true),
+                'has_layout_override' => in_array($slug, domo_core_theme_slugs(), true) && is_file($dir . '/layout.php'),
+                'css_url' => domo_url('themes/' . $slug . '/theme.css'),
+            ];
+        }
+    }
+
+    // Ordina mettendo prima i 4 temi core nell'ordine curato, poi eventuali temi custom in ordine alfabetico
+    $ordered = [];
+    foreach (domo_core_theme_slugs() as $coreSlug) {
+        if (isset($found[$coreSlug])) {
+            $ordered[$coreSlug] = $found[$coreSlug];
+            unset($found[$coreSlug]);
+        }
+    }
+    ksort($found);
+    foreach ($found as $slug => $meta) {
+        $ordered[$slug] = $meta;
+    }
+
+    $cache = $ordered;
+    return $cache;
+}
+
+/**
+ * Restituisce il tema predefinito di sistema salvato in app_settings.
+ */
+function domo_get_system_default_theme(): string
+{
+    $themes = domo_discover_themes();
+    $fallback = isset($themes['nordic-light']) ? 'nordic-light' : (string) (array_key_first($themes) ?? 'nordic-light');
+
+    try {
+        $stmt = domo_db()->prepare("SELECT setting_value FROM app_settings WHERE setting_key = 'default_theme_slug' LIMIT 1");
+        $stmt->execute();
+        $val = (string) ($stmt->fetchColumn() ?: '');
+        if ($val !== '' && isset($themes[$val])) {
+            return $val;
+        }
+    } catch (Throwable $e) {
+        // Tabella non ancora migrata
+    }
+
+    return $fallback;
+}
+
+/**
+ * Valida e sanitizza le personalizzazioni utente (Customizer) per sicurezza CSS/CSP.
+ *
+ * @param array<string, mixed> $raw
+ * @return array<string, string>
+ */
+function domo_sanitize_theme_overrides(array $raw): array
+{
+    $clean = [];
+    $colorKeys = ['accent_primary', 'accent_secondary', 'bg_app', 'bg_surface'];
+    foreach ($colorKeys as $ck) {
+        $val = trim((string) ($raw[$ck] ?? ''));
+        if (preg_match('/^#[0-9a-fA-F]{6}$/', $val)) {
+            $clean[$ck] = strtolower($val);
+        }
+    }
+
+    if (isset($raw['radius_card']) && $raw['radius_card'] !== '') {
+        $r = max(0, min(28, (int) $raw['radius_card']));
+        $clean['radius_card'] = (string) $r;
+    }
+
+    $density = (string) ($raw['density'] ?? '');
+    if (in_array($density, ['compact', 'normal', 'spacious'], true)) {
+        $clean['density'] = $density;
+    }
+
+    $fontPreset = (string) ($raw['font_preset'] ?? '');
+    if (in_array($fontPreset, ['system', 'humanist', 'editorial', 'geometric'], true)) {
+        $clean['font_preset'] = $fontPreset;
+    }
+
+    $cardStyle = (string) ($raw['card_style'] ?? '');
+    if (in_array($cardStyle, ['bordered', 'elevated', 'soft'], true)) {
+        $clean['card_style'] = $cardStyle;
+    }
+
+    $sidebarStyle = (string) ($raw['sidebar_style'] ?? '');
+    if (in_array($sidebarStyle, ['solid', 'tinted', 'elevated'], true)) {
+        $clean['sidebar_style'] = $sidebarStyle;
+    }
+
+    return $clean;
+}
+
+/**
+ * Risolve tema attivo + personalizzazioni per l'utente corrente (o ospite in login).
+ *
+ * @param array<string, mixed>|null $user
+ * @return array{slug: string, theme: array<string, mixed>, overrides: array<string, string>, updated_at: string}
+ */
+function domo_get_user_theme_state(?array $user = null, bool $refresh = false): array
+{
+    static $cache = [];
+
+    $uid = $user !== null ? (int) ($user['id'] ?? 0) : 0;
+    if (!$refresh && isset($cache[$uid])) {
+        return $cache[$uid];
+    }
+
+    $themes = domo_discover_themes($refresh);
+    $slug = domo_get_system_default_theme();
+    $overrides = [];
+    $updatedAt = '1';
+
+    if ($uid > 0) {
+        try {
+            $stmt = domo_db()->prepare(
+                'SELECT active_theme_slug, theme_overrides_json, updated_at
+                 FROM user_theme_settings
+                 WHERE user_id = :uid
+                 LIMIT 1'
+            );
+            $stmt->execute([':uid' => $uid]);
+            $row = $stmt->fetch();
+            if ($row) {
+                $cand = (string) ($row['active_theme_slug'] ?? '');
+                if ($cand !== '' && isset($themes[$cand])) {
+                    $slug = $cand;
+                }
+                if (!empty($row['theme_overrides_json'])) {
+                    $dec = json_decode((string) $row['theme_overrides_json'], true);
+                    if (is_array($dec)) {
+                        $overrides = domo_sanitize_theme_overrides($dec);
+                    }
+                }
+                $updatedAt = (string) ($row['updated_at'] ?? '1');
+            } elseif (($user['theme_preference'] ?? '') === 'dark' && isset($themes['deep-marine'])) {
+                $slug = 'deep-marine';
+            }
+        } catch (Throwable $e) {
+            if (($user['theme_preference'] ?? '') === 'dark' && isset($themes['deep-marine'])) {
+                $slug = 'deep-marine';
+            }
+        }
+    }
+
+    $themeMeta = $themes[$slug] ?? [
+        'slug' => 'nordic-light',
+        'name' => 'Nordic Daylight',
+        'variant' => 'light',
+        'css_url' => domo_url('themes/nordic-light/theme.css'),
+        'preview' => [],
+        'tokens' => [],
+        'has_layout_override' => false,
+    ];
+
+    $state = [
+        'slug' => $themeMeta['slug'],
+        'theme' => $themeMeta,
+        'overrides' => $overrides,
+        'updated_at' => $updatedAt,
+    ];
+    $cache[$uid] = $state;
+    return $state;
+}
+
+/**
+ * Etichette italiane per domini storico/notifiche.
+ */
+function domo_domain_label(string $domain): string
+{
+    return match ($domain) {
+        'shopping' => 'Spesa',
+        'pantry' => 'Dispensa',
+        'cleaning' => 'Pulizie',
+        'maintenance' => 'Manutenzioni',
+        'pets' => 'Animali',
+        'garden' => 'Giardino',
+        default => ucfirst($domain),
+    };
+}
+
+/**
+ * Restituisce l'icona SVG inline leggera (funziona offline senza CDN).
+ */
+function domo_icon(string $name, string $class = 'icon'): string
+{
+    $paths = [
+        'home' => '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>',
+        'cart' => '<circle cx="9" cy="20" r="1.5"/><circle cx="17" cy="20" r="1.5"/><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.8a1 1 0 0 0 1-.8L21 7H6"/>',
+        'box' => '<path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/>',
+        'barcode' => '<path d="M3 5v14"/><path d="M7 5v14"/><path d="M11 5v14"/><path d="M14 5v14"/><path d="M18 5v14"/><path d="M21 5v14"/>',
+        'sparkles' => '<path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z"/>',
+        'wrench' => '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-5.6 5.6a1.5 1.5 0 0 0 2.1 2.1l5.6-5.6a4 4 0 0 0 5.4-5.4l-2.3 2.3-2.1-2.1Z"/>',
+        'paw' => '<circle cx="6.5" cy="9.5" r="2"/><circle cx="10.5" cy="6" r="2"/><circle cx="14.5" cy="6" r="2"/><circle cx="18.5" cy="9.5" r="2"/><path d="M12 12c-3.5 0-6 2.3-6 5 0 1.7 1.3 3 3 3h6c1.7 0 3-1.3 3-3 0-2.7-2.5-5-6-5Z"/>',
+        'leaf' => '<path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.5 5.1-6.7"/>',
+        'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+        'users' => '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+        'settings' => '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/>',
+        'sun' => '<circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>',
+        'moon' => '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+        'menu' => '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/>',
+        'logout' => '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
+        'plus' => '<path d="M12 5v14"/><path d="M5 12h14"/>',
+        'check' => '<polyline points="20 6 9 17 4 12"/>',
+        'alert' => '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+        'x' => '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+        'user' => '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
+        'palette' => '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-5-4.5-9-10-9Z"/>',
+        'bell' => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+        'shield' => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>',
+        'help' => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+    ];
+
+    $inner = $paths[$name] ?? $paths['home'];
+    $safeClass = domo_e($class);
+    return '<svg class="' . $safeClass . '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' . $inner . '</svg>';
+}
+
+/**
+ * Restituisce lo stato di configurazione dei certificati CA SSL per PHP cURL
+ * (utile per la diagnostica in Impostazioni -> Sistema e per l'auto-rilevamento di config/cacert.pem).
+ *
+ * @return array{
+ *     curl_loaded: bool,
+ *     is_windows: bool,
+ *     ini_cainfo: string,
+ *     ini_cainfo_valid: bool,
+ *     local_cacert_path: string,
+ *     local_cacert_exists: bool,
+ *     status: string,
+ *     detail: string
+ * }
+ */
+function domo_curl_ssl_status(): array
+{
+    $curlLoaded = function_exists('curl_init');
+    $isWindows = (PHP_OS_FAMILY === 'Windows');
+    $iniCaInfo = trim((string) ini_get('curl.cainfo'));
+    $iniCaInfoValid = $iniCaInfo !== '' && is_file($iniCaInfo) && is_readable($iniCaInfo);
+
+    $localCaPath = __DIR__ . '/../config/cacert.pem';
+    $localCaExists = is_file($localCaPath) && is_readable($localCaPath) && (int) @filesize($localCaPath) > 1024;
+
+    if (!$curlLoaded) {
+        $status = 'fail';
+        $detail = 'Estensione PHP cURL non attiva: impossibile interrogare API esterne (AI, ricerca prodotti, Telegram/WhatsApp).';
+    } elseif ($localCaExists) {
+        $status = 'ok';
+        $detail = 'CA bundle locale rilevato e attivo (config/cacert.pem): verifica certificati SSL rigorosa operativa.';
+    } elseif ($iniCaInfoValid) {
+        $status = 'ok';
+        $detail = 'Certificati CA configurati in php.ini (curl.cainfo = ' . basename($iniCaInfo) . ').';
+    } elseif ($isWindows) {
+        $status = 'warn';
+        $detail = 'Su Windows ne curl.cainfo (php.ini) ne config/cacert.pem risultano presenti: le chiamate HTTPS esterne potrebbero fallire con "unable to get local issuer certificate". Scarica il bundle Mozilla da https://curl.se/ca/cacert.pem e salvalo in config/cacert.pem.';
+    } else {
+        $status = 'ok';
+        $detail = 'Ambiente ' . PHP_OS_FAMILY . ': cURL utilizza i certificati CA di sistema (config/cacert.pem non necessario su hosting Linux Aruba).';
+    }
+
+    return [
+        'curl_loaded' => $curlLoaded,
+        'is_windows' => $isWindows,
+        'ini_cainfo' => $iniCaInfo,
+        'ini_cainfo_valid' => $iniCaInfoValid,
+        'local_cacert_path' => $localCaPath,
+        'local_cacert_exists' => $localCaExists,
+        'status' => $status,
+        'detail' => $detail,
+    ];
+}
+
+/**
+ * Helper centralizzato per tutte le chiamate HTTP/HTTPS esterne tramite PHP cURL.
+ *
+ * - Applica sempre di default la verifica SSL rigorosa (CURLOPT_SSL_VERIFYPEER = true, CURLOPT_SSL_VERIFYHOST = 2).
+ * - Se esiste il file opzionale config/cacert.pem (es. ambiente locale Windows), imposta automaticamente CURLOPT_CAINFO.
+ * - Su hosting Linux (Aruba) senza config/cacert.pem usa normalmente lo store CA di sistema.
+ *
+ * @param array<int, mixed> $options Opzioni CURLOPT_* (deve includere CURLOPT_URL).
+ * @return array{ok: bool, status: int, body: string, error: string, errno: int, is_ssl_error: bool}
+ */
+function domo_curl_exec(array $options): array
+{
+    if (!function_exists('curl_init')) {
+        return [
+            'ok' => false,
+            'status' => 0,
+            'body' => '',
+            'error' => 'Estensione PHP cURL non disponibile sul server.',
+            'errno' => -1,
+            'is_ssl_error' => false,
+        ];
+    }
+
+    $url = isset($options[CURLOPT_URL]) ? (string) $options[CURLOPT_URL] : '';
+    if ($url === '') {
+        return [
+            'ok' => false,
+            'status' => 0,
+            'body' => '',
+            'error' => 'URL richiesta cURL mancante.',
+            'errno' => -1,
+            'is_ssl_error' => false,
+        ];
+    }
+
+    $defaults = [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_CONNECTTIMEOUT => 8,
+        CURLOPT_TIMEOUT => 12,
+        CURLOPT_SSL_VERIFYPEER => true,
+        CURLOPT_SSL_VERIFYHOST => 2,
+    ];
+
+    // Auto-rilevamento CA bundle locale opzionale (es. sviluppo Windows locale)
+    $localCaBundle = __DIR__ . '/../config/cacert.pem';
+    if (!isset($options[CURLOPT_CAINFO]) && is_file($localCaBundle) && is_readable($localCaBundle)) {
+        $defaults[CURLOPT_CAINFO] = $localCaBundle;
+    }
+
+    // Forza verifica SSL rigorosa salvo esplicita configurazione coerente
+    $finalOptions = $options + $defaults;
+    $finalOptions[CURLOPT_SSL_VERIFYPEER] = true;
+    $finalOptions[CURLOPT_SSL_VERIFYHOST] = 2;
+
+    $ch = curl_init();
+    if ($ch === false) {
+        return [
+            'ok' => false,
+            'status' => 0,
+            'body' => '',
+            'error' => 'Errore inizializzazione sessione cURL.',
+            'errno' => -1,
+            'is_ssl_error' => false,
+        ];
+    }
+
+    curl_setopt_array($ch, $finalOptions);
+    $raw = curl_exec($ch);
+    $errno = curl_errno($ch);
+    $curlErr = curl_error($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    $sslErrnos = [35, 51, 58, 60, 77, 83];
+    $isSslError = in_array($errno, $sslErrnos, true)
+        || ($curlErr !== '' && (stripos($curlErr, 'SSL') !== false || stripos($curlErr, 'certificate') !== false));
+
+    if ($raw === false) {
+        $msg = $curlErr !== '' ? $curlErr : 'Errore di connessione verso il servizio esterno.';
+        if ($isSslError && ($errno === 60 || $errno === 77 || stripos($msg, 'local issuer certificate') !== false)) {
+            $msg = 'Errore certificato SSL (' . $msg . '). Su Windows/locale scarica cacert.pem da https://curl.se/ca/cacert.pem e salvalo in config/cacert.pem (oppure imposta curl.cainfo in php.ini).';
+        } elseif ($errno === 28) {
+            $msg = 'Timeout connessione verso il servizio esterno (' . $msg . '). Riprova tra qualche secondo.';
+        }
+
+        return [
+            'ok' => false,
+            'status' => $httpCode,
+            'body' => '',
+            'error' => $msg,
+            'errno' => $errno,
+            'is_ssl_error' => $isSslError,
+        ];
+    }
+
+    $ok = ($httpCode >= 200 && $httpCode < 300);
+    return [
+        'ok' => $ok,
+        'status' => $httpCode,
+        'body' => (string) $raw,
+        'error' => $ok ? '' : "Risposta HTTP {$httpCode} dal servizio esterno.",
+        'errno' => $errno,
+        'is_ssl_error' => false,
+    ];
+}
+
+/**
+ * Restituisce true se l'istanza gira in Modalita Demo Pubblica (DEMO_MODE).
+ * Supporta sia la costante PHP DEMO_MODE sia config['app']['demo_mode'].
+ */
+function domo_is_demo_mode(): bool
+{
+    if (defined('DEMO_MODE')) {
+        return (bool) DEMO_MODE;
+    }
+    return (bool) domo_config('app.demo_mode', false);
+}
+
+/**
+ * Intervallo di auto-reset dell'istanza demo pubblica (in ore, default 6).
+ */
+function domo_demo_reset_hours(): int
+{
+    $hours = defined('DEMO_RESET_HOURS')
+        ? (int) DEMO_RESET_HOURS
+        : (int) domo_config('app.demo_reset_hours', 6);
+    return max(1, min(168, $hours));
+}
+
+/**
+ * Restituisce l'URL configurato per le donazioni (DONATION_URL / app.donation_url)
+ * solo se e un URL https:// valido, altrimenti stringa vuota.
+ */
+function domo_donation_url(): string
+{
+    $raw = defined('DONATION_URL')
+        ? trim((string) DONATION_URL)
+        : trim((string) domo_config('app.donation_url', ''));
+    if ($raw === '' || filter_var($raw, FILTER_VALIDATE_URL) === false) {
+        return '';
+    }
+    $scheme = strtolower((string) parse_url($raw, PHP_URL_SCHEME));
+    return $scheme === 'https' ? $raw : '';
+}
+
+/**
+ * Blocca un'operazione critica quando DEMO_MODE e attivo (risposta JSON 403).
+ */
+function domo_block_in_demo_mode(string $message = 'Operazione disabilitata nella Modalita Demo Pubblica.'): void
+{
+    if (domo_is_demo_mode()) {
+        domo_json_error($message, 403);
+    }
+}
+
+/**
+ * Genera HTML discreto per il pulsante "Supporta Domo / Dona ora" quando DONATION_URL e valorizzato.
+ */
+function domo_donation_link_html(string $label = 'Supporta Domo', string $extraClass = 'btn btn-ghost btn-sm'): string
+{
+    $url = domo_donation_url();
+    if ($url === '') {
+        return '';
+    }
+    return '<a class="' . domo_e($extraClass) . ' domo-donate-link" href="' . domo_e($url) . '" target="_blank" rel="noopener noreferrer">&#9829; ' . domo_e($label) . '</a>';
+}

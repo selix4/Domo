@@ -1,0 +1,42 @@
+{
+  "name": "Domo — Organizzazione Casa",
+  "short_name": "Domo",
+  "description": "Organizzazione quotidiana della casa: spesa offline, dispensa, pulizie, manutenzioni, animali e giardino.",
+  "start_url": "./index.php",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f5f7f9",
+  "theme_color": "#0f766e",
+  "lang": "it-IT",
+  "icons": [
+    {
+      "src": "./assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Lista Spesa",
+      "short_name": "Spesa",
+      "url": "./index.php?page=shopping"
+    },
+    {
+      "name": "Scansiona Barcode",
+      "short_name": "Barcode",
+      "url": "./index.php?page=products&scan=1"
+    },
+    {
+      "name": "Pulizie di Oggi",
+      "short_name": "Pulizie",
+      "url": "./index.php?page=cleaning"
+    },
+    {
+      "name": "Dispensa",
+      "short_name": "Dispensa",
+      "url": "./index.php?page=pantry"
+    }
+  ]
+}

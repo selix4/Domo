@@ -1,0 +1,27 @@
+{
+  "slug": "warm-terracotta",
+  "name": "Warm Terracotta",
+  "description": "Chiara, calda ed editoriale: toni sabbia e lino naturale con accenti terracotta e ottanio per un'atmosfera domestica accogliente e raffinata.",
+  "author": "Domo Design Studio",
+  "version": "1.0.0",
+  "variant": "light",
+  "preview": {
+    "bg_app": "#f6f1e9",
+    "bg_sidebar": "#ede4d7",
+    "bg_surface": "#fffdf9",
+    "accent_primary": "#c2593f",
+    "accent_secondary": "#1d6f72",
+    "text_primary": "#261c17"
+  },
+  "tokens": {
+    "bg_app": "#f6f1e9",
+    "bg_surface": "#fffdf9",
+    "accent_primary": "#c2593f",
+    "accent_secondary": "#1d6f72",
+    "radius_card": "16",
+    "density": "normal",
+    "font_preset": "editorial",
+    "card_style": "soft",
+    "sidebar_style": "tinted"
+  }
+}

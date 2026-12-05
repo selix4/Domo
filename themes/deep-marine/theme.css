@@ -1,0 +1,65 @@
+/* ============================================================================
+ * Domo Theme: Deep Marine (deep-marine)
+ * Variante: Dark · Blu marino profondo, ardesia, ciano e ambra
+ * ============================================================================ */
+
+:root {
+    --bg-app: #081221;
+    --bg-surface: #112038;
+    --bg-sidebar: #0c182b;
+    --text-primary: #e8f1fb;
+    --text-muted: #93abc9;
+    --accent-primary: #22d3ee;
+    --accent-secondary: #f59e0b;
+    --border-color: #1f3454;
+    --radius-card: 14px;
+    --shadow-card: 0 6px 20px rgba(2, 6, 16, 0.42);
+    --font-heading: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+
+    --domo-bg-app: var(--bg-app);
+    --domo-bg-surface: var(--bg-surface);
+    --domo-bg-subtle: #162947;
+    --domo-bg-sidebar: var(--bg-sidebar);
+    --domo-bg-topbar: rgba(12, 24, 43, 0.86);
+    --domo-text-primary: var(--text-primary);
+    --domo-text-muted: var(--text-muted);
+    --domo-accent-primary: var(--accent-primary);
+    --domo-accent-primary-hover: #67e8f9;
+    --domo-accent-primary-soft: rgba(34, 211, 238, 0.14);
+    --domo-accent-primary-text: #041b24;
+    --domo-accent-secondary: var(--accent-secondary);
+    --domo-accent-secondary-soft: rgba(245, 158, 11, 0.16);
+    --domo-border-color: var(--border-color);
+    --domo-border-strong: #2c466e;
+    --domo-radius-sm: 9px;
+    --domo-radius-card: var(--radius-card);
+    --domo-radius-lg: 18px;
+    --domo-shadow-card: var(--shadow-card);
+    --domo-shadow-elevated: 0 16px 38px rgba(0, 0, 0, 0.58);
+    --domo-font-heading: var(--font-heading);
+    --domo-font-body: var(--font-body);
+
+    --domo-success: #4ade80;
+    --domo-success-soft: rgba(74, 222, 128, 0.15);
+    --domo-warning: #fbbf24;
+    --domo-warning-soft: rgba(251, 191, 36, 0.17);
+    --domo-danger: #f87171;
+    --domo-danger-soft: rgba(248, 113, 113, 0.17);
+    --domo-info: #38bdf8;
+    --domo-info-soft: rgba(56, 189, 248, 0.16);
+}
+
+.app-body {
+    background-image: radial-gradient(circle at 85% 0%, rgba(34, 211, 238, 0.1), transparent 40%),
+                      radial-gradient(circle at 12% 100%, rgba(245, 158, 11, 0.07), transparent 42%);
+    background-attachment: fixed;
+}
+
+.card:hover {
+    border-color: rgba(34, 211, 238, 0.32);
+}
+
+.nav-link.is-active {
+    box-shadow: inset 3px 0 0 var(--domo-accent-primary);
+}

@@ -1,0 +1,37 @@
+# Domo - Docker Compose opzionale (avvio rapido con SQLite o MariaDB opzionale)
+# Avvio:
+#   docker compose up -d --build
+# Poi apri http://localhost:8080/install.php per completare il wizard guidato.
+
+services:
+  domo:
+    build: .
+    container_name: domo-app
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    environment:
+      TZ: Europe/Rome
+    volumes:
+      - ./config:/var/www/html/config
+      - ./data:/var/www/html/data
+      - ./uploads:/var/www/html/uploads
+      - ./backups:/var/www/html/backups
+
+  # ---------------------------------------------------------------------------
+  # Opzionale: decommenta questa sezione se preferisci MariaDB invece di SQLite
+  # ---------------------------------------------------------------------------
+  # db:
+  #   image: mariadb:11
+  #   container_name: domo-db
+  #   restart: unless-stopped
+  #   environment:
+  #     MYSQL_ROOT_PASSWORD: cambia_password_root
+  #     MYSQL_DATABASE: domo
+  #     MYSQL_USER: domo_user
+  #     MYSQL_PASSWORD: cambia_password_domo
+  #   volumes:
+  #     - domo_mariadb_data:/var/lib/mysql
+
+# volumes:
+#   domo_mariadb_data:

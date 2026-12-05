@@ -1,0 +1,246 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Impostazioni: La Mia Casa & Categorie (lookup_options — Admin e Standard).
+ */
+
+$lookupDomains = domo_lookup_domains();
+?>
+
+<section class="card" id="la-mia-casa">
+    <div class="card-header">
+        <div>
+            <h3>La Mia Casa e Categorie</h3>
+            <p class="muted" style="font-size:0.86rem;">
+                Personalizza stanze dell'abitazione, reparti spesa, ubicazioni dispensa e tipi di cura animali. Le rinomine aggiornano automaticamente i record collegati; le voci gia usate vengono disattivate in sicurezza senza perdere dati.
+            </p>
+            <a class="help-link-inline" href="<?= domo_e(domo_url('index.php?page=help#casa-temi')) ?>" target="_blank" rel="noopener noreferrer" style="margin-top:0.25rem;">
+                <?= domo_icon('help') ?> Come funziona la configurazione de "La Mia Casa" &#8599;
+            </a>
+        </div>
+        <span class="badge badge-primary">Configurabile</span>
+    </div>
+
+    <div class="pill-bar" id="lookupDomainTabs" style="margin-bottom:0.9rem;">
+        <?php $firstTab = true; foreach ($lookupDomains as $dKey => $dMeta): ?>
+            <button type="button" class="pill<?= $firstTab ? ' is-active' : '' ?>" data-lookup-tab="<?= domo_e($dKey) ?>">
+                <?= domo_e($dMeta['title']) ?>
+            </button>
+        <?php $firstTab = false; endforeach; ?>
+    </div>
+
+    <p class="muted" id="lookupDomainDesc" style="font-size:0.86rem;margin-bottom:0.75rem;"></p>
+
+    <form id="lookupCreateForm" class="toolbar-group" style="margin-bottom:0.9rem;">
+        <input type="text" id="lookupNewLabel" class="input-inline" style="flex:1;min-width:220px;" required maxlength="100" placeholder="Aggiungi nuova voce...">
+        <input type="color" id="lookupNewColor" value="#0b6e7c" title="Colore badge" style="width:44px;height:38px;padding:0.15rem;border:1px solid var(--domo-border-strong);border-radius:8px;background:var(--domo-bg-surface);">
+        <button type="submit" class="btn btn-primary btn-sm">
+            <?= domo_icon('plus') ?> Aggiungi
+        </button>
+    </form>
+
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th style="width:88px;">Ordine</th>
+                    <th>Nome</th>
+                    <th>Utilizzo</th>
+                    <th>Stato</th>
+                    <th style="text-align:right;">Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="lookupTableBody">
+                <tr><td colspan="5" class="muted">Caricamento classificazioni...</td></tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<div class="modal-backdrop" id="lookupEditModal" hidden>
+    <div class="modal" style="max-width:440px;" role="dialog" aria-modal="true" aria-labelledby="lookupEditTitle">
+        <div class="modal-header">
+            <h3 id="lookupEditTitle">Modifica voce</h3>
+            <button type="button" class="icon-btn" data-modal-close aria-label="Chiudi">&times;</button>
+        </div>
+        <form id="lookupEditForm" class="stack-md">
+            <input type="hidden" id="le_id" value="0">
+            <div class="field">
+                <label for="le_label">Nome *</label>
+                <input type="text" id="le_label" required maxlength="100">
+            </div>
+            <div class="field">
+                <label for="le_color">Colore badge</label>
+                <input type="color" id="le_color" value="#0b6e7c" style="height:42px;padding:0.2rem;">
+            </div>
+            <div class="toolbar" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost" data-modal-close>Annulla</button>
+                <button type="submit" class="btn btn-primary">Salva modifica</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const lookupDomainsMeta = <?= json_encode($lookupDomains, JSON_UNESCAPED_UNICODE) ?>;
+    let activeDomain = 'house_room';
+    let lookupItems = [];
+
+    const tbody = document.getElementById('lookupTableBody');
+    const descEl = document.getElementById('lookupDomainDesc');
+    const newLabelInp = document.getElementById('lookupNewLabel');
+    const newColorInp = document.getElementById('lookupNewColor');
+
+    function esc(s) {
+        const d = document.createElement('div');
+        d.textContent = s == null ? '' : String(s);
+        return d.innerHTML;
+    }
+
+    function syncDomainHeader() {
+        const meta = lookupDomainsMeta[activeDomain] || {};
+        descEl.textContent = meta.description || '';
+        newLabelInp.placeholder = meta.placeholder || 'Nuova voce...';
+    }
+
+    async function loadLookups() {
+        syncDomainHeader();
+        try {
+            const res = await Domo.api(`api/lookups.php?domain=${encodeURIComponent(activeDomain)}&include_inactive=1&with_usage=1`);
+            lookupItems = res.items || [];
+            renderLookups();
+        } catch (err) {
+            Domo.toast(err.message, 'danger');
+        }
+    }
+
+    function renderLookups() {
+        if (!lookupItems.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="muted">Nessuna voce configurata in questa sezione.</td></tr>';
+            return;
+        }
+        tbody.innerHTML = lookupItems.map((it, idx) => `
+            <tr style="${Number(it.is_active) === 0 ? 'opacity:0.6;' : ''}">
+                <td style="white-space:nowrap;">
+                    <button type="button" class="btn btn-ghost btn-sm" data-move-up="${it.id}" ${idx === 0 ? 'disabled' : ''} title="Sposta su">&uarr;</button>
+                    <button type="button" class="btn btn-ghost btn-sm" data-move-down="${it.id}" ${idx === lookupItems.length - 1 ? 'disabled' : ''} title="Sposta giu">&darr;</button>
+                </td>
+                <td>
+                    <div style="display:flex;align-items:center;gap:0.5rem;">
+                        <span class="color-dot" style="background:${esc(it.icon_or_color || '#64748b')};"></span>
+                        <strong>${esc(it.label)}</strong>
+                    </div>
+                </td>
+                <td><span class="badge badge-neutral">${Number(it.usage_count || 0)} record</span></td>
+                <td>
+                    <span class="badge ${Number(it.is_active) === 1 ? 'badge-success' : 'badge-warning'}">
+                        ${Number(it.is_active) === 1 ? 'Attiva' : 'Disattivata'}
+                    </span>
+                </td>
+                <td style="text-align:right;white-space:nowrap;">
+                    <div class="toolbar-group" style="justify-content:flex-end;">
+                        <button type="button" class="btn btn-ghost btn-sm" data-lk-edit="${it.id}">Rinomina</button>
+                        <button type="button" class="btn btn-ghost btn-sm" data-lk-toggle="${it.id}">
+                            ${Number(it.is_active) === 1 ? 'Disattiva' : 'Riattiva'}
+                        </button>
+                        <button type="button" class="btn btn-danger btn-sm" data-lk-del="${it.id}">Elimina</button>
+                    </div>
+                </td>
+            </tr>
+        `).join('');
+    }
+
+    document.getElementById('lookupDomainTabs').addEventListener('click', (ev) => {
+        const btn = ev.target.closest('[data-lookup-tab]');
+        if (!btn) return;
+        activeDomain = btn.getAttribute('data-lookup-tab');
+        document.querySelectorAll('#lookupDomainTabs .pill').forEach((p) => p.classList.remove('is-active'));
+        btn.classList.add('is-active');
+        loadLookups();
+    });
+
+    document.getElementById('lookupCreateForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const label = newLabelInp.value.trim();
+        if (!label) return;
+        try {
+            await Domo.api('api/lookups.php', {
+                method: 'POST',
+                body: { action: 'create', domain: activeDomain, label, icon_or_color: newColorInp.value },
+            });
+            newLabelInp.value = '';
+            Domo.toast(`"${label}" aggiunta.`, 'success');
+            loadLookups();
+        } catch (err) {
+            Domo.toast(err.message, 'danger');
+        }
+    });
+
+    document.getElementById('lookupEditForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        try {
+            await Domo.api('api/lookups.php', {
+                method: 'POST',
+                body: {
+                    action: 'update',
+                    id: Number(document.getElementById('le_id').value),
+                    label: document.getElementById('le_label').value.trim(),
+                    icon_or_color: document.getElementById('le_color').value,
+                },
+            });
+            Domo.closeModal('lookupEditModal');
+            Domo.toast('Voce rinominata e record collegati riallineati.', 'success');
+            loadLookups();
+        } catch (err) {
+            Domo.toast(err.message, 'danger');
+        }
+    });
+
+    tbody.addEventListener('click', async (ev) => {
+        const up = ev.target.closest('[data-move-up]');
+        if (up) {
+            await Domo.api('api/lookups.php', { method: 'POST', body: { action: 'reorder', domain: activeDomain, id: Number(up.getAttribute('data-move-up')), direction: 'up' } });
+            loadLookups();
+            return;
+        }
+        const down = ev.target.closest('[data-move-down]');
+        if (down) {
+            await Domo.api('api/lookups.php', { method: 'POST', body: { action: 'reorder', domain: activeDomain, id: Number(down.getAttribute('data-move-down')), direction: 'down' } });
+            loadLookups();
+            return;
+        }
+        const ed = ev.target.closest('[data-lk-edit]');
+        if (ed) {
+            const it = lookupItems.find((x) => Number(x.id) === Number(ed.getAttribute('data-lk-edit')));
+            if (!it) return;
+            document.getElementById('le_id').value = it.id;
+            document.getElementById('le_label').value = it.label;
+            document.getElementById('le_color').value = (it.icon_or_color && it.icon_or_color.startsWith('#')) ? it.icon_or_color : '#0b6e7c';
+            Domo.openModal('lookupEditModal');
+            return;
+        }
+        const tog = ev.target.closest('[data-lk-toggle]');
+        if (tog) {
+            await Domo.api('api/lookups.php', { method: 'POST', body: { action: 'toggle_active', id: Number(tog.getAttribute('data-lk-toggle')) } });
+            loadLookups();
+            return;
+        }
+        const del = ev.target.closest('[data-lk-del]');
+        if (del) {
+            const id = Number(del.getAttribute('data-lk-del'));
+            if (!window.confirm('Eliminare questa voce? Se e gia usata in record esistenti verra disattivata in sicurezza (soft-delete).')) return;
+            try {
+                const res = await Domo.api('api/lookups.php', { method: 'POST', body: { action: 'delete', id } });
+                Domo.toast(res.message || 'Operazione completata.', res.soft_deleted ? 'warning' : 'success', 4500);
+                loadLookups();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            }
+        }
+    });
+
+    loadLookups();
+});
+</script>

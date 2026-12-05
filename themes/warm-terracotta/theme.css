@@ -1,0 +1,61 @@
+/* ============================================================================
+ * Domo Theme: Warm Terracotta (warm-terracotta)
+ * Variante: Light · Sabbia, lino caldo, terracotta e ottanio
+ * ============================================================================ */
+
+:root {
+    --bg-app: #f6f1e9;
+    --bg-surface: #fffdf9;
+    --bg-sidebar: #ede4d7;
+    --text-primary: #261c17;
+    --text-muted: #6c5b50;
+    --accent-primary: #c2593f;
+    --accent-secondary: #1d6f72;
+    --border-color: #e3d8c9;
+    --radius-card: 16px;
+    --shadow-card: 0 4px 16px rgba(72, 46, 28, 0.06);
+    --font-heading: Georgia, "Palatino Linotype", serif;
+    --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
+
+    --domo-bg-app: var(--bg-app);
+    --domo-bg-surface: var(--bg-surface);
+    --domo-bg-subtle: #f1e9de;
+    --domo-bg-sidebar: var(--bg-sidebar);
+    --domo-bg-topbar: rgba(255, 253, 249, 0.88);
+    --domo-text-primary: var(--text-primary);
+    --domo-text-muted: var(--text-muted);
+    --domo-accent-primary: var(--accent-primary);
+    --domo-accent-primary-hover: #a94730;
+    --domo-accent-primary-soft: rgba(194, 89, 63, 0.12);
+    --domo-accent-primary-text: #ffffff;
+    --domo-accent-secondary: var(--accent-secondary);
+    --domo-accent-secondary-soft: rgba(29, 111, 114, 0.12);
+    --domo-border-color: var(--border-color);
+    --domo-border-strong: #d3c2ae;
+    --domo-radius-sm: 10px;
+    --domo-radius-card: var(--radius-card);
+    --domo-radius-lg: 20px;
+    --domo-shadow-card: var(--shadow-card);
+    --domo-shadow-elevated: 0 14px 32px rgba(72, 46, 28, 0.12);
+    --domo-font-heading: var(--font-heading);
+    --domo-font-body: var(--font-body);
+
+    --domo-success: #2a7f62;
+    --domo-success-soft: #def3eb;
+    --domo-warning: #b45309;
+    --domo-warning-soft: #fdecc8;
+    --domo-danger: #c53030;
+    --domo-danger-soft: #fde2e2;
+    --domo-info: #1d6f72;
+    --domo-info-soft: #dff1f2;
+}
+
+.app-body {
+    background-image: radial-gradient(circle at 92% 6%, rgba(194, 89, 63, 0.08), transparent 36%),
+                      radial-gradient(circle at 6% 94%, rgba(29, 111, 114, 0.07), transparent 38%);
+    background-attachment: fixed;
+}
+
+.nav-link.is-active {
+    box-shadow: inset 3px 0 0 var(--domo-accent-primary);
+}

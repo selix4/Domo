@@ -1,0 +1,195 @@
+<?php
+declare(strict_types=1);
+
+/**
+ * Domo - Modulo H: Feed Calendario iCalendar (.ics) protetto da token privato.
+ *
+ * URL di sottoscrizione:
+ *   calendar/feed.php?token=<users.calendar_token>
+ * Compatibile con Google Calendar, Apple Calendar, Outlook e calendari smartphone.
+ * Esporta esclusivamente i moduli autorizzati per l'utente proprietario del token.
+ */
+
+require_once dirname(__DIR__) . '/includes/helpers.php';
+
+$token = trim((string) ($_GET['token'] ?? ''));
+if ($token === '' || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Token calendario mancante o non valido.';
+    exit;
+}
+
+$pdo = domo_db();
+$stmtUser = $pdo->prepare(
+    'SELECT id, username, display_name, role, is_active
+     FROM users
+     WHERE calendar_token = :token AND is_active = 1
+     LIMIT 1'
+);
+$stmtUser->execute([':token' => $token]);
+$user = $stmtUser->fetch();
+
+if (!$user) {
+    http_response_code(403);
+    header('Content-Type: text/plain; charset=utf-8');
+    echo 'Token calendario non autorizzato.';
+    exit;
+}
+
+/**
+ * Escape testi secondo RFC 5545.
+ */
+function domo_ics_escape(string $text): string
+{
+    $text = str_replace(["\r\n", "\r", "\n"], "\\n", $text);
+    return str_replace(['\\', ';', ','], ['\\\\', '\;', '\,'], $text);
+}
+
+/**
+ * Aggiunge un VEVENT tutto il giorno (DATE) oppure con orario (DATE-TIME locale).
+ *
+ * @param list<string> $lines
+ */
+function domo_ics_add_event(
+    array &$lines,
+    string $uid,
+    string $summary,
+    string $description,
+    string $dateOrDatetime,
+    bool $allDay = true
+): void {
+    $dtStamp = gmdate('Ymd\THis\Z');
+    $lines[] = 'BEGIN:VEVENT';
+    $lines[] = 'UID:' . $uid . '@domo.local';
+    $lines[] = 'DTSTAMP:' . $dtStamp;
+
+    if ($allDay) {
+        $d = str_replace('-', '', substr($dateOrDatetime, 0, 10));
+        $nextDay = date('Ymd', strtotime(substr($dateOrDatetime, 0, 10) . ' +1 day'));
+        $lines[] = 'DTSTART;VALUE=DATE:' . $d;
+        $lines[] = 'DTEND;VALUE=DATE:' . $nextDay;
+    } else {
+        $ts = strtotime($dateOrDatetime) ?: time();
+        $lines[] = 'DTSTART:' . date('Ymd\THis', $ts);
+        $lines[] = 'DTEND:' . date('Ymd\THis', $ts + 1800);
+    }
+
+    $lines[] = 'SUMMARY:' . domo_ics_escape($summary);
+    if (trim($description) !== '') {
+        $lines[] = 'DESCRIPTION:' . domo_ics_escape($description);
+    }
+    $lines[] = 'END:VEVENT';
+}
+
+$appName = (string) domo_config('app.name', 'Domo');
+$tz = (string) domo_config('app.timezone', 'Europe/Rome');
+
+$lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Domo//Casa Organizzata//IT',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'X-WR-CALNAME:' . domo_ics_escape($appName . ' — Casa'),
+    'X-WR-TIMEZONE:' . $tz,
+];
+
+// 1. Pulizie
+if (domo_can_view('cleaning', $user)) {
+    $rows = $pdo->query('SELECT id, title, room, description, next_due_at FROM cleaning_tasks WHERE is_active = 1')->fetchAll();
+    foreach ($rows as $r) {
+        domo_ics_add_event(
+            $lines,
+            'cleaning-' . $r['id'] . '-' . $r['next_due_at'],
+            '[Pulizie] ' . $r['title'] . ' (' . $r['room'] . ')',
+            (string) ($r['description'] ?? ''),
+            (string) $r['next_due_at'],
+            true
+        );
+    }
+}
+
+// 2. Manutenzioni Casa
+if (domo_can_view('maintenance', $user)) {
+    $rows = $pdo->query("SELECT id, title, category, description, vendor_contact, due_date FROM maintenance_items WHERE status = 'pending'")->fetchAll();
+    foreach ($rows as $r) {
+        $desc = trim((string) ($r['description'] ?? ''));
+        if (!empty($r['vendor_contact'])) {
+            $desc .= ($desc !== '' ? "\n" : '') . 'Tecnico: ' . $r['vendor_contact'];
+        }
+        domo_ics_add_event(
+            $lines,
+            'maintenance-' . $r['id'] . '-' . $r['due_date'],
+            '[Casa] ' . $r['title'] . ' (' . $r['category'] . ')',
+            $desc,
+            (string) $r['due_date'],
+            true
+        );
+    }
+}
+
+// 3. Animali Domestici
+if (domo_can_view('pets', $user)) {
+    $rows = $pdo->query(
+        'SELECT s.id, s.title, s.care_type, s.dosage_or_notes, s.next_due_at, p.name AS pet_name
+         FROM pet_care_schedules s
+         INNER JOIN pets p ON p.id = s.pet_id
+         WHERE s.is_active = 1 AND p.is_active = 1'
+    )->fetchAll();
+    foreach ($rows as $r) {
+        $ct = mb_strtolower((string) ($r['care_type'] ?? ''));
+        $isTimed = str_contains($ct, 'farmac') || str_contains($ct, 'terap') || str_contains($ct, 'visit') || in_array($ct, ['medication', 'vet_visit'], true);
+        domo_ics_add_event(
+            $lines,
+            'petcare-' . $r['id'] . '-' . preg_replace('/\D+/', '', (string) $r['next_due_at']),
+            '[Animali · ' . $r['pet_name'] . '] ' . $r['title'],
+            (string) ($r['dosage_or_notes'] ?? ''),
+            (string) $r['next_due_at'],
+            !$isTimed
+        );
+    }
+}
+
+// 4. Giardino e Piante
+if (domo_can_view('garden', $user)) {
+    $rows = $pdo->query('SELECT id, title, zone_or_plant, description, next_due_at FROM garden_tasks WHERE is_active = 1')->fetchAll();
+    foreach ($rows as $r) {
+        domo_ics_add_event(
+            $lines,
+            'garden-' . $r['id'] . '-' . $r['next_due_at'],
+            '[Giardino] ' . $r['title'] . ' (' . $r['zone_or_plant'] . ')',
+            (string) ($r['description'] ?? ''),
+            (string) $r['next_due_at'],
+            true
+        );
+    }
+}
+
+// 5. Scadenze Dispensa (prossimi 30 giorni o gia scaduti con quantita > 0)
+if (domo_can_view('pantry', $user)) {
+    $limitDate = date('Y-m-d', strtotime('+30 days'));
+    $stmt = $pdo->prepare(
+        'SELECT id, custom_name, location, quantity, unit, expiry_date
+         FROM pantry_items
+         WHERE quantity > 0 AND expiry_date IS NOT NULL AND expiry_date <= :lim'
+    );
+    $stmt->execute([':lim' => $limitDate]);
+    foreach ($stmt->fetchAll() as $r) {
+        domo_ics_add_event(
+            $lines,
+            'pantry-' . $r['id'] . '-' . $r['expiry_date'],
+            '[Scadenza Dispensa] ' . $r['custom_name'],
+            'Ubicazione: ' . $r['location'] . ' · Quantita: ' . domo_format_qty($r['quantity']) . ' ' . $r['unit'],
+            (string) $r['expiry_date'],
+            true
+        );
+    }
+}
+
+$lines[] = 'END:VCALENDAR';
+
+header('Content-Type: text/calendar; charset=utf-8');
+header('Content-Disposition: inline; filename="domo.ics"');
+header('Cache-Control: no-cache, must-revalidate');
+echo implode("\r\n", $lines) . "\r\n";

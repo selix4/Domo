@@ -1,0 +1,43 @@
+# Domo - File esclusi da Git (credenziali, dati locali, allegati e cache)
+
+# Configurazione reale, CA locale Windows e lock installer
+/config/config.php
+/config/cacert.pem
+/config/install.lock
+
+# Database SQLite locali, heartbeat cron e cache ricerche/miniature
+/data/*.sqlite
+/data/*.sqlite-*
+/data/*.db
+/data/*.json
+/data/search_cache/
+/data/thumb_cache/
+
+# Allegati utente (mantiene .htaccess e .gitkeep)
+/uploads/*
+!/uploads/.htaccess
+!/uploads/.gitkeep
+
+# Backup locali
+/backups/*
+!/backups/.htaccess
+!/backups/.gitkeep
+
+# Temi custom importati dall'utente (mantiene i 4 temi core)
+/themes/*
+!/themes/nordic-light/
+!/themes/deep-marine/
+!/themes/forest-botanical/
+!/themes/warm-terracotta/
+!/themes/README_CREARE_TEMI.md
+
+# Ambiente, log e file temporanei OS/IDE
+.env
+.env.*
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
