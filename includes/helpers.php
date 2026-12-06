@@ -469,7 +469,7 @@ function domo_ai_is_available(?array $user = null): bool
  */
 function domo_core_theme_slugs(): array
 {
-    return ['nordic-light', 'deep-marine', 'forest-botanical', 'warm-terracotta'];
+    return ['warm-terracotta', 'nordic-light', 'deep-marine', 'forest-botanical'];
 }
 
 /**
@@ -552,7 +552,9 @@ function domo_discover_themes(bool $refresh = false): array
 function domo_get_system_default_theme(): string
 {
     $themes = domo_discover_themes();
-    $fallback = isset($themes['nordic-light']) ? 'nordic-light' : (string) (array_key_first($themes) ?? 'nordic-light');
+    $fallback = isset($themes['warm-terracotta'])
+        ? 'warm-terracotta'
+        : (isset($themes['nordic-light']) ? 'nordic-light' : (string) (array_key_first($themes) ?? 'warm-terracotta'));
 
     try {
         $stmt = domo_db()->prepare("SELECT setting_value FROM app_settings WHERE setting_key = 'default_theme_slug' LIMIT 1");

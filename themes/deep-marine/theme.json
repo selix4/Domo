@@ -1,23 +1,23 @@
 {
   "slug": "deep-marine",
   "name": "Deep Marine",
-  "description": "Scura e riposante per la sera: blu marino profondo con superfici ardesia, accenti ciano/turchese e ambra caldo ad alto contrasto.",
+  "description": "Blu oceano notte con card ardesia profondo e accenti luminosi ciano, corallo, ambra e viola per una lettura nitida e moderna nelle ore serali.",
   "author": "Domo Design Studio",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "variant": "dark",
   "preview": {
-    "bg_app": "#081221",
-    "bg_sidebar": "#0c182b",
-    "bg_surface": "#112038",
+    "bg_app": "#0b1623",
+    "bg_sidebar": "#0e1c2e",
+    "bg_surface": "#132235",
     "accent_primary": "#22d3ee",
-    "accent_secondary": "#f59e0b",
-    "text_primary": "#e8f1fb"
+    "accent_secondary": "#fb7185",
+    "text_primary": "#edf4fc"
   },
   "tokens": {
-    "bg_app": "#081221",
-    "bg_surface": "#112038",
+    "bg_app": "#0b1623",
+    "bg_surface": "#132235",
     "accent_primary": "#22d3ee",
-    "accent_secondary": "#f59e0b",
+    "accent_secondary": "#fb7185",
     "radius_card": "14",
     "density": "normal",
     "font_preset": "geometric",

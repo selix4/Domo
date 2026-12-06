@@ -121,6 +121,25 @@ Tutti i componenti di Domo (`assets/css/app.css`) leggono queste CSS Custom Prop
 | `--domo-success` / `--domo-success-soft` | **Regolare / Completato / Attivo** (verde) |
 | `--domo-info` / `--domo-info-soft` | **Informativo / Prossimi 7 giorni** (blu/azzurro) |
 
+### Accenti Cromatici per Modulo Domestico (`--mod-*`)
+Ogni modulo operativo di Domo dispone di un proprio set di token per colorare in modo coordinato le **card KPI della Dashboard**, le **voci attive della sidebar e bottom-bar**, l'**icona nella topbar** e i **badge di dominio nello Storico Operativo** (`.badge-mod-*`). Per ciascun modulo sono disponibili 5 variabili (`-strong`, `-soft`, `-border`, `-ink` per il colore del simbolo sopra lo sfondo pieno):
+
+| Modulo | Variabile principale | Tinta / Bordo / Contrasto | Palette Light predefinita | Palette Dark consigliata |
+|---|---|---|---|---|
+| **Lista Spesa** | `--mod-shopping` | `--mod-shopping-strong`, `-soft`, `-border`, `-ink` | Verde salvia / menta (`#4f772d` / `#65a30d`) | Lime luminoso (`#a3e635`, ink scuro `#07190c`) |
+| **Dispensa** | `--mod-pantry` | `--mod-pantry-strong`, `-soft`, `-border`, `-ink` | Terracotta / corallo (`#c2410c` / `#ea580c`) | Corallo caldo (`#fb923c`, ink scuro `#220e02`) |
+| **Pulizie** | `--mod-cleaning` | `--mod-cleaning-strong`, `-soft`, `-border`, `-ink` | Giallo ocra / ambra (`#d97706` / `#f59e0b`) | Ambra solare (`#fbbf24`, ink scuro `#221602`) |
+| **Manutenzioni** | `--mod-maintenance` | `--mod-maintenance-strong`, `-soft`, `-border`, `-ink` | Verde petrolio / abete (`#0f766e` / `#115e59`) | Turchese brillante (`#2dd4bf`, ink scuro `#031d1a`) |
+| **Animali Domestici** | `--mod-pets` | `--mod-pets-strong`, `-soft`, `-border`, `-ink` | Prugna / viola caldo (`#7e22ce` / `#86198f`) | Lavanda/viola chiaro (`#d8b4fe`, ink scuro `#1e0836`) |
+| **Giardino & Piante** | `--mod-garden` | `--mod-garden-strong`, `-soft`, `-border`, `-ink` | Verde bosco / smeraldo (`#15803d` / `#166534`) | Smeraldo luminoso (`#4ade80`, ink scuro `#041d0f`) |
+
+### Superficie Briefing Domestico (Dashboard AI)
+| Variabile `--domo-*` | Descrizione |
+|---|---|
+| `--domo-briefing-bg` | Gradiente caldo di sfondo del riquadro **Briefing Domestico** |
+| `--domo-briefing-border` | Bordo accentato del riquadro **Briefing Domestico** |
+| `--domo-briefing-pattern` | Colore della texture botanica/geometrica SVG inline sullo sfondo del briefing |
+
 ---
 
 ## 4. Esempio pratico di `theme.css` minimale

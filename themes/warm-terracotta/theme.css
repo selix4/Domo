@@ -1,60 +1,110 @@
 /* ============================================================================
- * Domo Theme: Warm Terracotta (warm-terracotta)
- * Variante: Light · Sabbia, lino caldo, terracotta e ottanio
+ * Domo Theme: Warm Terracotta (warm-terracotta) — Predefinito consigliato
+ * Variante: Light · Crema/avorio caldo, sabbia dorata, ottanio intenso e
+ * card modulo multicolore pastello
  * ============================================================================ */
 
 :root {
-    --bg-app: #f6f1e9;
+    --bg-app: #faf7f0;
     --bg-surface: #fffdf9;
-    --bg-sidebar: #ede4d7;
-    --text-primary: #261c17;
-    --text-muted: #6c5b50;
-    --accent-primary: #c2593f;
-    --accent-secondary: #1d6f72;
-    --border-color: #e3d8c9;
+    --bg-sidebar: #f2ece1;
+    --text-primary: #261d17;
+    --text-muted: #66584d;
+    --accent-primary: #0f766e;
+    --accent-secondary: #c2410c;
+    --border-color: #e6dccd;
     --radius-card: 16px;
     --shadow-card: 0 4px 16px rgba(72, 46, 28, 0.06);
-    --font-heading: Georgia, "Palatino Linotype", serif;
+    --font-heading: Georgia, "Palatino Linotype", "Book Antiqua", serif;
     --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-size-base: 16px;
 
     --domo-bg-app: var(--bg-app);
     --domo-bg-surface: var(--bg-surface);
-    --domo-bg-subtle: #f1e9de;
+    --domo-bg-subtle: #f4ede1;
     --domo-bg-sidebar: var(--bg-sidebar);
-    --domo-bg-topbar: rgba(255, 253, 249, 0.88);
+    --domo-bg-topbar: rgba(250, 247, 240, 0.88);
     --domo-text-primary: var(--text-primary);
     --domo-text-muted: var(--text-muted);
     --domo-accent-primary: var(--accent-primary);
-    --domo-accent-primary-hover: #a94730;
-    --domo-accent-primary-soft: rgba(194, 89, 63, 0.12);
+    --domo-accent-primary-hover: #115e59;
+    --domo-accent-primary-soft: rgba(15, 118, 110, 0.13);
     --domo-accent-primary-text: #ffffff;
     --domo-accent-secondary: var(--accent-secondary);
-    --domo-accent-secondary-soft: rgba(29, 111, 114, 0.12);
+    --domo-accent-secondary-soft: rgba(194, 65, 12, 0.13);
     --domo-border-color: var(--border-color);
-    --domo-border-strong: #d3c2ae;
+    --domo-border-strong: #d3c3ad;
     --domo-radius-sm: 10px;
     --domo-radius-card: var(--radius-card);
     --domo-radius-lg: 20px;
     --domo-shadow-card: var(--shadow-card);
-    --domo-shadow-elevated: 0 14px 32px rgba(72, 46, 28, 0.12);
+    --domo-shadow-elevated: 0 14px 32px rgba(72, 46, 28, 0.13);
     --domo-font-heading: var(--font-heading);
     --domo-font-body: var(--font-body);
 
-    --domo-success: #2a7f62;
-    --domo-success-soft: #def3eb;
+    /* Stati semantici ad alto contrasto su superficie calda */
+    --domo-success: #15803d;
+    --domo-success-soft: #dcfce7;
     --domo-warning: #b45309;
-    --domo-warning-soft: #fdecc8;
-    --domo-danger: #c53030;
-    --domo-danger-soft: #fde2e2;
-    --domo-info: #1d6f72;
-    --domo-info-soft: #dff1f2;
+    --domo-warning-soft: #fef0c7;
+    --domo-danger: #c81e1e;
+    --domo-danger-soft: #fde8e8;
+    --domo-info: #0f766e;
+    --domo-info-soft: #d9f3ef;
+
+    /* Accenti cromatici multicolore pastello per i 6 moduli domestici */
+    --mod-shopping: #4f772d;
+    --mod-shopping-strong: #65a30d;
+    --mod-shopping-soft: rgba(101, 163, 13, 0.14);
+    --mod-shopping-border: rgba(79, 119, 45, 0.32);
+    --mod-shopping-ink: #ffffff;
+
+    --mod-pantry: #c2410c;
+    --mod-pantry-strong: #ea580c;
+    --mod-pantry-soft: rgba(234, 88, 12, 0.13);
+    --mod-pantry-border: rgba(194, 65, 12, 0.32);
+    --mod-pantry-ink: #ffffff;
+
+    --mod-cleaning: #b45309;
+    --mod-cleaning-strong: #f59e0b;
+    --mod-cleaning-soft: rgba(245, 158, 11, 0.17);
+    --mod-cleaning-border: rgba(217, 119, 6, 0.34);
+    --mod-cleaning-ink: #ffffff;
+
+    --mod-maintenance: #0f766e;
+    --mod-maintenance-strong: #115e59;
+    --mod-maintenance-soft: rgba(15, 118, 110, 0.13);
+    --mod-maintenance-border: rgba(15, 118, 110, 0.32);
+    --mod-maintenance-ink: #ffffff;
+
+    --mod-pets: #7e22ce;
+    --mod-pets-strong: #86198f;
+    --mod-pets-soft: rgba(126, 34, 206, 0.12);
+    --mod-pets-border: rgba(126, 34, 206, 0.30);
+    --mod-pets-ink: #ffffff;
+
+    --mod-garden: #15803d;
+    --mod-garden-strong: #166534;
+    --mod-garden-soft: rgba(21, 128, 61, 0.14);
+    --mod-garden-border: rgba(21, 128, 61, 0.32);
+    --mod-garden-ink: #ffffff;
+
+    /* Riquadro Briefing Domestico caldo terracotta/miele */
+    --domo-briefing-bg: linear-gradient(132deg, rgba(245, 158, 11, 0.16) 0%, rgba(194, 65, 12, 0.10) 45%, #fffdf9 100%);
+    --domo-briefing-border: rgba(194, 65, 12, 0.38);
+    --domo-briefing-pattern: rgba(194, 65, 12, 0.15);
 }
 
 .app-body {
-    background-image: radial-gradient(circle at 92% 6%, rgba(194, 89, 63, 0.08), transparent 36%),
-                      radial-gradient(circle at 6% 94%, rgba(29, 111, 114, 0.07), transparent 38%);
+    background-image:
+        radial-gradient(circle at 92% 4%, rgba(234, 88, 12, 0.10), transparent 38%),
+        radial-gradient(circle at 4% 94%, rgba(15, 118, 110, 0.09), transparent 40%),
+        radial-gradient(circle at 50% 45%, rgba(245, 158, 11, 0.05), transparent 55%);
     background-attachment: fixed;
+}
+
+.sidebar {
+    background: linear-gradient(180deg, #f4eee3 0%, #ede4d4 100%);
 }
 
 .nav-link.is-active {

@@ -31,6 +31,7 @@ $recentHistory = [];
 if ($canShopping) {
     $pendingShoppingCount = (int) $pdo->query("SELECT COUNT(*) FROM shopping_items WHERE status = 'pending'")->fetchColumn();
     $kpis[] = [
+        'mod' => 'shopping',
         'label' => 'Da comprare',
         'value' => $pendingShoppingCount,
         'hint' => 'Lista spesa attiva',
@@ -66,6 +67,7 @@ if ($canPantry) {
     )->fetchColumn();
 
     $kpis[] = [
+        'mod' => 'pantry',
         'label' => 'Scadenze dispensa',
         'value' => count($expiringItems),
         'hint' => $lowStockCount > 0 ? "{$lowStockCount} sotto soglia" : 'Prossimi 7 giorni',
@@ -78,6 +80,7 @@ if ($canPantry) {
         $upcomingAgenda[] = [
             'date' => (string) $item['expiry_date'],
             'domain' => 'Dispensa',
+            'domain_key' => 'pantry',
             'title' => (string) $item['custom_name'],
             'meta' => ucfirst((string) $item['location']) . ' · ' . domo_format_qty($item['quantity']) . ' ' . $item['unit'],
             'href' => domo_url('index.php?page=pantry'),
@@ -99,6 +102,7 @@ if ($canCleaning) {
 
     $todayClean = count(array_filter($cleaningDue, static fn(array $r): bool => (string) $r['next_due_at'] <= $today));
     $kpis[] = [
+        'mod' => 'cleaning',
         'label' => 'Pulizie oggi/arretrate',
         'value' => $todayClean,
         'hint' => count($cleaningDue) . ' entro 7 gg',
@@ -111,6 +115,7 @@ if ($canCleaning) {
         $upcomingAgenda[] = [
             'date' => (string) $row['next_due_at'],
             'domain' => 'Pulizie',
+            'domain_key' => 'cleaning',
             'title' => (string) $row['title'],
             'meta' => (string) $row['room'],
             'href' => domo_url('index.php?page=cleaning'),
@@ -131,6 +136,7 @@ if ($canMaintenance) {
     $maintDue = $stmtMaint->fetchAll();
 
     $kpis[] = [
+        'mod' => 'maintenance',
         'label' => 'Manutenzioni',
         'value' => count($maintDue),
         'hint' => 'Entro 14 giorni',
@@ -143,6 +149,7 @@ if ($canMaintenance) {
         $upcomingAgenda[] = [
             'date' => (string) $row['due_date'],
             'domain' => 'Manutenzioni',
+            'domain_key' => 'maintenance',
             'title' => (string) $row['title'],
             'meta' => (string) $row['category'],
             'href' => domo_url('index.php?page=maintenance'),
@@ -164,6 +171,7 @@ if ($canPets) {
     $petDue = $stmtPets->fetchAll();
 
     $kpis[] = [
+        'mod' => 'pets',
         'label' => 'Cure animali',
         'value' => count($petDue),
         'hint' => 'Prossimi 7 giorni',
@@ -176,6 +184,7 @@ if ($canPets) {
         $upcomingAgenda[] = [
             'date' => substr((string) $row['next_due_at'], 0, 10),
             'domain' => 'Animali',
+            'domain_key' => 'pets',
             'title' => $row['pet_name'] . ': ' . $row['title'],
             'meta' => domo_format_datetime((string) $row['next_due_at']),
             'href' => domo_url('index.php?page=pets'),
@@ -196,6 +205,7 @@ if ($canGarden) {
     $gardenDue = $stmtGarden->fetchAll();
 
     $kpis[] = [
+        'mod' => 'garden',
         'label' => 'Giardino',
         'value' => count($gardenDue),
         'hint' => 'Attivita entro 7 gg',
@@ -208,6 +218,7 @@ if ($canGarden) {
         $upcomingAgenda[] = [
             'date' => (string) $row['next_due_at'],
             'domain' => 'Giardino',
+            'domain_key' => 'garden',
             'title' => (string) $row['title'],
             'meta' => (string) $row['zone_or_plant'],
             'href' => domo_url('index.php?page=garden'),
@@ -237,17 +248,17 @@ if ($canHistory) {
     </div>
     <div class="quick-actions">
         <?php if ($canShopping): ?>
-            <a class="btn btn-primary btn-sm" href="<?= domo_e(domo_url('index.php?page=shopping')) ?>">
+            <a class="btn btn-quick-shopping btn-sm" href="<?= domo_e(domo_url('index.php?page=shopping')) ?>">
                 <?= domo_icon('cart') ?> Lista Spesa
             </a>
         <?php endif; ?>
         <?php if ($canProducts): ?>
-            <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=products')) ?>">
+            <a class="btn btn-quick-scan btn-sm" href="<?= domo_e(domo_url('index.php?page=products')) ?>">
                 <?= domo_icon('barcode') ?> Scanner EAN
             </a>
         <?php endif; ?>
         <?php if ($canPantry): ?>
-            <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=pantry')) ?>">
+            <a class="btn btn-quick-pantry btn-sm" href="<?= domo_e(domo_url('index.php?page=pantry')) ?>">
                 <?= domo_icon('box') ?> Dispensa
             </a>
         <?php endif; ?>
@@ -257,7 +268,7 @@ if ($canHistory) {
 <?php if (!empty($kpis)): ?>
 <section class="kpi-grid" aria-label="Indicatori rapidi">
     <?php foreach ($kpis as $kpi): ?>
-        <a class="kpi-card tone-<?= domo_e($kpi['tone']) ?>" href="<?= domo_e($kpi['href']) ?>">
+        <a class="kpi-card tone-<?= domo_e($kpi['tone']) ?> mod-<?= domo_e($kpi['mod']) ?>" href="<?= domo_e($kpi['href']) ?>">
             <div class="kpi-icon"><?= domo_icon($kpi['icon']) ?></div>
             <div class="kpi-body">
                 <span class="kpi-value"><?= (int) $kpi['value'] ?></span>
@@ -270,7 +281,17 @@ if ($canHistory) {
 <?php endif; ?>
 
 <?php if ($aiEnabled): ?>
-<section class="card card-ai">
+<section class="card card-ai card-ai-briefing">
+    <div class="briefing-decor" aria-hidden="true">
+        <svg viewBox="0 0 240 160" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMaxYMid slice">
+            <circle cx="198" cy="24" r="64" stroke="currentColor" stroke-width="1.4"/>
+            <circle cx="198" cy="24" r="42" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 6"/>
+            <path d="M135 158 C148 112, 185 84, 236 74" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <path d="M168 122 C156 102, 162 82, 184 78 C186 99, 179 114, 168 122 Z" fill="currentColor" fill-opacity="0.32" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M196 100 C200 79, 218 68, 236 74 C228 93, 213 102, 196 100 Z" fill="currentColor" fill-opacity="0.24" stroke="currentColor" stroke-width="1.2"/>
+            <path d="M150 140 C166 132, 184 138, 192 154 C174 156, 159 150, 150 140 Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.2"/>
+        </svg>
+    </div>
     <div class="card-header">
         <div>
             <h3>&#10024; Briefing Domestico</h3>
@@ -332,7 +353,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         <a class="item-row-link" href="<?= domo_e($ev['href']) ?>">
                             <div class="item-main">
                                 <strong><?= domo_e($ev['title']) ?></strong>
-                                <small class="muted"><?= domo_e($ev['domain']) ?> · <?= domo_e($ev['meta']) ?></small>
+                                <div class="item-meta-line">
+                                    <span class="badge badge-mod-<?= domo_e($ev['domain_key']) ?>"><?= domo_e($ev['domain']) ?></span>
+                                    <span><?= domo_e($ev['meta']) ?></span>
+                                </div>
                             </div>
                             <span class="badge <?= domo_e($badge['class']) ?>"><?= domo_e($badge['label']) ?></span>
                         </a>
@@ -347,7 +371,10 @@ document.addEventListener('DOMContentLoaded', () => {
         <?php if ($canShopping): ?>
         <section class="card">
             <div class="card-header">
-                <h3>Lista della Spesa</h3>
+                <div class="toolbar-group" style="gap:0.5rem;">
+                    <h3>Lista della Spesa</h3>
+                    <span class="badge badge-mod-shopping"><?= count($shoppingPreview) ?> in coda</span>
+                </div>
                 <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=shopping')) ?>">Apri tutta</a>
             </div>
             <?php if (empty($shoppingPreview)): ?>
@@ -396,11 +423,10 @@ document.addEventListener('DOMContentLoaded', () => {
                         <li class="item-row">
                             <div class="item-main">
                                 <strong><?= domo_e($h['title']) ?></strong>
-                                <small class="muted">
-                                    <?= domo_e(domo_domain_label((string) $h['domain'])) ?> ·
-                                    <?= domo_e($h['performed_by_name'] ?: 'Sistema') ?> ·
-                                    <?= domo_e(domo_format_datetime((string) $h['performed_at'])) ?>
-                                </small>
+                                <div class="item-meta-line">
+                                    <span class="badge badge-mod-<?= domo_e((string) $h['domain']) ?>"><?= domo_e(domo_domain_label((string) $h['domain'])) ?></span>
+                                    <span><?= domo_e($h['performed_by_name'] ?: 'Sistema') ?> · <?= domo_e(domo_format_datetime((string) $h['performed_at'])) ?></span>
+                                </div>
                             </div>
                         </li>
                     <?php endforeach; ?>

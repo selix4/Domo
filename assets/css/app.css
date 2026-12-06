@@ -40,6 +40,48 @@
     --domo-info: #0369a1;
     --domo-info-soft: #e0f2fe;
 
+    /* Accenti cromatici semantici per singolo modulo domestico */
+    --mod-shopping: #4f772d;
+    --mod-shopping-strong: #3f6212;
+    --mod-shopping-soft: rgba(101, 163, 13, 0.14);
+    --mod-shopping-border: rgba(79, 119, 45, 0.30);
+    --mod-shopping-ink: #ffffff;
+
+    --mod-pantry: #c2410c;
+    --mod-pantry-strong: #ea580c;
+    --mod-pantry-soft: rgba(234, 88, 12, 0.13);
+    --mod-pantry-border: rgba(194, 65, 12, 0.30);
+    --mod-pantry-ink: #ffffff;
+
+    --mod-cleaning: #d97706;
+    --mod-cleaning-strong: #f59e0b;
+    --mod-cleaning-soft: rgba(245, 158, 11, 0.15);
+    --mod-cleaning-border: rgba(217, 119, 6, 0.32);
+    --mod-cleaning-ink: #ffffff;
+
+    --mod-maintenance: #0f766e;
+    --mod-maintenance-strong: #115e59;
+    --mod-maintenance-soft: rgba(15, 118, 110, 0.13);
+    --mod-maintenance-border: rgba(15, 118, 110, 0.30);
+    --mod-maintenance-ink: #ffffff;
+
+    --mod-pets: #7e22ce;
+    --mod-pets-strong: #86198f;
+    --mod-pets-soft: rgba(126, 34, 206, 0.12);
+    --mod-pets-border: rgba(126, 34, 206, 0.28);
+    --mod-pets-ink: #ffffff;
+
+    --mod-garden: #15803d;
+    --mod-garden-strong: #166534;
+    --mod-garden-soft: rgba(21, 128, 61, 0.13);
+    --mod-garden-border: rgba(21, 128, 61, 0.30);
+    --mod-garden-ink: #ffffff;
+
+    /* Superficie calda per Briefing Domestico */
+    --domo-briefing-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.13) 0%, rgba(194, 65, 12, 0.08) 48%, var(--domo-bg-surface) 100%);
+    --domo-briefing-border: rgba(194, 65, 12, 0.34);
+    --domo-briefing-pattern: rgba(194, 65, 12, 0.12);
+
     /* Spaziature / Densita controllabili dal Customizer */
     --domo-space-card: 1.2rem;
     --domo-space-gap: 1.15rem;
@@ -90,8 +132,11 @@
 
 /* Stile Card (Customizer) */
 [data-card-style="elevated"] .card,
-[data-card-style="elevated"] .kpi-card {
+[data-card-style="elevated"] .kpi-card:not([class*="mod-"]) {
     border-color: transparent;
+    box-shadow: var(--domo-shadow-elevated);
+}
+[data-card-style="elevated"] .kpi-card[class*="mod-"] {
     box-shadow: var(--domo-shadow-elevated);
 }
 
@@ -316,6 +361,31 @@ code {
     font-weight: 700;
 }
 
+/* Accenti cromatici per modulo nella sidebar */
+.nav-link[data-mod="shopping"]:hover .icon,
+.nav-link[data-mod="shopping"].is-active { color: var(--mod-shopping); }
+.nav-link[data-mod="shopping"].is-active { background: var(--mod-shopping-soft); box-shadow: inset 3px 0 0 var(--mod-shopping); }
+
+.nav-link[data-mod="pantry"]:hover .icon,
+.nav-link[data-mod="pantry"].is-active { color: var(--mod-pantry); }
+.nav-link[data-mod="pantry"].is-active { background: var(--mod-pantry-soft); box-shadow: inset 3px 0 0 var(--mod-pantry); }
+
+.nav-link[data-mod="cleaning"]:hover .icon,
+.nav-link[data-mod="cleaning"].is-active { color: var(--mod-cleaning); }
+.nav-link[data-mod="cleaning"].is-active { background: var(--mod-cleaning-soft); box-shadow: inset 3px 0 0 var(--mod-cleaning); }
+
+.nav-link[data-mod="maintenance"]:hover .icon,
+.nav-link[data-mod="maintenance"].is-active { color: var(--mod-maintenance); }
+.nav-link[data-mod="maintenance"].is-active { background: var(--mod-maintenance-soft); box-shadow: inset 3px 0 0 var(--mod-maintenance); }
+
+.nav-link[data-mod="pets"]:hover .icon,
+.nav-link[data-mod="pets"].is-active { color: var(--mod-pets); }
+.nav-link[data-mod="pets"].is-active { background: var(--mod-pets-soft); box-shadow: inset 3px 0 0 var(--mod-pets); }
+
+.nav-link[data-mod="garden"]:hover .icon,
+.nav-link[data-mod="garden"].is-active { color: var(--mod-garden); }
+.nav-link[data-mod="garden"].is-active { background: var(--mod-garden-soft); box-shadow: inset 3px 0 0 var(--mod-garden); }
+
 .nav-pill {
     margin-left: auto;
     font-size: 0.68rem;
@@ -398,7 +468,27 @@ code {
 .topbar-title {
     font-size: 1.18rem;
     font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
 }
+
+.topbar-mod-badge {
+    width: 30px;
+    height: 30px;
+    border-radius: 9px;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+.topbar-mod-badge .icon { width: 16px; height: 16px; }
+.topbar-mod-badge.mod-shopping { background: var(--mod-shopping); color: var(--mod-shopping-ink); }
+.topbar-mod-badge.mod-pantry { background: var(--mod-pantry); color: var(--mod-pantry-ink); }
+.topbar-mod-badge.mod-cleaning { background: var(--mod-cleaning); color: var(--mod-cleaning-ink); }
+.topbar-mod-badge.mod-maintenance { background: var(--mod-maintenance); color: var(--mod-maintenance-ink); }
+.topbar-mod-badge.mod-pets { background: var(--mod-pets); color: var(--mod-pets-ink); }
+.topbar-mod-badge.mod-garden { background: var(--mod-garden); color: var(--mod-garden-ink); }
 
 .content-wrap {
     padding: 1.35rem;
@@ -471,25 +561,32 @@ code {
     border: 1px solid var(--domo-border-color);
     color: var(--domo-text-primary);
     box-shadow: var(--domo-shadow-card);
-    transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    position: relative;
+    overflow: hidden;
+    transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
 .kpi-card:hover {
     text-decoration: none;
-    transform: translateY(-2px);
+    transform: translateY(-3px);
     border-color: var(--domo-accent-primary);
     box-shadow: var(--domo-shadow-elevated);
 }
 
 .kpi-icon {
-    width: 44px;
-    height: 44px;
-    border-radius: 12px;
+    width: 46px;
+    height: 46px;
+    border-radius: 13px;
     display: grid;
     place-items: center;
     background: var(--domo-bg-subtle);
     color: var(--domo-text-muted);
     flex-shrink: 0;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.kpi-card:hover .kpi-icon {
+    transform: scale(1.06);
 }
 
 .kpi-card.tone-primary .kpi-icon { background: var(--domo-accent-primary-soft); color: var(--domo-accent-primary); }
@@ -497,6 +594,73 @@ code {
 .kpi-card.tone-danger .kpi-icon { background: var(--domo-danger-soft); color: var(--domo-danger); }
 .kpi-card.tone-info .kpi-icon { background: var(--domo-info-soft); color: var(--domo-info); }
 .kpi-card.tone-success .kpi-icon { background: var(--domo-success-soft); color: var(--domo-success); }
+
+/* KPI card con identita cromatica di modulo */
+.kpi-card.mod-shopping {
+    background: linear-gradient(145deg, var(--mod-shopping-soft) 0%, var(--domo-bg-surface) 64%);
+    border-color: var(--mod-shopping-border);
+}
+.kpi-card.mod-shopping .kpi-icon {
+    background: linear-gradient(135deg, var(--mod-shopping), var(--mod-shopping-strong));
+    color: var(--mod-shopping-ink);
+    box-shadow: 0 5px 14px var(--mod-shopping-soft);
+}
+.kpi-card.mod-shopping:hover { border-color: var(--mod-shopping); }
+
+.kpi-card.mod-pantry {
+    background: linear-gradient(145deg, var(--mod-pantry-soft) 0%, var(--domo-bg-surface) 64%);
+    border-color: var(--mod-pantry-border);
+}
+.kpi-card.mod-pantry .kpi-icon {
+    background: linear-gradient(135deg, var(--mod-pantry), var(--mod-pantry-strong));
+    color: var(--mod-pantry-ink);
+    box-shadow: 0 5px 14px var(--mod-pantry-soft);
+}
+.kpi-card.mod-pantry:hover { border-color: var(--mod-pantry); }
+
+.kpi-card.mod-cleaning {
+    background: linear-gradient(145deg, var(--mod-cleaning-soft) 0%, var(--domo-bg-surface) 64%);
+    border-color: var(--mod-cleaning-border);
+}
+.kpi-card.mod-cleaning .kpi-icon {
+    background: linear-gradient(135deg, var(--mod-cleaning), var(--mod-cleaning-strong));
+    color: var(--mod-cleaning-ink);
+    box-shadow: 0 5px 14px var(--mod-cleaning-soft);
+}
+.kpi-card.mod-cleaning:hover { border-color: var(--mod-cleaning); }
+
+.kpi-card.mod-maintenance {
+    background: linear-gradient(145deg, var(--mod-maintenance-soft) 0%, var(--domo-bg-surface) 64%);
+    border-color: var(--mod-maintenance-border);
+}
+.kpi-card.mod-maintenance .kpi-icon {
+    background: linear-gradient(135deg, var(--mod-maintenance), var(--mod-maintenance-strong));
+    color: var(--mod-maintenance-ink);
+    box-shadow: 0 5px 14px var(--mod-maintenance-soft);
+}
+.kpi-card.mod-maintenance:hover { border-color: var(--mod-maintenance); }
+
+.kpi-card.mod-pets {
+    background: linear-gradient(145deg, var(--mod-pets-soft) 0%, var(--domo-bg-surface) 64%);
+    border-color: var(--mod-pets-border);
+}
+.kpi-card.mod-pets .kpi-icon {
+    background: linear-gradient(135deg, var(--mod-pets), var(--mod-pets-strong));
+    color: var(--mod-pets-ink);
+    box-shadow: 0 5px 14px var(--mod-pets-soft);
+}
+.kpi-card.mod-pets:hover { border-color: var(--mod-pets); }
+
+.kpi-card.mod-garden {
+    background: linear-gradient(145deg, var(--mod-garden-soft) 0%, var(--domo-bg-surface) 64%);
+    border-color: var(--mod-garden-border);
+}
+.kpi-card.mod-garden .kpi-icon {
+    background: linear-gradient(135deg, var(--mod-garden), var(--mod-garden-strong));
+    color: var(--mod-garden-ink);
+    box-shadow: 0 5px 14px var(--mod-garden-soft);
+}
+.kpi-card.mod-garden:hover { border-color: var(--mod-garden); }
 
 .kpi-body { display: flex; flex-direction: column; min-width: 0; }
 .kpi-value { font-family: var(--domo-font-heading); font-size: 1.5rem; font-weight: 800; line-height: 1.1; }
@@ -546,8 +710,10 @@ code {
 }
 
 .item-row-link:hover { text-decoration: none; opacity: 0.88; }
-.item-main { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.item-main { display: flex; flex-direction: column; gap: 0.22rem; min-width: 0; }
 .item-main strong { font-size: 0.94rem; font-weight: 600; }
+.item-meta-line { display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem; font-size: 0.82rem; color: var(--domo-text-muted); }
+.item-meta-line .badge { padding: 0.12rem 0.48rem; font-size: 0.69rem; }
 
 /* ============================================================================
  * Bottoni, Badge, Alert, Form & Tabelle
@@ -618,13 +784,81 @@ code {
     background: linear-gradient(135deg, var(--domo-accent-primary), var(--domo-accent-secondary));
     color: var(--domo-accent-primary-text);
     border-color: transparent;
+    box-shadow: 0 4px 12px var(--domo-accent-primary-soft);
 }
 
-.btn-ai:hover { opacity: 0.92; }
+.btn-ai:hover { opacity: 0.92; transform: translateY(-1px); }
+
+/* Pulsanti azione rapida coordinati per modulo (Dashboard Hero) */
+.btn-quick-shopping {
+    background: linear-gradient(135deg, var(--domo-accent-primary), var(--mod-shopping));
+    color: var(--domo-accent-primary-text);
+    border-color: transparent;
+    box-shadow: 0 5px 14px var(--mod-shopping-soft);
+}
+.btn-quick-shopping:hover {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+}
+
+.btn-quick-scan {
+    background: var(--mod-maintenance-soft);
+    color: var(--mod-maintenance);
+    border: 1.5px solid var(--mod-maintenance-border);
+}
+.btn-quick-scan:hover {
+    background: var(--mod-maintenance);
+    color: var(--mod-maintenance-ink);
+    border-color: var(--mod-maintenance);
+    transform: translateY(-1px);
+}
+
+.btn-quick-pantry {
+    background: var(--mod-pantry-soft);
+    color: var(--mod-pantry);
+    border: 1.5px solid var(--mod-pantry-border);
+}
+.btn-quick-pantry:hover {
+    background: var(--mod-pantry);
+    color: var(--mod-pantry-ink);
+    border-color: var(--mod-pantry);
+    transform: translateY(-1px);
+}
 
 .card-ai {
     border-color: var(--domo-accent-primary);
     background: linear-gradient(180deg, var(--domo-accent-primary-soft), var(--domo-bg-surface) 58%);
+}
+
+/* Riquadro Briefing Domestico caldo con texture SVG botanica/geometrica leggera */
+.card-ai-briefing {
+    position: relative;
+    overflow: hidden;
+    background: var(--domo-briefing-bg);
+    border: 1.5px solid var(--domo-briefing-border);
+    box-shadow: var(--domo-shadow-card);
+}
+
+.card-ai-briefing > * {
+    position: relative;
+    z-index: 1;
+}
+
+.briefing-decor {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 240px;
+    height: 100%;
+    color: var(--domo-briefing-pattern);
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+}
+
+.briefing-decor svg {
+    width: 100%;
+    height: 100%;
+    display: block;
 }
 
 .icon-btn {
@@ -645,25 +879,34 @@ code {
 .badge {
     display: inline-flex;
     align-items: center;
-    gap: 0.25rem;
-    padding: 0.22rem 0.58rem;
+    gap: 0.28rem;
+    padding: 0.24rem 0.62rem;
     border-radius: 999px;
     font-size: 0.74rem;
     font-weight: 700;
     white-space: nowrap;
+    border: 1px solid transparent;
 }
 
-.badge-neutral, .badge-muted { background: var(--domo-bg-subtle); color: var(--domo-text-muted); }
-.badge-primary { background: var(--domo-accent-primary-soft); color: var(--domo-accent-primary); }
-.badge-secondary { background: var(--domo-accent-secondary-soft); color: var(--domo-accent-secondary); }
-.badge-success { background: var(--domo-success-soft); color: var(--domo-success); }
-.badge-warning { background: var(--domo-warning-soft); color: var(--domo-warning); }
-.badge-danger { background: var(--domo-danger-soft); color: var(--domo-danger); }
-.badge-info { background: var(--domo-info-soft); color: var(--domo-info); }
+.badge-neutral, .badge-muted { background: var(--domo-bg-subtle); color: var(--domo-text-muted); border-color: var(--domo-border-color); }
+.badge-primary { background: var(--domo-accent-primary-soft); color: var(--domo-accent-primary); border-color: rgba(15, 118, 110, 0.22); }
+.badge-secondary { background: var(--domo-accent-secondary-soft); color: var(--domo-accent-secondary); border-color: rgba(194, 89, 63, 0.22); }
+.badge-success { background: var(--domo-success-soft); color: var(--domo-success); border-color: rgba(21, 128, 61, 0.28); }
+.badge-warning { background: var(--domo-warning-soft); color: var(--domo-warning); border-color: rgba(180, 83, 9, 0.34); }
+.badge-danger { background: var(--domo-danger-soft); color: var(--domo-danger); border-color: rgba(220, 38, 38, 0.34); }
+.badge-info { background: var(--domo-info-soft); color: var(--domo-info); border-color: rgba(3, 105, 161, 0.28); }
 
-.badge-role-admin { background: var(--domo-accent-primary-soft); color: var(--domo-accent-primary); }
-.badge-role-standard { background: var(--domo-info-soft); color: var(--domo-info); }
-.badge-role-limited { background: var(--domo-warning-soft); color: var(--domo-warning); }
+/* Badge semantici dedicati ai 6 moduli domestici */
+.badge-mod-shopping { background: var(--mod-shopping-soft); color: var(--mod-shopping); border-color: var(--mod-shopping-border); }
+.badge-mod-pantry { background: var(--mod-pantry-soft); color: var(--mod-pantry); border-color: var(--mod-pantry-border); }
+.badge-mod-cleaning { background: var(--mod-cleaning-soft); color: var(--mod-cleaning); border-color: var(--mod-cleaning-border); }
+.badge-mod-maintenance { background: var(--mod-maintenance-soft); color: var(--mod-maintenance); border-color: var(--mod-maintenance-border); }
+.badge-mod-pets { background: var(--mod-pets-soft); color: var(--mod-pets); border-color: var(--mod-pets-border); }
+.badge-mod-garden { background: var(--mod-garden-soft); color: var(--mod-garden); border-color: var(--mod-garden-border); }
+
+.badge-role-admin { background: var(--domo-accent-primary-soft); color: var(--domo-accent-primary); border-color: rgba(15, 118, 110, 0.22); }
+.badge-role-standard { background: var(--domo-info-soft); color: var(--domo-info); border-color: rgba(3, 105, 161, 0.25); }
+.badge-role-limited { background: var(--domo-warning-soft); color: var(--domo-warning); border-color: rgba(180, 83, 9, 0.28); }
 
 .alert {
     display: flex;
@@ -1319,6 +1562,12 @@ code {
 }
 .bottom-nav-item:hover { text-decoration: none; }
 .bottom-nav-item.is-active { color: var(--domo-accent-primary); }
+.bottom-nav-item[data-mod="shopping"].is-active { color: var(--mod-shopping); }
+.bottom-nav-item[data-mod="pantry"].is-active { color: var(--mod-pantry); }
+.bottom-nav-item[data-mod="cleaning"].is-active { color: var(--mod-cleaning); }
+.bottom-nav-item[data-mod="maintenance"].is-active { color: var(--mod-maintenance); }
+.bottom-nav-item[data-mod="pets"].is-active { color: var(--mod-pets); }
+.bottom-nav-item[data-mod="garden"].is-active { color: var(--mod-garden); }
 
 @media (max-width: 991.98px) {
     :root {

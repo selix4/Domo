@@ -23,8 +23,9 @@ $themeOverrides = $themeState['overrides'];
 $themeDensity = $themeOverrides['density'] ?? (string) ($activeThemeMeta['tokens']['density'] ?? 'normal');
 $themeCardStyle = $themeOverrides['card_style'] ?? (string) ($activeThemeMeta['tokens']['card_style'] ?? 'bordered');
 $themeSidebarStyle = $themeOverrides['sidebar_style'] ?? (string) ($activeThemeMeta['tokens']['sidebar_style'] ?? 'tinted');
-$themeCssVer = substr(md5($activeThemeSlug . '|' . $themeState['updated_at']), 0, 10);
-$themeColorHex = (string) ($themeOverrides['accent_primary'] ?? $activeThemeMeta['preview']['accent_primary'] ?? '#0b6e7c');
+$themeFileMtime = (string) (@filemtime(DOMO_ROOT . '/themes/' . $activeThemeSlug . '/theme.css') ?: '1');
+$themeCssVer = substr(md5($activeThemeSlug . '|' . $themeState['updated_at'] . '|' . $themeFileMtime), 0, 10);
+$themeColorHex = (string) ($themeOverrides['accent_primary'] ?? $activeThemeMeta['preview']['accent_primary'] ?? '#0f766e');
 $csrfToken = domo_csrf_token();
 $baseUrl = domo_base_path();
 $flashes = domo_flash_consume();
@@ -86,7 +87,7 @@ if (count($mobileQuickNav) < 4) {
     <link rel="stylesheet" id="domoThemeCss" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
     <link rel="stylesheet" id="domoCustomCss" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">
 </head>
-<body class="app-body">
+<body class="app-body" data-module="<?= domo_e($currentPage) ?>">
 <?php
 // Supporto opzionale a themes/<slug>/layout.php (solo per temi core verificati, mai da ZIP importati)
 if (!empty($activeThemeMeta['has_layout_override'])) {
@@ -123,6 +124,7 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
                     $openNewTab = ($key === 'help');
                 ?>
                 <a class="nav-link<?= $isActive ? ' is-active' : '' ?>"
+                   data-mod="<?= domo_e($key) ?>"
                    href="<?= domo_e(domo_url('index.php?page=' . rawurlencode($key))) ?>"
                    <?= $isActive ? 'aria-current="page"' : '' ?>
                    <?= $openNewTab ? 'target="_blank" rel="noopener noreferrer" title="Apri la guida in una nuova scheda"' : '' ?>>
@@ -176,7 +178,22 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
                 <button type="button" class="icon-btn mobile-only" id="openSidebarBtn" aria-label="Apri menu">
                     <?= domo_icon('menu') ?>
                 </button>
-                <h1 class="topbar-title"><?= domo_e($pageTitle) ?></h1>
+                <?php
+                    $modBadgeIcons = [
+                        'shopping' => 'cart',
+                        'pantry' => 'box',
+                        'cleaning' => 'sparkles',
+                        'maintenance' => 'wrench',
+                        'pets' => 'paw',
+                        'garden' => 'leaf',
+                    ];
+                ?>
+                <h1 class="topbar-title">
+                    <?php if (isset($modBadgeIcons[$currentPage])): ?>
+                        <span class="topbar-mod-badge mod-<?= domo_e($currentPage) ?>" aria-hidden="true"><?= domo_icon($modBadgeIcons[$currentPage]) ?></span>
+                    <?php endif; ?>
+                    <span><?= domo_e($pageTitle) ?></span>
+                </h1>
             </div>
             <div class="topbar-right">
                 <button type="button" class="offline-pill" id="domoOfflinePill" hidden title="Clicca per sincronizzare la coda offline">

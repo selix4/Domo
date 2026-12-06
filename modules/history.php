@@ -109,12 +109,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInp = document.getElementById('histSearch');
 
     const domainMeta = {
-        cleaning: ['Pulizie', 'badge-primary'],
-        pets: ['Animali', 'badge-info'],
-        maintenance: ['Manutenzioni', 'badge-warning'],
-        garden: ['Giardino', 'badge-success'],
-        shopping: ['Spesa', 'badge-neutral'],
-        pantry: ['Dispensa', 'badge-neutral'],
+        cleaning: ['Pulizie', 'badge-mod-cleaning'],
+        pets: ['Animali', 'badge-mod-pets'],
+        maintenance: ['Manutenzioni', 'badge-mod-maintenance'],
+        garden: ['Giardino', 'badge-mod-garden'],
+        shopping: ['Spesa', 'badge-mod-shopping'],
+        pantry: ['Dispensa', 'badge-mod-pantry'],
     };
 
     function esc(s) {

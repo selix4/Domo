@@ -1,63 +1,108 @@
 /* ============================================================================
  * Domo Theme: Nordic Daylight (nordic-light)
- * Variante: Light · Blu petrolio, salvia e bianco ghiaccio
+ * Variante: Light · Bianco ghiaccio luminoso, blu fiordaliso e menta fresca
  * ============================================================================ */
 
 :root {
-    /* Alias standard e token --domo-* */
-    --bg-app: #f3f6f8;
+    --bg-app: #f4f8fb;
     --bg-surface: #ffffff;
-    --bg-sidebar: #eaf0f4;
-    --text-primary: #0f212d;
-    --text-muted: #506675;
-    --accent-primary: #0b6e7c;
-    --accent-secondary: #4f8a70;
-    --border-color: #d8e2e8;
+    --bg-sidebar: #e8f1f8;
+    --text-primary: #0f2137;
+    --text-muted: #4b647d;
+    --accent-primary: #2563eb;
+    --accent-secondary: #10b981;
+    --border-color: #d7e4ef;
     --radius-card: 14px;
-    --shadow-card: 0 2px 10px rgba(15, 33, 45, 0.05);
+    --shadow-card: 0 4px 16px rgba(21, 52, 92, 0.06);
     --font-heading: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
     --font-body: "Segoe UI", "Inter", system-ui, -apple-system, sans-serif;
     --font-size-base: 16px;
 
     --domo-bg-app: var(--bg-app);
     --domo-bg-surface: var(--bg-surface);
-    --domo-bg-subtle: #edf3f6;
+    --domo-bg-subtle: #edf4fa;
     --domo-bg-sidebar: var(--bg-sidebar);
-    --domo-bg-topbar: rgba(255, 255, 255, 0.86);
+    --domo-bg-topbar: rgba(244, 248, 251, 0.88);
     --domo-text-primary: var(--text-primary);
     --domo-text-muted: var(--text-muted);
     --domo-accent-primary: var(--accent-primary);
-    --domo-accent-primary-hover: #085863;
-    --domo-accent-primary-soft: rgba(11, 110, 124, 0.11);
+    --domo-accent-primary-hover: #1d4ed8;
+    --domo-accent-primary-soft: rgba(37, 99, 235, 0.11);
     --domo-accent-primary-text: #ffffff;
     --domo-accent-secondary: var(--accent-secondary);
-    --domo-accent-secondary-soft: rgba(79, 138, 112, 0.13);
+    --domo-accent-secondary-soft: rgba(16, 185, 129, 0.13);
     --domo-border-color: var(--border-color);
-    --domo-border-strong: #bfced7;
+    --domo-border-strong: #bdd1e3;
     --domo-radius-sm: 9px;
     --domo-radius-card: var(--radius-card);
     --domo-radius-lg: 18px;
     --domo-shadow-card: var(--shadow-card);
-    --domo-shadow-elevated: 0 14px 34px rgba(15, 33, 45, 0.1);
+    --domo-shadow-elevated: 0 14px 34px rgba(21, 52, 92, 0.12);
     --domo-font-heading: var(--font-heading);
     --domo-font-body: var(--font-body);
 
-    /* Stati semantici ad alta leggibilita */
-    --domo-success: #15803d;
-    --domo-success-soft: #dcfce7;
+    /* Stati semantici nitidi ad alta leggibilita */
+    --domo-success: #0f7a44;
+    --domo-success-soft: #d6fae6;
     --domo-warning: #b45309;
-    --domo-warning-soft: #fef3c7;
+    --domo-warning-soft: #fef0c7;
     --domo-danger: #dc2626;
     --domo-danger-soft: #fee2e2;
-    --domo-info: #0369a1;
-    --domo-info-soft: #e0f2fe;
+    --domo-info: #1d4ed8;
+    --domo-info-soft: #dbeafe;
+
+    /* Accenti cromatici freschi per i 6 moduli domestici */
+    --mod-shopping: #4f772d;
+    --mod-shopping-strong: #65a30d;
+    --mod-shopping-soft: rgba(101, 163, 13, 0.12);
+    --mod-shopping-border: rgba(79, 119, 45, 0.28);
+    --mod-shopping-ink: #ffffff;
+
+    --mod-pantry: #c2410c;
+    --mod-pantry-strong: #ea580c;
+    --mod-pantry-soft: rgba(234, 88, 12, 0.11);
+    --mod-pantry-border: rgba(194, 65, 12, 0.28);
+    --mod-pantry-ink: #ffffff;
+
+    --mod-cleaning: #d97706;
+    --mod-cleaning-strong: #f59e0b;
+    --mod-cleaning-soft: rgba(245, 158, 11, 0.14);
+    --mod-cleaning-border: rgba(217, 119, 6, 0.30);
+    --mod-cleaning-ink: #ffffff;
+
+    --mod-maintenance: #0f766e;
+    --mod-maintenance-strong: #115e59;
+    --mod-maintenance-soft: rgba(15, 118, 110, 0.12);
+    --mod-maintenance-border: rgba(15, 118, 110, 0.28);
+    --mod-maintenance-ink: #ffffff;
+
+    --mod-pets: #7e22ce;
+    --mod-pets-strong: #86198f;
+    --mod-pets-soft: rgba(126, 34, 206, 0.11);
+    --mod-pets-border: rgba(126, 34, 206, 0.26);
+    --mod-pets-ink: #ffffff;
+
+    --mod-garden: #15803d;
+    --mod-garden-strong: #166534;
+    --mod-garden-soft: rgba(21, 128, 61, 0.12);
+    --mod-garden-border: rgba(21, 128, 61, 0.28);
+    --mod-garden-ink: #ffffff;
+
+    /* Riquadro Briefing Domestico luminoso fiordaliso/menta */
+    --domo-briefing-bg: linear-gradient(132deg, rgba(37, 99, 235, 0.11) 0%, rgba(16, 185, 129, 0.11) 50%, #ffffff 100%);
+    --domo-briefing-border: rgba(37, 99, 235, 0.30);
+    --domo-briefing-pattern: rgba(37, 99, 235, 0.14);
 }
 
-/* Dettaglio firma del tema Nordic Daylight */
 .app-body {
-    background-image: radial-gradient(circle at 92% 4%, rgba(79, 138, 112, 0.08), transparent 36%),
-                      radial-gradient(circle at 6% 96%, rgba(11, 110, 124, 0.06), transparent 38%);
+    background-image:
+        radial-gradient(circle at 90% 4%, rgba(37, 99, 235, 0.09), transparent 36%),
+        radial-gradient(circle at 6% 94%, rgba(16, 185, 129, 0.09), transparent 38%);
     background-attachment: fixed;
+}
+
+.sidebar {
+    background: linear-gradient(180deg, #ecf4fb 0%, #e1edf7 100%);
 }
 
 .nav-link.is-active {

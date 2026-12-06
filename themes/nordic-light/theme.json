@@ -1,23 +1,23 @@
 {
   "slug": "nordic-light",
   "name": "Nordic Daylight",
-  "description": "Chiara, luminosa ed essenziale: sfondo bianco ghiaccio, accenti blu petrolio e salvia con ombre morbide, ad altissima leggibilita anche sotto le luci del supermercato.",
+  "description": "Bianco ghiaccio luminoso con accenti blu fiordaliso e menta fresca, card nitide con ombre morbide e alta leggibilita anche sotto le luci del supermercato.",
   "author": "Domo Design Studio",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "variant": "light",
   "preview": {
-    "bg_app": "#f3f6f8",
-    "bg_sidebar": "#e9f0f4",
+    "bg_app": "#f4f8fb",
+    "bg_sidebar": "#e8f1f8",
     "bg_surface": "#ffffff",
-    "accent_primary": "#0b6e7c",
-    "accent_secondary": "#4f8a70",
-    "text_primary": "#0f212d"
+    "accent_primary": "#2563eb",
+    "accent_secondary": "#10b981",
+    "text_primary": "#0f2137"
   },
   "tokens": {
-    "bg_app": "#f3f6f8",
+    "bg_app": "#f4f8fb",
     "bg_surface": "#ffffff",
-    "accent_primary": "#0b6e7c",
-    "accent_secondary": "#4f8a70",
+    "accent_primary": "#2563eb",
+    "accent_secondary": "#10b981",
     "radius_card": "14",
     "density": "normal",
     "font_preset": "humanist",

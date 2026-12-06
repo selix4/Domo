@@ -1,66 +1,111 @@
 /* ============================================================================
  * Domo Theme: Forest Botanical (forest-botanical)
- * Variante: Dark · Verde bosco intenso, antracite caldo, muschio e oro tenue
+ * Variante: Dark · Verde bosco scuro, muschio, oro caldo, salvia e terracotta
  * ============================================================================ */
 
 :root {
-    --bg-app: #0b1612;
-    --bg-surface: #162620;
-    --bg-sidebar: #0f1e18;
-    --text-primary: #e9f2ec;
-    --text-muted: #98b0a3;
+    --bg-app: #0f1f18;
+    --bg-surface: #172b22;
+    --bg-sidebar: #12261d;
+    --text-primary: #edf5ef;
+    --text-muted: #9eb7a9;
     --accent-primary: #52b788;
-    --accent-secondary: #d4a373;
-    --border-color: #243b32;
+    --accent-secondary: #e9c46a;
+    --border-color: #274236;
     --radius-card: 16px;
-    --shadow-card: 0 8px 24px rgba(4, 11, 8, 0.45);
-    --font-heading: Georgia, "Times New Roman", serif;
+    --shadow-card: 0 8px 24px rgba(4, 12, 8, 0.46);
+    --font-heading: Georgia, "Palatino Linotype", serif;
     --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-size-base: 16px;
 
     --domo-bg-app: var(--bg-app);
     --domo-bg-surface: var(--bg-surface);
-    --domo-bg-subtle: #1d3129;
+    --domo-bg-subtle: #1e372c;
     --domo-bg-sidebar: var(--bg-sidebar);
-    --domo-bg-topbar: rgba(15, 30, 24, 0.88);
+    --domo-bg-topbar: rgba(15, 31, 24, 0.88);
     --domo-text-primary: var(--text-primary);
     --domo-text-muted: var(--text-muted);
     --domo-accent-primary: var(--accent-primary);
     --domo-accent-primary-hover: #74c69d;
-    --domo-accent-primary-soft: rgba(82, 183, 136, 0.16);
+    --domo-accent-primary-soft: rgba(82, 183, 136, 0.18);
     --domo-accent-primary-text: #062116;
     --domo-accent-secondary: var(--accent-secondary);
-    --domo-accent-secondary-soft: rgba(212, 163, 115, 0.17);
+    --domo-accent-secondary-soft: rgba(233, 196, 106, 0.19);
     --domo-border-color: var(--border-color);
-    --domo-border-strong: #325145;
+    --domo-border-strong: #375a4b;
     --domo-radius-sm: 10px;
     --domo-radius-card: var(--radius-card);
     --domo-radius-lg: 20px;
     --domo-shadow-card: var(--shadow-card);
-    --domo-shadow-elevated: 0 18px 38px rgba(0, 0, 0, 0.52);
+    --domo-shadow-elevated: 0 18px 38px rgba(0, 0, 0, 0.54);
     --domo-font-heading: var(--font-heading);
     --domo-font-body: var(--font-body);
 
-    --domo-success: #52b788;
-    --domo-success-soft: rgba(82, 183, 136, 0.17);
-    --domo-warning: #e9c46a;
-    --domo-warning-soft: rgba(233, 196, 106, 0.17);
-    --domo-danger: #f28482;
-    --domo-danger-soft: rgba(242, 132, 130, 0.18);
-    --domo-info: #76c893;
-    --domo-info-soft: rgba(118, 200, 147, 0.16);
+    /* Stati semantici caldi e botanici */
+    --domo-success: #6ee7b7;
+    --domo-success-soft: rgba(110, 231, 183, 0.18);
+    --domo-warning: #f4d35e;
+    --domo-warning-soft: rgba(244, 211, 94, 0.20);
+    --domo-danger: #f87171;
+    --domo-danger-soft: rgba(248, 113, 113, 0.20);
+    --domo-info: #5eead4;
+    --domo-info-soft: rgba(94, 234, 212, 0.17);
+
+    /* Accenti luminosi dorati, salvia e terracotta per i 6 moduli */
+    --mod-shopping: #a3e635;
+    --mod-shopping-strong: #84cc16;
+    --mod-shopping-soft: rgba(163, 230, 53, 0.16);
+    --mod-shopping-border: rgba(163, 230, 53, 0.34);
+    --mod-shopping-ink: #0c1d07;
+
+    --mod-pantry: #fb923c;
+    --mod-pantry-strong: #ea580c;
+    --mod-pantry-soft: rgba(251, 146, 60, 0.18);
+    --mod-pantry-border: rgba(251, 146, 60, 0.38);
+    --mod-pantry-ink: #240f03;
+
+    --mod-cleaning: #f4d35e;
+    --mod-cleaning-strong: #e9c46a;
+    --mod-cleaning-soft: rgba(244, 211, 94, 0.18);
+    --mod-cleaning-border: rgba(244, 211, 94, 0.38);
+    --mod-cleaning-ink: #231904;
+
+    --mod-maintenance: #5eead4;
+    --mod-maintenance-strong: #2dd4bf;
+    --mod-maintenance-soft: rgba(94, 234, 212, 0.16);
+    --mod-maintenance-border: rgba(94, 234, 212, 0.34);
+    --mod-maintenance-ink: #04201c;
+
+    --mod-pets: #e879f9;
+    --mod-pets-strong: #d946ef;
+    --mod-pets-soft: rgba(232, 121, 249, 0.16);
+    --mod-pets-border: rgba(232, 121, 249, 0.34);
+    --mod-pets-ink: #26062c;
+
+    --mod-garden: #4ade80;
+    --mod-garden-strong: #52b788;
+    --mod-garden-soft: rgba(74, 222, 128, 0.18);
+    --mod-garden-border: rgba(74, 222, 128, 0.36);
+    --mod-garden-ink: #062111;
+
+    /* Riquadro Briefing Domestico caldo oro/terracotta/salvia */
+    --domo-briefing-bg: linear-gradient(132deg, rgba(233, 196, 106, 0.18) 0%, rgba(251, 146, 60, 0.12) 48%, #172b22 100%);
+    --domo-briefing-border: rgba(233, 196, 106, 0.42);
+    --domo-briefing-pattern: rgba(233, 196, 106, 0.24);
 }
 
 .app-body {
-    background-image: radial-gradient(circle at 90% 8%, rgba(82, 183, 136, 0.11), transparent 40%),
-                      radial-gradient(circle at 8% 92%, rgba(212, 163, 115, 0.08), transparent 42%);
+    background-image:
+        radial-gradient(circle at 90% 6%, rgba(82, 183, 136, 0.14), transparent 40%),
+        radial-gradient(circle at 8% 92%, rgba(233, 196, 106, 0.12), transparent 42%),
+        radial-gradient(circle at 52% 46%, rgba(251, 146, 60, 0.06), transparent 52%);
     background-attachment: fixed;
+}
+
+.sidebar {
+    background: linear-gradient(180deg, #13281f 0%, #0e1e17 100%);
 }
 
 .nav-link.is-active {
     box-shadow: inset 3px 0 0 var(--domo-accent-secondary);
-}
-
-.kpi-card {
-    border-top: 2px solid rgba(212, 163, 115, 0.22);
 }

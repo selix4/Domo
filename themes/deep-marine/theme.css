@@ -1,64 +1,109 @@
 /* ============================================================================
  * Domo Theme: Deep Marine (deep-marine)
- * Variante: Dark · Blu marino profondo, ardesia, ciano e ambra
+ * Variante: Dark · Blu oceano notte, ardesia profondo, ciano, corallo e ambra
  * ============================================================================ */
 
 :root {
-    --bg-app: #081221;
-    --bg-surface: #112038;
-    --bg-sidebar: #0c182b;
-    --text-primary: #e8f1fb;
-    --text-muted: #93abc9;
+    --bg-app: #0b1623;
+    --bg-surface: #132235;
+    --bg-sidebar: #0e1c2e;
+    --text-primary: #edf4fc;
+    --text-muted: #98b1cf;
     --accent-primary: #22d3ee;
-    --accent-secondary: #f59e0b;
-    --border-color: #1f3454;
+    --accent-secondary: #fb7185;
+    --border-color: #213754;
     --radius-card: 14px;
-    --shadow-card: 0 6px 20px rgba(2, 6, 16, 0.42);
+    --shadow-card: 0 8px 24px rgba(2, 8, 18, 0.45);
     --font-heading: "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-body: "Segoe UI", system-ui, -apple-system, sans-serif;
     --font-size-base: 16px;
 
     --domo-bg-app: var(--bg-app);
     --domo-bg-surface: var(--bg-surface);
-    --domo-bg-subtle: #162947;
+    --domo-bg-subtle: #192d46;
     --domo-bg-sidebar: var(--bg-sidebar);
-    --domo-bg-topbar: rgba(12, 24, 43, 0.86);
+    --domo-bg-topbar: rgba(11, 22, 35, 0.88);
     --domo-text-primary: var(--text-primary);
     --domo-text-muted: var(--text-muted);
     --domo-accent-primary: var(--accent-primary);
     --domo-accent-primary-hover: #67e8f9;
-    --domo-accent-primary-soft: rgba(34, 211, 238, 0.14);
+    --domo-accent-primary-soft: rgba(34, 211, 238, 0.16);
     --domo-accent-primary-text: #041b24;
     --domo-accent-secondary: var(--accent-secondary);
-    --domo-accent-secondary-soft: rgba(245, 158, 11, 0.16);
+    --domo-accent-secondary-soft: rgba(251, 113, 133, 0.18);
     --domo-border-color: var(--border-color);
-    --domo-border-strong: #2c466e;
+    --domo-border-strong: #2e4b70;
     --domo-radius-sm: 9px;
     --domo-radius-card: var(--radius-card);
     --domo-radius-lg: 18px;
     --domo-shadow-card: var(--shadow-card);
-    --domo-shadow-elevated: 0 16px 38px rgba(0, 0, 0, 0.58);
+    --domo-shadow-elevated: 0 18px 40px rgba(0, 0, 0, 0.58);
     --domo-font-heading: var(--font-heading);
     --domo-font-body: var(--font-body);
 
+    /* Stati semantici luminosi su sfondo notte */
     --domo-success: #4ade80;
-    --domo-success-soft: rgba(74, 222, 128, 0.15);
+    --domo-success-soft: rgba(74, 222, 128, 0.18);
     --domo-warning: #fbbf24;
-    --domo-warning-soft: rgba(251, 191, 36, 0.17);
-    --domo-danger: #f87171;
-    --domo-danger-soft: rgba(248, 113, 113, 0.17);
+    --domo-warning-soft: rgba(251, 191, 36, 0.20);
+    --domo-danger: #fb7185;
+    --domo-danger-soft: rgba(251, 113, 133, 0.20);
     --domo-info: #38bdf8;
-    --domo-info-soft: rgba(56, 189, 248, 0.16);
+    --domo-info-soft: rgba(56, 189, 248, 0.18);
+
+    /* Accenti luminosi ciano, corallo, ambra e gioiello per i 6 moduli */
+    --mod-shopping: #a3e635;
+    --mod-shopping-strong: #65a30d;
+    --mod-shopping-soft: rgba(163, 230, 53, 0.16);
+    --mod-shopping-border: rgba(163, 230, 53, 0.34);
+    --mod-shopping-ink: #07190c;
+
+    --mod-pantry: #fb923c;
+    --mod-pantry-strong: #f97316;
+    --mod-pantry-soft: rgba(251, 146, 60, 0.17);
+    --mod-pantry-border: rgba(251, 146, 60, 0.36);
+    --mod-pantry-ink: #220e02;
+
+    --mod-cleaning: #fbbf24;
+    --mod-cleaning-strong: #f59e0b;
+    --mod-cleaning-soft: rgba(251, 191, 36, 0.17);
+    --mod-cleaning-border: rgba(251, 191, 36, 0.36);
+    --mod-cleaning-ink: #221602;
+
+    --mod-maintenance: #2dd4bf;
+    --mod-maintenance-strong: #14b8a6;
+    --mod-maintenance-soft: rgba(45, 212, 191, 0.16);
+    --mod-maintenance-border: rgba(45, 212, 191, 0.34);
+    --mod-maintenance-ink: #031d1a;
+
+    --mod-pets: #d8b4fe;
+    --mod-pets-strong: #c084fc;
+    --mod-pets-soft: rgba(192, 132, 252, 0.17);
+    --mod-pets-border: rgba(192, 132, 252, 0.36);
+    --mod-pets-ink: #1e0836;
+
+    --mod-garden: #4ade80;
+    --mod-garden-strong: #22c55e;
+    --mod-garden-soft: rgba(74, 222, 128, 0.16);
+    --mod-garden-border: rgba(74, 222, 128, 0.34);
+    --mod-garden-ink: #041d0f;
+
+    /* Riquadro Briefing Domestico luminoso ciano/corallo/ambra */
+    --domo-briefing-bg: linear-gradient(132deg, rgba(34, 211, 238, 0.16) 0%, rgba(251, 113, 133, 0.13) 48%, #132235 100%);
+    --domo-briefing-border: rgba(34, 211, 238, 0.40);
+    --domo-briefing-pattern: rgba(251, 191, 36, 0.22);
 }
 
 .app-body {
-    background-image: radial-gradient(circle at 85% 0%, rgba(34, 211, 238, 0.1), transparent 40%),
-                      radial-gradient(circle at 12% 100%, rgba(245, 158, 11, 0.07), transparent 42%);
+    background-image:
+        radial-gradient(circle at 86% 2%, rgba(34, 211, 238, 0.13), transparent 40%),
+        radial-gradient(circle at 12% 96%, rgba(251, 113, 133, 0.10), transparent 42%),
+        radial-gradient(circle at 52% 48%, rgba(251, 191, 36, 0.05), transparent 54%);
     background-attachment: fixed;
 }
 
 .card:hover {
-    border-color: rgba(34, 211, 238, 0.32);
+    border-color: rgba(34, 211, 238, 0.34);
 }
 
 .nav-link.is-active {

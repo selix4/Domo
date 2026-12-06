@@ -1,23 +1,23 @@
 {
   "slug": "forest-botanical",
   "name": "Forest Botanical",
-  "description": "Scura e organica: verde bosco intenso con card antracite caldo e accenti verde muschio e oro tenue, pensata per chi ama casa, piante e natura.",
+  "description": "Verde bosco scuro con card muschio e accenti dorati, salvia e terracotta luminosi: un'atmosfera calda, organica e naturale.",
   "author": "Domo Design Studio",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "variant": "dark",
   "preview": {
-    "bg_app": "#0b1612",
-    "bg_sidebar": "#0f1e18",
-    "bg_surface": "#162620",
+    "bg_app": "#0f1f18",
+    "bg_sidebar": "#12261d",
+    "bg_surface": "#172b22",
     "accent_primary": "#52b788",
-    "accent_secondary": "#d4a373",
-    "text_primary": "#e9f2ec"
+    "accent_secondary": "#e9c46a",
+    "text_primary": "#edf5ef"
   },
   "tokens": {
-    "bg_app": "#0b1612",
-    "bg_surface": "#162620",
+    "bg_app": "#0f1f18",
+    "bg_surface": "#172b22",
     "accent_primary": "#52b788",
-    "accent_secondary": "#d4a373",
+    "accent_secondary": "#e9c46a",
     "radius_card": "16",
     "density": "normal",
     "font_preset": "editorial",

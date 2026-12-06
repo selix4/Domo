@@ -31,6 +31,7 @@ if (!empty($activeThemeMeta['has_layout_override']) && !empty($activeThemeSlug))
                 : domo_url('index.php?page=' . rawurlencode($key));
         ?>
         <a class="bottom-nav-item<?= $isActive ? ' is-active' : '' ?><?= $isScan ? ' is-scan' : '' ?>"
+           data-mod="<?= domo_e($key) ?>"
            href="<?= domo_e($href) ?>"
            <?= $isActive ? 'aria-current="page"' : '' ?>>
             <?php if ($isScan): ?>
