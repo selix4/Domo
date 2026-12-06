@@ -24,9 +24,16 @@ $allowedRoles = domo_allowed_roles_to_assign($currentUser);
                 <?php endif; ?>
             </p>
         </div>
-        <button type="button" class="btn btn-primary" id="btnNewUser">
-            <?= domo_icon('plus') ?> <?= $isAdmin ? 'Nuovo utente' : 'Nuovo utente limitato' ?>
-        </button>
+        <div class="toolbar-group">
+            <?php if ($isAdmin): ?>
+                <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=settings&tab=system&bulk=users#import-massa')) ?>">
+                    Importa CSV
+                </a>
+            <?php endif; ?>
+            <button type="button" class="btn btn-primary" id="btnNewUser">
+                <?= domo_icon('plus') ?> <?= $isAdmin ? 'Nuovo utente' : 'Nuovo utente limitato' ?>
+            </button>
+        </div>
     </div>
 </section>
 

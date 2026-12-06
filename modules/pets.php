@@ -18,6 +18,11 @@ $productsList = domo_db()->query('SELECT id, name, brand, category FROM products
     <div class="card-header">
         <h3>I nostri animali</h3>
         <div class="toolbar-group">
+            <?php if (domo_is_admin($currentUser)): ?>
+                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=settings&tab=system&bulk=pets#import-massa')) ?>">
+                    Importa CSV
+                </a>
+            <?php endif; ?>
             <?php if ($canOperate): ?>
                 <button type="button" class="btn btn-soft btn-sm" id="btnNewPet">
                     <?= domo_icon('plus') ?> Aggiungi animale
