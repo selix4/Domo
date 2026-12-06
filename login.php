@@ -219,7 +219,10 @@ $loginThemeVariant = (string) ($loginThemeState['theme']['variant'] ?? 'light');
     <meta name="theme-color" content="#0b6e7c">
     <title><?= $firstRun ? 'Configurazione iniziale' : 'Accedi' ?> · <?= domo_e($appName) ?></title>
     <link rel="manifest" href="<?= domo_e(domo_url('manifest.json')) ?>">
-    <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icon.svg')) ?>">
+    <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icons/favicon.svg')) ?>">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?= domo_e(domo_url('assets/icons/icon-192.png')) ?>">
+    <link rel="shortcut icon" href="<?= domo_e(domo_url('assets/icons/favicon.ico')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= domo_e(domo_url('assets/icons/apple-touch-icon.png')) ?>">
     <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/css/app.css') ?: '12'))) ?>">
     <link rel="stylesheet" href="<?= domo_e(domo_url('themes/' . $loginThemeSlug . '/theme.css')) ?>">
 </head>

@@ -1,4 +1,4 @@
-name: Deploy automatico Domo su Aruba (FTPS)
+name: Deploy automatico Domo su Aruba (FTP)
 
 on:
   push:
@@ -14,12 +14,12 @@ on:
 
 # Evita deploy concorrenti sulla stessa cartella Aruba
 concurrency:
-  group: aruba-ftps-deploy
+  group: aruba-ftp-deploy
   cancel-in-progress: false
 
 jobs:
   deploy-aruba:
-    name: Carica aggiornamenti su Hosting Linux Aruba via FTPS
+    name: Carica aggiornamenti su Hosting Linux Aruba via FTP
     runs-on: ubuntu-latest
 
     steps:
@@ -37,8 +37,12 @@ jobs:
             exit 0
           fi
           case "$FTP_DIR" in
-            */) NORMALIZED_DIR="$FTP_DIR" ;;
-            *)  NORMALIZED_DIR="${FTP_DIR}/" ;;
+            /*) NORMALIZED_DIR="$FTP_DIR" ;;
+            *)  NORMALIZED_DIR="/${FTP_DIR}" ;;
+          esac
+          case "$NORMALIZED_DIR" in
+            */) ;;
+            *)  NORMALIZED_DIR="${NORMALIZED_DIR}/" ;;
           esac
           echo "configured=true" >> "$GITHUB_OUTPUT"
           echo "server_dir=$NORMALIZED_DIR" >> "$GITHUB_OUTPUT"
@@ -47,18 +51,22 @@ jobs:
         if: steps.check_secrets.outputs.configured == 'true'
         uses: actions/checkout@v4
 
-      - name: Deploy incrementale FTPS su Aruba
+      - name: Assicura generazione icone PWA reali (assets/icons/)
+        if: steps.check_secrets.outputs.configured == 'true'
+        run: |
+          if [ -f "scripts/generate_icons.php" ] && [ ! -f "assets/icons/icon-512.png" ]; then
+            php scripts/generate_icons.php
+          fi
+
+      - name: Deploy incrementale FTP su Aruba
         if: steps.check_secrets.outputs.configured == 'true'
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.ARUBA_FTP_SERVER }}
           username: ${{ secrets.ARUBA_FTP_USER }}
           password: ${{ secrets.ARUBA_FTP_PASS }}
-          protocol: ftps
+          protocol: ftp
           port: 21
-          # Aruba condiviso usa spesso un certificato TLS wildcard (*.aruba.it) diverso da ftp.tuodominio.it:
-          # 'loose' mantiene la cifratura TLS dell'intera sessione evitando errori di hostname mismatch.
-          security: loose
           local-dir: ./
           server-dir: ${{ steps.check_secrets.outputs.server_dir }}
           dangerous-clean-slate: false
@@ -74,6 +82,7 @@ jobs:
             data/**
             uploads/**
             backups/**
+            scripts/**
             Dockerfile
             docker-compose.yml
             test.php

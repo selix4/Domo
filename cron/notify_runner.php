@@ -617,7 +617,38 @@ foreach ($userRows as $row) {
     }
 }
 
-$output = ['ok' => true, 'date' => $today, 'ran_at' => domo_now(), 'mode' => $isCli ? 'cli' : 'http', 'stats' => $stats];
+// Manutenzione leggera automatica dei log (compatibile sia con MySQL sia con SQLite):
+// - notification_logs piu vecchi di 90 giorni
+// - login_attempts piu vecchi di 30 giorni
+$cleanup = [
+    'notification_logs_deleted' => 0,
+    'login_attempts_deleted' => 0,
+];
+try {
+    $cutoffNotif = date('Y-m-d', strtotime('-90 days'));
+    $delNotif = $pdo->prepare('DELETE FROM notification_logs WHERE sent_date < :cutoff');
+    $delNotif->execute([':cutoff' => $cutoffNotif]);
+    $cleanup['notification_logs_deleted'] = $delNotif->rowCount();
+} catch (Throwable $e) {
+    error_log('[Domo Cron Cleanup] notification_logs: ' . $e->getMessage());
+}
+try {
+    $cutoffLogin = date('Y-m-d H:i:s', strtotime('-30 days'));
+    $delLogin = $pdo->prepare('DELETE FROM login_attempts WHERE attempted_at < :cutoff');
+    $delLogin->execute([':cutoff' => $cutoffLogin]);
+    $cleanup['login_attempts_deleted'] = $delLogin->rowCount();
+} catch (Throwable $e) {
+    error_log('[Domo Cron Cleanup] login_attempts: ' . $e->getMessage());
+}
+
+$output = [
+    'ok' => true,
+    'date' => $today,
+    'ran_at' => domo_now(),
+    'mode' => $isCli ? 'cli' : 'http',
+    'stats' => $stats,
+    'cleanup' => $cleanup,
+];
 
 // Salva heartbeat dell'ultima esecuzione per il pannello Diagnostica (admin)
 $heartbeatDir = DOMO_ROOT . '/data';

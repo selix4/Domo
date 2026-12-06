@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v7 (Asset 100% locali + 4 Temi + Ricerca Prodotti SSL-safe + AI Context-Aware + Cache Offline + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v12';
-const DOMO_DATA_CACHE = 'domo-data-v12';
+/* Domo - Service Worker PWA v13 (Asset 100% locali + Icone PWA reali + 4 Temi + Mobile-First + Cache Offline + Web Push) */
+const DOMO_STATIC_CACHE = 'domo-static-v13';
+const DOMO_DATA_CACHE = 'domo-data-v13';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
@@ -10,6 +10,11 @@ const STATIC_ASSETS = [
     './assets/js/product-search.js',
     './assets/js/vendor/barcode-ean-decoder.min.js',
     './assets/icon.svg',
+    './assets/icons/favicon.svg',
+    './assets/icons/favicon.ico',
+    './assets/icons/icon-192.png',
+    './assets/icons/icon-512.png',
+    './assets/icons/apple-touch-icon.png',
     './manifest.json',
     './themes/nordic-light/theme.css',
     './themes/deep-marine/theme.css',
@@ -20,7 +25,7 @@ const STATIC_ASSETS = [
 self.addEventListener('install', (event) => {
     event.waitUntil(
         caches.open(DOMO_STATIC_CACHE)
-            .then((cache) => cache.addAll(STATIC_ASSETS))
+            .then((cache) => Promise.allSettled(STATIC_ASSETS.map((u) => cache.add(u))))
             .then(() => self.skipWaiting())
     );
 });
@@ -129,8 +134,8 @@ self.addEventListener('push', (event) => {
     event.waitUntil(
         self.registration.showNotification(payload.title, {
             body: payload.body,
-            icon: './assets/icon.svg',
-            badge: './assets/icon.svg',
+            icon: './assets/icons/icon-192.png',
+            badge: './assets/icons/icon-192.png',
             data: { url: payload.url || './index.php' }
         })
     );

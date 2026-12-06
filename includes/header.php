@@ -78,8 +78,10 @@ if (count($mobileQuickNav) < 4) {
     <meta name="apple-mobile-web-app-title" content="<?= domo_e($appName) ?>">
     <title><?= domo_e($pageTitle) ?> · <?= domo_e($appName) ?></title>
     <link rel="manifest" href="<?= domo_e(domo_url('manifest.json')) ?>">
-    <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icon.svg')) ?>">
-    <link rel="apple-touch-icon" href="<?= domo_e(domo_url('assets/icon.svg')) ?>">
+    <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icons/favicon.svg')) ?>">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?= domo_e(domo_url('assets/icons/icon-192.png')) ?>">
+    <link rel="shortcut icon" href="<?= domo_e(domo_url('assets/icons/favicon.ico')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= domo_e(domo_url('assets/icons/apple-touch-icon.png')) ?>">
     <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/css/app.css') ?: '12'))) ?>">
     <link rel="stylesheet" id="domoThemeCss" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
     <link rel="stylesheet" id="domoCustomCss" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">

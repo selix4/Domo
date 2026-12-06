@@ -207,7 +207,7 @@ declare(strict_types=1);
     <!-- 6. DEPLOY AUTOMATICO GITHUB -> ARUBA -->
     <details class="help-accordion" id="deploy-aruba">
         <summary>
-            <span>6. Deploy automatico da GitHub su Hosting Linux Aruba (FTPS, senza Docker)</span>
+            <span>6. Deploy automatico da GitHub su Hosting Linux Aruba (FTP, senza Docker)</span>
             <span class="badge badge-primary">GitHub Actions</span>
         </summary>
         <div class="help-accordion-body">
@@ -217,13 +217,13 @@ declare(strict_types=1);
             <div class="lookup-result stack-sm" style="margin-top:0;">
                 <strong>Configurazione rapida in 3 passi:</strong>
                 <ol>
-                    <li>Apri il tuo repository su GitHub → <strong>Settings → Secrets and variables → Actions → New repository secret</strong>.</li>
-                    <li>Aggiungi i 4 secret: <code>ARUBA_FTP_SERVER</code> (es. <code>ftp.tuodominio.it</code>), <code>ARUBA_FTP_USER</code> (es. <code>12345678@aruba.it</code>), <code>ARUBA_FTP_PASS</code> e <code>ARUBA_FTP_DIR</code> (es. <code>/www.tuodominio.it/domo/</code>).</li>
-                    <li>Il workflow <code>.github/workflows/deploy-aruba.yml</code> carica in FTPS solo i file modificati ed esclude automaticamente <code>config/config.php</code>, <code>config/install.lock</code>, <code>data/</code>, <code>uploads/</code> e <code>backups/</code>.</li>
+                    <li><strong>Su Aruba (`admin.aruba.it` → Hosting Linux → Filtro Accessi FTP):</strong> disattiva il filtro IP/geografico FTP per consentire l'accesso ai runner di GitHub Actions (evita errore <code>530</code>).</li>
+                    <li><strong>Su GitHub (Settings → Secrets and variables → Actions → New repository secret):</strong> aggiungi i 4 secret <code>ARUBA_FTP_SERVER</code> (<code>ftp.tuodominio.it</code>), <code>ARUBA_FTP_USER</code> (<code>12345678@aruba.it</code>), <code>ARUBA_FTP_PASS</code> e <code>ARUBA_FTP_DIR</code> (<code>/www.tuodominio.it/domo/</code>, con <code>/</code> iniziale e finale).</li>
+                    <li>Il workflow <code>.github/workflows/deploy-aruba.yml</code> usa <strong>FTP porta 21</strong>, carica solo i file modificati ed esclude sempre <code>config/config.php</code>, <code>config/install.lock</code>, <code>data/</code>, <code>uploads/</code> e <code>backups/</code>.</li>
                 </ol>
             </div>
             <p class="muted" style="font-size:0.86rem;">
-                Trovi la guida passo-passo completa (permessi 755/644, certificato FTPS Aruba, PHP 8.2/8.3 e Cron Job) nel file <code>docs/DEPLOY_ARUBA_GITHUB.md</code> del repository.
+                Trovi la guida passo-passo completa (Filtro Accessi FTP, permessi 755/644, PHP 8.2/8.3 e Cron Job) nel file <code>docs/DEPLOY_ARUBA_GITHUB.md</code> del repository.
             </p>
         </div>
     </details>

@@ -406,8 +406,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasFatalReqError) {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Installazione guidata · Domo</title>
-    <link rel="icon" type="image/svg+xml" href="assets/icon.svg">
-    <link rel="stylesheet" href="assets/css/app.css">
+    <link rel="icon" type="image/svg+xml" href="assets/icons/favicon.svg">
+    <link rel="shortcut icon" href="assets/icons/favicon.ico">
+    <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
+    <link rel="stylesheet" href="assets/css/app.css?v=<?= (string) (@filemtime(__DIR__ . '/assets/css/app.css') ?: '13') ?>">
 </head>
 <body class="auth-body" style="padding:1.5rem 1rem;">
 <main style="width:100%;max-width:760px;">
