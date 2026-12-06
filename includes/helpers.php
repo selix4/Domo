@@ -470,7 +470,7 @@ function domo_ai_is_available(?array $user = null): bool
  */
 function domo_core_theme_slugs(): array
 {
-    return ['warm-terracotta', 'nordic-light', 'deep-marine', 'forest-botanical'];
+    return ['mint-breeze', 'warm-terracotta', 'nordic-light', 'deep-marine', 'forest-botanical'];
 }
 
 /**

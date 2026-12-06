@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v16 (Asset 100% locali + Icone PWA reali + 4 Temi + Avatar + Mobile-First + Cache Offline + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v16';
-const DOMO_DATA_CACHE = 'domo-data-v16';
+/* Domo - Service Worker PWA v17 (Asset 100% locali + Dashboard Bento + 5 Temi + Avatar + Mobile-First + Web Push) */
+const DOMO_STATIC_CACHE = 'domo-static-v17';
+const DOMO_DATA_CACHE = 'domo-data-v17';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
@@ -17,6 +17,7 @@ const STATIC_ASSETS = [
     './assets/icons/icon-512.png',
     './assets/icons/apple-touch-icon.png',
     './manifest.json',
+    './themes/mint-breeze/theme.css',
     './themes/nordic-light/theme.css',
     './themes/deep-marine/theme.css',
     './themes/forest-botanical/theme.css',
