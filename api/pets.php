@@ -6,19 +6,42 @@ declare(strict_types=1);
  */
 
 require_once dirname(__DIR__) . '/includes/helpers.php';
+require_once dirname(__DIR__) . '/includes/pet_activities.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
+domo_ensure_avatar_columns($pdo);
 
 if ($method === 'GET') {
-    domo_require_permission('pets', 'view', true);
+    $currentUser = domo_require_permission('pets', 'view', true);
 
-    $pets = $pdo->query(
+    $activitySummary = domo_get_pets_activity_summary($pdo, $currentUser, 7);
+    $activityByPet = [];
+    foreach ($activitySummary as $as) {
+        $activityByPet[(int) $as['pet']['id']] = $as;
+    }
+
+    $petsRaw = $pdo->query(
         'SELECT * FROM pets WHERE is_active = 1 ORDER BY name ASC'
     )->fetchAll();
 
+    $pets = [];
+    foreach ($petsRaw as $p) {
+        $pid = (int) $p['id'];
+        $p['id'] = $pid;
+        $av = domo_avatar_payload('pet', $p);
+        $p['avatar_type'] = $av['avatar_type'];
+        $p['avatar_value'] = $av['avatar_value'];
+        $p['avatar_color'] = $av['avatar_color'];
+        $p['avatar_url'] = $av['avatar_url'];
+        $p['activity_count'] = (int) ($activityByPet[$pid]['total_count'] ?? 0);
+        $p['activity_hint'] = (string) ($activityByPet[$pid]['summary_hint'] ?? 'Tutto in ordine');
+        $pets[] = $p;
+    }
+
     $petIdFilter = (int) ($_GET['pet_id'] ?? 0);
     $careType = trim((string) ($_GET['care_type'] ?? ''));
+    $onlyDue = ((int) ($_GET['only_due'] ?? 0)) === 1;
 
     $where = ['s.is_active = 1', 'p.is_active = 1'];
     $params = [];
@@ -47,10 +70,22 @@ if ($method === 'GET') {
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
+    $schedules = $stmt->fetchAll();
+
+    if ($onlyDue) {
+        $schedules = array_values(array_filter($schedules, static function (array $s): bool {
+            $days = domo_days_until((string) ($s['next_due_at'] ?? ''));
+            if ($days === null) {
+                return false;
+            }
+            $window = max(7, max(0, (int) ($s['remind_days_before'] ?? 0)));
+            return $days <= $window;
+        }));
+    }
 
     domo_json_ok([
         'pets' => $pets,
-        'schedules' => $stmt->fetchAll(),
+        'schedules' => $schedules,
     ]);
 }
 
@@ -135,6 +170,15 @@ if ($method === 'POST') {
         $id = (int) ($data['id'] ?? 0);
         if ($id <= 0) {
             domo_json_error('ID animale non valido.', 422);
+        }
+        $oldStmt = $pdo->prepare('SELECT avatar_type, avatar_value FROM pets WHERE id = :id LIMIT 1');
+        $oldStmt->execute([':id' => $id]);
+        $oldPet = $oldStmt->fetch();
+        if ($oldPet && ($oldPet['avatar_type'] ?? '') === 'upload' && !empty($oldPet['avatar_value'])) {
+            $oldPath = domo_avatars_dir() . '/' . basename((string) $oldPet['avatar_value']);
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
         }
         $stmt = $pdo->prepare('DELETE FROM pets WHERE id = :id');
         $stmt->execute([':id' => $id]);

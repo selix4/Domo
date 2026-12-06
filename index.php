@@ -158,6 +158,9 @@ if ($currentPage === 'products' || $currentPage === 'shopping' || $currentPage =
         $extraScripts[] = 'assets/js/product-search.js';
     }
 }
+if (in_array($currentPage, ['pets', 'users', 'settings', 'dashboard'], true) && is_file(__DIR__ . '/assets/js/avatars.js')) {
+    $extraScripts[] = 'assets/js/avatars.js';
+}
 if ($currentPage === 'settings' && is_file(__DIR__ . '/assets/js/push.js')) {
     $extraScripts[] = 'assets/js/push.js';
 }

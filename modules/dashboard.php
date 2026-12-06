@@ -7,6 +7,7 @@ declare(strict_types=1);
  */
 
 $pdo = domo_db();
+require_once dirname(__DIR__) . '/includes/pet_activities.php';
 $today = date('Y-m-d');
 $in7Days = date('Y-m-d', strtotime('+7 days'));
 $in14Days = date('Y-m-d', strtotime('+14 days'));
@@ -26,6 +27,7 @@ $kpis = [];
 $upcomingAgenda = [];
 $shoppingPreview = [];
 $recentHistory = [];
+$petsActivitySummary = $canPets ? domo_get_pets_activity_summary($pdo, $currentUser, 7) : [];
 
 // 1. Lista della spesa
 if ($canShopping) {
@@ -277,6 +279,49 @@ if ($canHistory) {
             </div>
         </a>
     <?php endforeach; ?>
+</section>
+<?php endif; ?>
+
+<?php if ($canPets && !empty($petsActivitySummary)): ?>
+<section class="card dashboard-pets-card" aria-label="I nostri animali e attivita">
+    <div class="card-header">
+        <div class="toolbar-group" style="gap:0.5rem;">
+            <h3>I nostri animali</h3>
+            <?php
+                $totalPetTasks = array_sum(array_map(static fn(array $e): int => (int) $e['total_count'], $petsActivitySummary));
+            ?>
+            <?php if ($totalPetTasks > 0): ?>
+                <span class="badge badge-mod-pets"><?= (int) $totalPetTasks ?> <?= $totalPetTasks === 1 ? 'attivita da fare' : 'attivita da fare' ?></span>
+            <?php else: ?>
+                <span class="badge badge-success">Tutto in ordine</span>
+            <?php endif; ?>
+        </div>
+        <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=pets')) ?>">Apri scheda animali</a>
+    </div>
+    <div class="dashboard-pets-grid">
+        <?php foreach ($petsActivitySummary as $petItem): ?>
+            <?php
+                $petRow = $petItem['pet'];
+                $petCount = (int) $petItem['total_count'];
+                $petHint = (string) $petItem['summary_hint'];
+            ?>
+            <a class="dashboard-pet-tile<?= $petCount > 0 ? ' has-due' : '' ?>"
+               href="<?= domo_e($petItem['action_url']) ?>"
+               title="<?= domo_e($petRow['name'] . ' · ' . $petHint) ?>">
+                <?= renderAvatar($petRow, [
+                    'type' => 'pet',
+                    'size' => 'md',
+                    'badge_count' => $petCount,
+                    'badge_title' => $petHint,
+                ]) ?>
+                <div class="dashboard-pet-meta">
+                    <strong><?= domo_e($petRow['name']) ?></strong>
+                    <small class="muted" style="font-size:0.76rem;"><?= domo_e($petRow['species']) ?></small>
+                    <span class="dashboard-pet-hint"><?= domo_e($petHint) ?></span>
+                </div>
+            </a>
+        <?php endforeach; ?>
+    </div>
 </section>
 <?php endif; ?>
 

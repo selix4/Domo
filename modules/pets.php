@@ -14,7 +14,7 @@ $defaultCareType = domo_lookup_default_label('pet_care_type', 'Farmaci');
 $productsList = domo_db()->query('SELECT id, name, brand, category FROM products WHERE is_archived = 0 ORDER BY CASE WHEN category = \'Animali\' THEN 0 ELSE 1 END, name ASC LIMIT 500')->fetchAll();
 ?>
 
-<section class="card">
+<section class="card" id="anagrafica-animali">
     <div class="card-header">
         <h3>I nostri animali</h3>
         <div class="toolbar-group">
@@ -42,10 +42,11 @@ $productsList = domo_db()->query('SELECT id, name, brand, category FROM products
     </div>
 </section>
 
-<section class="card">
+<section class="card" id="calendario-cure">
     <div class="card-header">
         <h3>Vaccini, visite, terapie e scorte</h3>
         <div class="toolbar-group">
+            <button type="button" class="pill" id="btnOnlyDueFilter" aria-pressed="false">Solo da fare / in scadenza</button>
             <select id="petFilterSelect" class="select-inline">
                 <option value="0">Tutti gli animali</option>
             </select>
@@ -72,6 +73,7 @@ $productsList = domo_db()->query('SELECT id, name, brand, category FROM products
         </div>
         <form id="petForm" class="stack-md">
             <input type="hidden" id="pet_id" name="id" value="0">
+            <div id="petAvatarPicker"></div>
             <div class="form-grid">
                 <div class="field">
                     <label for="pet_name">Nome *</label>
@@ -225,6 +227,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const careList = document.getElementById('petCareList');
     const petFilterSel = document.getElementById('petFilterSelect');
     const typeFilterSel = document.getElementById('careTypeFilter');
+    const btnOnlyDue = document.getElementById('btnOnlyDueFilter');
+    const petAvatarPicker = (canOperate && window.DomoAvatar)
+        ? window.DomoAvatar.createPicker(document.getElementById('petAvatarPicker'), { type: 'pet' })
+        : null;
+
+    const urlParams = new URLSearchParams(window.location.search);
+    let initialPetFilter = Number(urlParams.get('pet_id') || 0);
+    let onlyDueActive = urlParams.get('only_due') === '1';
+    let highlightedPetId = initialPetFilter;
+    let didInitialScroll = false;
+
+    if (btnOnlyDue && onlyDueActive) {
+        btnOnlyDue.classList.add('is-active');
+        btnOnlyDue.setAttribute('aria-pressed', 'true');
+    }
 
     let petsCache = [];
     let schedulesCache = [];
@@ -255,16 +272,27 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function load() {
         const params = new URLSearchParams();
-        if (petFilterSel.value !== '0') params.set('pet_id', petFilterSel.value);
+        const activePetId = initialPetFilter > 0 ? String(initialPetFilter) : petFilterSel.value;
+        if (activePetId && activePetId !== '0') params.set('pet_id', activePetId);
         if (typeFilterSel.value) params.set('care_type', typeFilterSel.value);
+        if (onlyDueActive) params.set('only_due', '1');
 
         try {
             const res = await Domo.api('api/pets.php?' + params.toString());
             petsCache = res.pets || [];
             schedulesCache = res.schedules || [];
             populatePetSelects();
+            if (initialPetFilter > 0) {
+                petFilterSel.value = String(initialPetFilter);
+                initialPetFilter = 0;
+            }
             renderPets();
             renderSchedules();
+            if (!didInitialScroll && (highlightedPetId > 0 || onlyDueActive)) {
+                didInitialScroll = true;
+                const targetSec = document.getElementById(onlyDueActive ? 'calendario-cure' : 'anagrafica-animali');
+                if (targetSec) targetSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
         } catch (err) {
             Domo.toast(err.message, 'danger');
         }
@@ -287,13 +315,37 @@ document.addEventListener('DOMContentLoaded', () => {
             petsGrid.innerHTML = '<div class="empty-inline">Nessun animale registrato. Aggiungi il primo profilo!</div>';
             return;
         }
+        const selectedPetId = Number(petFilterSel.value || 0);
         petsGrid.innerHTML = petsCache.map((p) => {
             const age = calcAge(p.birth_date);
+            const actCount = Number(p.activity_count || 0);
+            const actHint = p.activity_hint || 'Tutto in ordine';
+            const isHi = selectedPetId === Number(p.id) || (selectedPetId === 0 && highlightedPetId === Number(p.id));
+            const avHtml = window.DomoAvatar
+                ? window.DomoAvatar.renderAvatar(p, {
+                    type: 'pet',
+                    size: 'lg',
+                    badge_count: actCount,
+                    badge_title: actHint,
+                })
+                : '';
             return `
-                <div class="card" style="padding:0.9rem;">
-                    <div class="toolbar" style="margin-bottom:0.4rem;">
-                        <strong>${esc(p.name)}</strong>
-                        <span class="badge badge-primary">${esc(p.species)}</span>
+                <div class="card${isHi ? ' pet-card-highlight' : ''}" style="padding:0.95rem;">
+                    <div style="display:flex;align-items:center;gap:0.85rem;margin-bottom:0.55rem;">
+                        <button type="button" data-filter-pet="${p.id}" style="background:none;border:none;padding:0;cursor:pointer;line-height:0;" title="Filtra attivita di ${esc(p.name)}">
+                            ${avHtml}
+                        </button>
+                        <div style="min-width:0;flex:1;">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap;">
+                                <strong style="font-size:1.02rem;">${esc(p.name)}</strong>
+                                <span class="badge badge-mod-pets">${esc(p.species)}</span>
+                            </div>
+                            <div class="muted" style="font-size:0.82rem;margin-top:0.15rem;">
+                                ${actCount > 0
+                                    ? `<span style="color:var(--mod-pets);font-weight:600;">${esc(actHint)}</span>`
+                                    : 'Tutto in ordine'}
+                            </div>
+                        </div>
                     </div>
                     <div class="stack-sm" style="font-size:0.85rem;">
                         <span class="muted">
@@ -305,7 +357,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${p.microchip ? `<span class="muted">Chip: <code>${esc(p.microchip)}</code></span>` : ''}
                         ${p.notes ? `<span class="muted">${esc(p.notes)}</span>` : ''}
                     </div>
-                    <div class="toolbar-group" style="margin-top:0.7rem;">
+                    <div class="toolbar-group" style="margin-top:0.75rem;">
+                        <button type="button" class="btn btn-soft btn-sm" data-filter-pet="${p.id}">${actCount > 0 ? `Attivita (${actCount})` : 'Attivita'}</button>
                         <button type="button" class="btn btn-soft btn-sm" data-att-pet="${p.id}" title="Referti, libretto vaccini, ricette">Allegati</button>
                         ${canOperate ? `<button type="button" class="btn btn-ghost btn-sm" data-edit-pet="${p.id}">Modifica</button>` : ''}
                         ${canOperate ? `<button type="button" class="btn btn-danger btn-sm" data-del-pet="${p.id}">Elimina</button>` : ''}
@@ -366,6 +419,9 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('pet_chip').value = pet ? (pet.microchip || '') : '';
         document.getElementById('pet_vet').value = pet ? (pet.vet_info || '') : '';
         document.getElementById('pet_notes').value = pet ? (pet.notes || '') : '';
+        if (petAvatarPicker) {
+            petAvatarPicker.setEntity(pet || {});
+        }
         Domo.openModal('petModal');
     }
 
@@ -407,8 +463,29 @@ document.addEventListener('DOMContentLoaded', () => {
         Domo.openModal('careModal');
     }
 
-    petFilterSel.addEventListener('change', load);
+    petFilterSel.addEventListener('change', () => {
+        highlightedPetId = Number(petFilterSel.value || 0);
+        load();
+    });
     typeFilterSel.addEventListener('change', load);
+    if (btnOnlyDue) {
+        btnOnlyDue.addEventListener('click', () => {
+            onlyDueActive = !onlyDueActive;
+            btnOnlyDue.classList.toggle('is-active', onlyDueActive);
+            btnOnlyDue.setAttribute('aria-pressed', onlyDueActive ? 'true' : 'false');
+            load();
+        });
+    }
+
+    const petSpeciesInp = document.getElementById('pet_species');
+    const petBreedInp = document.getElementById('pet_breed');
+    const petNameInp = document.getElementById('pet_name');
+    if (petAvatarPicker) {
+        const onSpeciesChange = () => petAvatarPicker.suggestForSpecies(petSpeciesInp?.value, petBreedInp?.value);
+        petSpeciesInp?.addEventListener('input', onSpeciesChange);
+        petBreedInp?.addEventListener('input', onSpeciesChange);
+        petNameInp?.addEventListener('input', () => petAvatarPicker.updateLabel(petNameInp.value));
+    }
 
     const btnNewPet = document.getElementById('btnNewPet');
     if (btnNewPet) btnNewPet.addEventListener('click', () => openPetForm());
@@ -432,7 +509,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const payload = Object.fromEntries(new FormData(petForm).entries());
             payload.action = 'save_pet';
             try {
-                await Domo.api('api/pets.php', { method: 'POST', body: payload });
+                const saved = await Domo.api('api/pets.php', { method: 'POST', body: payload });
+                const savedId = Number(saved.id || payload.id || 0);
+                if (petAvatarPicker && savedId > 0) {
+                    await petAvatarPicker.commitChanges(savedId);
+                }
                 Domo.closeModal('petModal');
                 Domo.toast('Scheda animale salvata.', 'success');
                 load();
@@ -461,6 +542,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     petsGrid.addEventListener('click', async (ev) => {
+        const btnFilt = ev.target.closest('[data-filter-pet]');
+        if (btnFilt) {
+            const pid = String(btnFilt.getAttribute('data-filter-pet') || '0');
+            petFilterSel.value = pid;
+            highlightedPetId = Number(pid);
+            await load();
+            const sec = document.getElementById('calendario-cure');
+            if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            return;
+        }
         const btnAtt = ev.target.closest('[data-att-pet]');
         if (btnAtt) {
             const p = petsCache.find((x) => Number(x.id) === Number(btnAtt.getAttribute('data-att-pet')));

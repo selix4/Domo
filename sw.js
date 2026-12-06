@@ -1,10 +1,11 @@
-/* Domo - Service Worker PWA v15 (Asset 100% locali + Icone PWA reali + 4 Temi + Mobile-First + Cache Offline + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v15';
-const DOMO_DATA_CACHE = 'domo-data-v15';
+/* Domo - Service Worker PWA v16 (Asset 100% locali + Icone PWA reali + 4 Temi + Avatar + Mobile-First + Cache Offline + Web Push) */
+const DOMO_STATIC_CACHE = 'domo-static-v16';
+const DOMO_DATA_CACHE = 'domo-data-v16';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
     './assets/js/app.js',
+    './assets/js/avatars.js',
     './assets/js/offline-queue.js',
     './assets/js/barcode-scanner.js',
     './assets/js/product-search.js',

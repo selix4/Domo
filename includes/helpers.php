@@ -6,6 +6,7 @@ declare(strict_types=1);
  */
 
 require_once dirname(__DIR__) . '/auth/permissions.php';
+require_once __DIR__ . '/avatars.php';
 
 /**
  * Escape sicuro per output HTML.

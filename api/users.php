@@ -16,6 +16,7 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $currentUser = domo_require_auth(true);
 $pdo = domo_db();
+domo_ensure_avatar_columns($pdo);
 
 // ----------------------------------------------------------------------------
 // GET: Elenco utenti gestibili + matrice permessi granulari
@@ -30,7 +31,8 @@ if ($method === 'GET') {
     if ($isAdmin) {
         $stmt = $pdo->query(
             'SELECT u.id, u.username, u.display_name, u.email, u.role, u.is_active,
-                    u.must_change_password, u.theme_preference, u.last_login_at, u.created_at,
+                    u.must_change_password, u.theme_preference, u.avatar_type, u.avatar_value, u.avatar_color,
+                    u.last_login_at, u.created_at,
                     COALESCE(c.display_name, c.username) AS created_by_name
              FROM users u
              LEFT JOIN users c ON c.id = u.created_by
@@ -41,7 +43,8 @@ if ($method === 'GET') {
         // Utente 'standard': vede tutti gli utenti 'limited' + se stesso (sola lettura)
         $stmt = $pdo->prepare(
             "SELECT u.id, u.username, u.display_name, u.email, u.role, u.is_active,
-                    u.must_change_password, u.theme_preference, u.last_login_at, u.created_at,
+                    u.must_change_password, u.theme_preference, u.avatar_type, u.avatar_value, u.avatar_color,
+                    u.last_login_at, u.created_at,
                     COALESCE(c.display_name, c.username) AS created_by_name
              FROM users u
              LEFT JOIN users c ON c.id = u.created_by
@@ -67,6 +70,11 @@ if ($method === 'GET') {
         $u['is_active'] = (int) $u['is_active'];
         $u['must_change_password'] = (int) $u['must_change_password'];
         $u['can_manage'] = domo_can_manage_target_user($currentUser, $u);
+        $av = domo_avatar_payload('user', $u);
+        $u['avatar_type'] = $av['avatar_type'];
+        $u['avatar_value'] = $av['avatar_value'];
+        $u['avatar_color'] = $av['avatar_color'];
+        $u['avatar_url'] = $av['avatar_url'];
 
         $map = [];
         foreach ($assignableKeys as $mk) {
@@ -393,6 +401,12 @@ if ($method === 'POST') {
             }
         }
 
+        if (($target['avatar_type'] ?? '') === 'upload' && !empty($target['avatar_value'])) {
+            $oldAvPath = domo_avatars_dir() . '/' . basename((string) $target['avatar_value']);
+            if (is_file($oldAvPath)) {
+                @unlink($oldAvPath);
+            }
+        }
         $del = $pdo->prepare('DELETE FROM users WHERE id = :id');
         $del->execute([':id' => $id]);
         domo_json_ok(['deleted' => true]);

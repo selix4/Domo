@@ -16,6 +16,7 @@ declare(strict_types=1);
     </div>
 
     <form id="profileForm" class="stack-md">
+        <div id="profileAvatarPicker"></div>
         <div class="form-grid">
             <div class="field">
                 <label for="prof_name">Nome visualizzato *</label>
@@ -78,12 +79,56 @@ declare(strict_types=1);
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
+    const currentUserAvatarData = <?= json_encode(
+        array_merge(
+            [
+                'id' => (int) $currentUser['id'],
+                'display_name' => (string) ($currentUser['display_name'] ?: $currentUser['username']),
+                'username' => (string) $currentUser['username'],
+            ],
+            domo_avatar_payload('user', $currentUser)
+        ),
+        JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+    ) ?>;
+
+    const profileAvatarPicker = window.DomoAvatar
+        ? window.DomoAvatar.createPicker(document.getElementById('profileAvatarPicker'), {
+            type: 'user',
+            autoSaveId: currentUserAvatarData.id,
+        })
+        : null;
+    if (profileAvatarPicker) {
+        profileAvatarPicker.setEntity(currentUserAvatarData);
+    }
+
+    document.getElementById('prof_name')?.addEventListener('input', (ev) => {
+        if (profileAvatarPicker) profileAvatarPicker.updateLabel(ev.target.value);
+    });
+
     document.getElementById('profileForm').addEventListener('submit', async (ev) => {
         ev.preventDefault();
         const payload = Object.fromEntries(new FormData(ev.target).entries());
         payload.action = 'update_profile';
         try {
             const res = await Domo.api('api/users.php', { method: 'POST', body: payload });
+            if (profileAvatarPicker) {
+                try {
+                    const avRes = await profileAvatarPicker.commitChanges(currentUserAvatarData.id);
+                    if (avRes && window.DomoAvatar) {
+                        const sidebarChip = document.querySelector('.sidebar-footer .user-chip .domo-avatar');
+                        if (sidebarChip) {
+                            const tmp = document.createElement('div');
+                            tmp.innerHTML = window.DomoAvatar.renderAvatar(
+                                Object.assign({}, currentUserAvatarData, { display_name: payload.display_name }, avRes),
+                                { type: 'user', size: 'sm' }
+                            );
+                            if (tmp.firstElementChild) sidebarChip.replaceWith(tmp.firstElementChild);
+                        }
+                    }
+                } catch (avErr) {
+                    Domo.toast('Profilo salvato, ma errore avatar: ' + avErr.message, 'warning');
+                }
+            }
             Domo.applyTheme(payload.theme_preference);
             document.getElementById('prof_cur_pwd').value = '';
             document.getElementById('prof_new_pwd').value = '';

@@ -141,9 +141,7 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
 
         <div class="sidebar-footer">
             <div class="user-chip">
-                <div class="user-avatar" aria-hidden="true">
-                    <?= domo_e(mb_strtoupper(mb_substr((string) ($currentUser['display_name'] ?? 'U'), 0, 1))) ?>
-                </div>
+                <?= renderAvatar($currentUser ?? [], ['type' => 'user', 'size' => 'sm']) ?>
                 <div class="user-meta">
                     <div class="user-name"><?= domo_e($currentUser['display_name'] ?? '') ?></div>
                     <div class="user-role">

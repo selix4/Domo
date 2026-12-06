@@ -67,6 +67,7 @@ $allowedRoles = domo_allowed_roles_to_assign($currentUser);
 
         <form id="userForm" class="stack-md">
             <input type="hidden" id="uf_id" name="id" value="0">
+            <div id="userAvatarPicker"></div>
 
             <div class="form-grid">
                 <div class="field">
@@ -244,6 +245,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const tbody = document.getElementById('usersTableBody');
     const roleSel = document.getElementById('uf_role');
     const permSection = document.getElementById('permMatrixSection');
+    const userAvatarPicker = window.DomoAvatar
+        ? window.DomoAvatar.createPicker(document.getElementById('userAvatarPicker'), { type: 'user' })
+        : null;
     let usersCache = [];
     let appBaseUrl = window.location.origin + (document.querySelector('meta[name="domo-base"]')?.getAttribute('content') || '');
     let activeInvite = null;
@@ -388,11 +392,19 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 actions.push('<span class="muted" style="font-size:0.8rem;">Sola lettura</span>');
             }
+            const avHtml = window.DomoAvatar
+                ? window.DomoAvatar.renderAvatar(u, { type: 'user', size: 'sm' })
+                : '';
             return `
                 <tr>
                     <td>
-                        <strong>${esc(u.display_name)}</strong>
-                        <div class="muted" style="font-size:0.82rem;">@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div>
+                        <div style="display:flex;align-items:center;gap:0.65rem;">
+                            ${avHtml}
+                            <div style="min-width:0;">
+                                <strong>${esc(u.display_name)}</strong>
+                                <div class="muted" style="font-size:0.82rem;">@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div>
+                            </div>
+                        </div>
                     </td>
                     <td>${roleBadge(u.role)}</td>
                     <td><span class="badge ${Number(u.is_active) === 1 ? 'badge-success' : 'badge-danger'}">${Number(u.is_active) === 1 ? 'Attivo' : 'Disattivato'}</span></td>
@@ -456,8 +468,15 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         syncPermSection();
+        if (userAvatarPicker) {
+            userAvatarPicker.setEntity(u || {});
+        }
         Domo.openModal('userModal');
     }
+
+    document.getElementById('uf_display_name')?.addEventListener('input', (ev) => {
+        if (userAvatarPicker) userAvatarPicker.updateLabel(ev.target.value);
+    });
 
     document.getElementById('btnNewUser').addEventListener('click', () => openUserForm(null));
     roleSel.addEventListener('change', syncPermSection);
@@ -510,6 +529,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             const res = await Domo.api('api/users.php', { method: 'POST', body: payload });
+            const savedUid = Number(res.id || payload.id || 0);
+            if (userAvatarPicker && savedUid > 0) {
+                try {
+                    await userAvatarPicker.commitChanges(savedUid);
+                } catch (avErr) {
+                    Domo.toast('Utente salvato, ma errore avatar: ' + avErr.message, 'warning');
+                }
+            }
             Domo.closeModal('userModal');
             Domo.toast('Utente e permessi salvati con successo.', 'success');
             await load();

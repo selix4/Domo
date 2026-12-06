@@ -279,15 +279,34 @@ function domo_current_user(bool $refresh = false): ?array
         return null;
     }
 
-    $stmt = domo_db()->prepare(
-        'SELECT id, username, display_name, email, role, is_active, must_change_password,
-                theme_preference, calendar_token, created_by, last_login_at
-         FROM users
-         WHERE id = :id
-         LIMIT 1'
-    );
-    $stmt->execute([':id' => $userId]);
-    $row = $stmt->fetch();
+    try {
+        $stmt = domo_db()->prepare(
+            'SELECT id, username, display_name, email, role, is_active, must_change_password,
+                    theme_preference, avatar_type, avatar_value, avatar_color,
+                    calendar_token, created_by, last_login_at
+             FROM users
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $stmt->execute([':id' => $userId]);
+        $row = $stmt->fetch();
+    } catch (PDOException $e) {
+        // Fallback retrocompatibile prima dell'applicazione della migrazione 005_avatars.sql
+        $stmt = domo_db()->prepare(
+            'SELECT id, username, display_name, email, role, is_active, must_change_password,
+                    theme_preference, calendar_token, created_by, last_login_at
+             FROM users
+             WHERE id = :id
+             LIMIT 1'
+        );
+        $stmt->execute([':id' => $userId]);
+        $row = $stmt->fetch();
+        if (is_array($row)) {
+            $row['avatar_type'] = 'initials';
+            $row['avatar_value'] = null;
+            $row['avatar_color'] = null;
+        }
+    }
 
     if (!$row || (int) $row['is_active'] !== 1) {
         domo_logout_user();
