@@ -82,6 +82,19 @@
     --domo-briefing-border: rgba(194, 65, 12, 0.34);
     --domo-briefing-pattern: rgba(194, 65, 12, 0.12);
 
+    /* Token superfici Bento Dashboard (adattabili a temi chiari e scuri) */
+    --bento-mint-bg: rgba(16, 185, 129, 0.08);
+    --bento-mint-border: rgba(15, 118, 110, 0.22);
+    --bento-mint-tile: rgba(15, 118, 110, 0.10);
+    --bento-mint-tile-strong: rgba(15, 118, 110, 0.22);
+    --bento-warm-bg: rgba(245, 158, 11, 0.09);
+    --bento-warm-border: rgba(217, 119, 6, 0.24);
+    --bento-warm-tile: rgba(245, 158, 11, 0.16);
+    --bento-warm-tile-strong: #d98a2b;
+    --bento-pill-bg: rgba(15, 118, 110, 0.11);
+    --bento-pill-urgent-bg: linear-gradient(90deg, #d98a2b 0%, #e7a54b 82%, rgba(245, 158, 11, 0.28) 100%);
+    --bento-pill-urgent-ink: #ffffff;
+
     /* Spaziature / Densita controllabili dal Customizer */
     --domo-space-card: 1.2rem;
     --domo-space-gap: 1.15rem;
@@ -2286,4 +2299,505 @@ code {
 .pet-card-highlight {
     border-color: var(--mod-pets) !important;
     box-shadow: 0 0 0 3px var(--mod-pets-soft), var(--domo-shadow-elevated) !important;
+}
+
+/* ============================================================================
+ * Dashboard Bento 2x2 (Dispensa, Attivita, Calendario Mensile, Animali)
+ * ============================================================================ */
+[data-theme="dark"] {
+    --bento-mint-bg: rgba(45, 212, 191, 0.08);
+    --bento-mint-border: rgba(45, 212, 191, 0.24);
+    --bento-mint-tile: rgba(45, 212, 191, 0.13);
+    --bento-mint-tile-strong: rgba(45, 212, 191, 0.26);
+    --bento-warm-bg: rgba(251, 191, 36, 0.09);
+    --bento-warm-border: rgba(251, 191, 36, 0.25);
+    --bento-warm-tile: rgba(251, 191, 36, 0.15);
+    --bento-warm-tile-strong: #e59a32;
+    --bento-pill-bg: rgba(45, 212, 191, 0.13);
+    --bento-pill-urgent-bg: linear-gradient(90deg, #d98a2b 0%, #c9771d 82%, rgba(251, 191, 36, 0.28) 100%);
+    --bento-pill-urgent-ink: #ffffff;
+}
+
+.dash-search-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    border-radius: 12px;
+    padding: 0.45rem 0.85rem;
+    box-shadow: var(--domo-shadow-card);
+    color: var(--domo-text-muted);
+}
+
+.dash-search-bar input {
+    border: none;
+    background: transparent;
+    color: var(--domo-text-primary);
+    font: inherit;
+    font-size: 0.94rem;
+    width: 100%;
+    outline: none;
+    min-height: 30px;
+}
+
+.dash-search-bar:focus-within {
+    border-color: var(--domo-accent-primary);
+    box-shadow: 0 0 0 3px var(--domo-accent-primary-soft);
+}
+
+.bento-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.15rem;
+    align-items: stretch;
+}
+
+.bento-card {
+    border-radius: 18px;
+    padding: 1.15rem 1.2rem;
+    border: 1.5px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    box-shadow: var(--domo-shadow-card);
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.bento-card-mint {
+    background: linear-gradient(160deg, var(--bento-mint-bg) 0%, var(--domo-bg-surface) 88%);
+    border-color: var(--bento-mint-border);
+}
+
+.bento-card-warm {
+    background: linear-gradient(160deg, var(--bento-warm-bg) 0%, var(--domo-bg-surface) 88%);
+    border-color: var(--bento-warm-border);
+}
+
+.bento-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.bento-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    font-family: var(--domo-font-heading);
+    font-size: 1.08rem;
+    font-weight: 700;
+    color: var(--domo-text-primary);
+}
+
+.bento-card-title .icon {
+    width: 20px;
+    height: 20px;
+    color: var(--domo-accent-primary);
+}
+
+.bento-card-warm .bento-card-title .icon {
+    color: var(--bento-warm-tile-strong);
+}
+
+.bento-more-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.25rem 0.55rem;
+    border-radius: 999px;
+    color: var(--domo-text-muted);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+
+.bento-more-link:hover {
+    background: var(--domo-bg-subtle);
+    color: var(--domo-text-primary);
+    text-decoration: none;
+}
+
+/* 1. Bento Dispensa: griglia di tessere compatte */
+.bento-pantry-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(108px, 1fr));
+    gap: 0.68rem;
+}
+
+.bento-pantry-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.42rem;
+    padding: 0.78rem 0.55rem;
+    border-radius: 14px;
+    background: var(--domo-bg-surface);
+    border: 1.5px solid var(--bento-mint-border);
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    min-height: 102px;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.bento-pantry-tile:hover {
+    text-decoration: none;
+    transform: translateY(-2px);
+    box-shadow: var(--domo-shadow-elevated);
+    border-color: var(--domo-accent-primary);
+}
+
+.bento-pantry-tile.is-mint {
+    background: var(--bento-mint-bg);
+}
+
+.bento-pantry-tile.is-warn {
+    background: var(--bento-warm-bg);
+    border-color: var(--bento-warm-border);
+}
+
+.bento-pantry-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: var(--bento-mint-tile);
+    color: var(--domo-accent-primary);
+}
+
+.bento-pantry-tile.is-accent .bento-pantry-icon {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+}
+
+.bento-pantry-tile.is-warn .bento-pantry-icon {
+    background: var(--bento-warm-tile);
+    color: var(--bento-warm-tile-strong);
+}
+
+.bento-pantry-tile.is-danger .bento-pantry-icon {
+    background: var(--domo-danger-soft);
+    color: var(--domo-danger);
+}
+
+.bento-pantry-name {
+    font-size: 0.78rem;
+    font-weight: 700;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.bento-pantry-qty {
+    font-size: 0.7rem;
+    font-weight: 600;
+    color: var(--domo-text-muted);
+    background: var(--domo-bg-surface);
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    border: 1px solid var(--domo-border-color);
+}
+
+/* 2. Bento Attivita: checklist con barre pastello arrotondate */
+.bento-task-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.58rem;
+}
+
+.bento-task-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    text-decoration: none;
+    color: var(--domo-text-primary);
+}
+
+.bento-task-row:hover {
+    text-decoration: none;
+}
+
+.bento-task-check {
+    width: 20px;
+    height: 20px;
+    border-radius: 6px;
+    border: 2px solid var(--domo-border-strong);
+    background: var(--domo-bg-surface);
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.bento-task-row.is-spotlight .bento-task-check {
+    border-radius: 50%;
+    border-color: var(--bento-warm-tile-strong);
+    background: var(--bento-warm-tile);
+}
+
+.bento-task-row.is-spotlight .bento-task-check::after {
+    content: "";
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--bento-warm-tile-strong);
+}
+
+.bento-task-pill {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.58rem 0.85rem;
+    border-radius: 12px;
+    background: var(--bento-pill-bg);
+    border: 1px solid transparent;
+    transition: transform 0.14s ease, border-color 0.14s ease, filter 0.14s ease;
+}
+
+.bento-task-row:hover .bento-task-pill {
+    transform: translateX(2px);
+    border-color: var(--domo-accent-primary);
+}
+
+.bento-task-row.is-spotlight .bento-task-pill {
+    background: var(--bento-pill-urgent-bg);
+    color: var(--bento-pill-urgent-ink);
+    box-shadow: 0 4px 14px rgba(217, 138, 43, 0.24);
+}
+
+.bento-task-row.is-spotlight .bento-task-sub {
+    color: rgba(255, 255, 255, 0.88);
+}
+
+.bento-task-row.is-spotlight .badge {
+    background: rgba(255, 255, 255, 0.22);
+    color: #ffffff;
+    border-color: rgba(255, 255, 255, 0.35);
+}
+
+.bento-task-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 0.08rem;
+}
+
+.bento-task-main strong {
+    font-size: 0.88rem;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.bento-task-sub {
+    font-size: 0.74rem;
+    color: var(--domo-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* 3. Bento Calendario mensile interattivo */
+.bento-cal-weekdays,
+.bento-cal-days {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 0.22rem;
+    text-align: center;
+}
+
+.bento-cal-weekdays span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--domo-text-muted);
+    padding: 0.2rem 0;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+.bento-cal-day {
+    position: relative;
+    height: 38px;
+    border-radius: 50%;
+    border: 1.5px solid transparent;
+    background: transparent;
+    color: var(--domo-text-primary);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    margin: 0 auto;
+    width: 38px;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.bento-cal-day:hover {
+    background: var(--domo-bg-subtle);
+}
+
+.bento-cal-day.is-outside {
+    color: var(--domo-text-muted);
+    opacity: 0.42;
+    cursor: default;
+}
+
+.bento-cal-day.is-today {
+    background: var(--bento-warm-tile);
+    color: var(--bento-warm-tile-strong);
+    font-weight: 800;
+    border-color: var(--bento-warm-border);
+}
+
+.bento-cal-day.is-selected {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+    border-color: var(--domo-accent-primary);
+}
+
+.bento-cal-dots {
+    display: flex;
+    gap: 2px;
+    position: absolute;
+    bottom: 3px;
+}
+
+.bento-cal-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--domo-accent-primary);
+}
+
+.bento-cal-day.is-selected .bento-cal-dot {
+    background: var(--domo-accent-primary-text);
+}
+
+.bento-cal-dot.dot-pantry { background: var(--mod-pantry); }
+.bento-cal-dot.dot-cleaning { background: var(--mod-cleaning); }
+.bento-cal-dot.dot-maintenance { background: var(--mod-maintenance); }
+.bento-cal-dot.dot-pets { background: var(--mod-pets); }
+.bento-cal-dot.dot-garden { background: var(--mod-garden); }
+
+.bento-cal-detail {
+    margin-top: 0.25rem;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--domo-border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}
+
+.bento-cal-ev {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.42rem 0.65rem;
+    border-radius: 10px;
+    background: var(--domo-bg-subtle);
+    color: var(--domo-text-primary);
+    font-size: 0.82rem;
+    text-decoration: none;
+}
+
+.bento-cal-ev:hover {
+    text-decoration: none;
+    background: var(--domo-accent-primary-soft);
+}
+
+/* 4. Bento Animali: grandi tessere quadrate pastello con avatar + badge conteggio */
+.bento-pets-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
+    gap: 0.85rem;
+    flex: 1;
+}
+
+.bento-pet-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    gap: 0.55rem;
+    padding: 1.05rem 0.75rem 0.9rem;
+    border-radius: 16px;
+    border: 1.5px solid transparent;
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    min-height: 156px;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+}
+
+.bento-pet-card.tone-mint {
+    background: var(--bento-mint-tile);
+    border-color: var(--bento-mint-border);
+}
+
+.bento-pet-card.tone-warm {
+    background: var(--bento-warm-tile);
+    border-color: var(--bento-warm-border);
+}
+
+.bento-pet-card:hover {
+    text-decoration: none;
+    transform: translateY(-3px);
+    box-shadow: var(--domo-shadow-elevated);
+    border-color: var(--mod-pets);
+}
+
+.bento-pet-card strong {
+    font-size: 0.96rem;
+    line-height: 1.15;
+}
+
+.bento-pet-sub {
+    font-size: 0.75rem;
+    color: var(--domo-text-muted);
+    line-height: 1.2;
+}
+
+.bento-pet-card.has-due .bento-pet-sub {
+    color: var(--mod-pets);
+    font-weight: 700;
+}
+
+@media (max-width: 900px) {
+    .bento-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 520px) {
+    .bento-pantry-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .bento-pets-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .bento-cal-day {
+        width: 34px;
+        height: 34px;
+        font-size: 0.8rem;
+    }
 }
