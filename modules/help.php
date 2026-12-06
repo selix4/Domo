@@ -95,12 +95,38 @@ declare(strict_types=1);
             </div>
 
             <div class="lookup-result stack-sm" style="margin-top:0;">
-                <strong>B. Notifiche Web Push sullo smartphone (PWA)</strong>
+                <strong>B. Notifiche Web Push sullo smartphone (PWA) e come generare le chiavi VAPID</strong>
+                <p style="font-size:0.86rem;">
+                    Le <strong>chiavi VAPID</strong> sono una coppia gratuita di chiavi crittografiche (una <em>Pubblica</em> e una <em>Privata</em>) che identificano la tua installazione Domo presso Chrome, Firefox e Safari senza abbonamenti né servizi esterni. Si generano una sola volta.
+                </p>
                 <ol>
-                    <li>Assicurati che Domo sia aperta via <strong>HTTPS</strong> e installata come app sullo smartphone (su Android: <em>Installa app</em>; su iPhone/iPad: <em>Condividi → Aggiungi a schermata Home</em> e apri dall'icona Home).</li>
-                    <li>Configura le chiavi VAPID in <code>config/config.php</code> (sezione <code>notifications.webpush</code>).</li>
-                    <li>Apri <a href="<?= domo_e(domo_url('index.php?page=settings&tab=notifications')) ?>">Impostazioni → Alert &amp; Notifiche</a> e premi <strong>Attiva dispositivo</strong> accettando il permesso notifiche del browser.</li>
+                    <li>
+                        <strong>Genera la coppia di chiavi VAPID</strong> scegliendo il metodo più comodo per te:
+                        <ul>
+                            <li><strong>Metodo 1 — Senza terminale (più veloce):</strong> apri <a href="https://vapidkeys.com" target="_blank" rel="noopener noreferrer"><code>vapidkeys.com</code> &#8599;</a> e clicca <em>Generate Keys</em>: otterrai subito <strong>Public Key</strong> e <strong>Private Key</strong> (stringhe lunghe di lettere e numeri).</li>
+                            <li><strong>Metodo 2 — In locale offline con PHP (incluso in Domo):</strong> apri il terminale nella cartella di Domo ed esegui <code>php scripts/generate_vapid.php</code> — stampa direttamente il blocco pronto da copiare.</li>
+                            <li><strong>Metodo 3 — Se usi Node.js:</strong> esegui <code>npx web-push generate-vapid-keys</code>.</li>
+                        </ul>
+                    </li>
+                    <li>
+                        <strong>Incolla le chiavi in <code>config/config.php</code></strong> (sezione <code>notifications → webpush</code>):
+                        <pre style="margin:0.4rem 0;padding:0.6rem 0.75rem;border-radius:8px;background:var(--domo-bg-surface);border:1px solid var(--domo-border-color);overflow-x:auto;font-size:0.8rem;">'webpush' =&gt; [
+    'vapid_subject'     =&gt; 'mailto:tua-email@tuodominio.it',
+    'vapid_public_key'  =&gt; 'INCOLLA_QUI_LA_PUBLIC_KEY',
+    'vapid_private_key' =&gt; 'INCOLLA_QUI_LA_PRIVATE_KEY',
+],</pre>
+                        <small class="muted">Non condividere mai la <code>vapid_private_key</code> e non caricare <code>config/config.php</code> su GitHub.</small>
+                    </li>
+                    <li>
+                        <strong>Installa Domo in HTTPS sullo smartphone:</strong> il Web Push funziona solo su <strong>HTTPS</strong>. Su Android premi <em>Installa app</em>; su <strong>iPhone / iPad</strong> (iOS 16.4+) tocca <em>Condividi → Aggiungi a schermata Home</em> e apri Domo dall'icona Home.
+                    </li>
+                    <li>
+                        <strong>Attiva il dispositivo:</strong> apri <a href="<?= domo_e(domo_url('index.php?page=settings&tab=notifications')) ?>">Impostazioni → Alert &amp; Notifiche</a>, clicca <strong>Attiva dispositivo</strong>, consenti le notifiche quando richiesto dal browser e verifica con <strong>Invia test</strong>.
+                    </li>
                 </ol>
+                <p class="muted" style="font-size:0.84rem;">
+                    <strong>Consiglio pratico:</strong> se non vuoi modificare <code>config/config.php</code>, il canale <strong>Telegram (punto A qui sopra)</strong> offre notifiche push immediate su smartphone e si configura interamente dall'interfaccia web in 2 minuti.
+                </p>
             </div>
 
             <div class="lookup-result stack-sm" style="margin-top:0;">

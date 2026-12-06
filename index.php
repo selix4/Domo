@@ -87,6 +87,67 @@ if (!$isAuthorized) {
 
 $pageTitle = $allowedPages[$currentPage]['title'];
 $moduleFile = $allowedPages[$currentPage]['file'];
+
+// La pagina Guida & Aiuto si apre in una scheda pulita dedicata (solo guida, senza sidebar/topbar/bottom-bar)
+if ($currentPage === 'help') {
+    $appName = (string) domo_config('app.name', 'Domo');
+    $themeState = domo_get_user_theme_state($currentUser);
+    $activeThemeSlug = $themeState['slug'];
+    $activeThemeMeta = $themeState['theme'];
+    $activeThemeVariant = (string) ($activeThemeMeta['variant'] ?? 'light');
+    $themeOverrides = $themeState['overrides'];
+    $themeDensity = $themeOverrides['density'] ?? (string) ($activeThemeMeta['tokens']['density'] ?? 'normal');
+    $themeCardStyle = $themeOverrides['card_style'] ?? (string) ($activeThemeMeta['tokens']['card_style'] ?? 'bordered');
+    $themeCssVer = substr(md5($activeThemeSlug . '|' . $themeState['updated_at']), 0, 10);
+    $appCssVer = (string) (@filemtime(__DIR__ . '/assets/css/app.css') ?: '13');
+    ?>
+<!doctype html>
+<html lang="it"
+      data-theme="<?= domo_e($activeThemeVariant) ?>"
+      data-theme-slug="<?= domo_e($activeThemeSlug) ?>"
+      data-density="<?= domo_e($themeDensity) ?>"
+      data-card-style="<?= domo_e($themeCardStyle) ?>">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title><?= domo_e($pageTitle) ?> · <?= domo_e($appName) ?></title>
+    <link rel="icon" type="image/svg+xml" href="<?= domo_e(domo_url('assets/icons/favicon.svg')) ?>">
+    <link rel="icon" type="image/png" sizes="192x192" href="<?= domo_e(domo_url('assets/icons/icon-192.png')) ?>">
+    <link rel="shortcut icon" href="<?= domo_e(domo_url('assets/icons/favicon.ico')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= domo_e(domo_url('assets/icons/apple-touch-icon.png')) ?>">
+    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . $appCssVer)) ?>">
+    <link rel="stylesheet" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
+    <link rel="stylesheet" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">
+</head>
+<body class="app-body">
+<main style="max-width:920px;margin:0 auto;padding:1.25rem 1rem 2.5rem;display:flex;flex-direction:column;gap:var(--domo-space-gap);">
+    <div class="toolbar" style="padding:0 0.15rem;">
+        <div style="display:flex;align-items:center;gap:0.65rem;">
+            <img src="<?= domo_e(domo_url('assets/icons/favicon.svg')) ?>" alt="Domo" width="32" height="32" style="border-radius:8px;display:block;">
+            <strong><?= domo_e($appName) ?> · <?= domo_e($pageTitle) ?></strong>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseHelpTab">Chiudi guida</button>
+    </div>
+    <?php
+    if (is_file($moduleFile)) {
+        require $moduleFile;
+    }
+    ?>
+</main>
+<script>
+document.getElementById('btnCloseHelpTab').addEventListener('click', () => {
+    window.close();
+    if (!window.closed) {
+        window.location.href = <?= json_encode(domo_url('index.php'), JSON_UNESCAPED_SLASHES) ?>;
+    }
+});
+</script>
+</body>
+</html>
+    <?php
+    exit;
+}
+
 $extraScripts = [];
 
 if ($currentPage === 'products' || $currentPage === 'shopping' || $currentPage === 'pantry') {
