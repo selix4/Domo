@@ -20,10 +20,16 @@ declare(strict_types=1);
         <span class="badge badge-neutral" id="aiStatusBadge">Disattivato</span>
     </div>
 
+    <?php if (domo_is_demo_mode()): ?>
+        <div class="alert alert-warning" style="margin-bottom:0.85rem;">
+            <div><strong>Modalita Demo Pubblica attiva:</strong> il salvataggio delle chiavi API e delle impostazioni AI e disabilitato per sicurezza sull'istanza demo.</div>
+        </div>
+    <?php endif; ?>
+
     <div id="aiSharedNotice" class="alert alert-info" style="margin-bottom:0.85rem;" hidden></div>
     <div id="aiKeyWarning" class="alert alert-warning" style="margin-bottom:0.85rem;" hidden></div>
 
-    <form id="aiSettingsForm" class="stack-md">
+    <form id="aiSettingsForm" class="stack-md" novalidate>
         <div class="form-grid">
             <div class="field">
                 <label for="ai_provider">Provider AI</label>
@@ -214,9 +220,23 @@ document.addEventListener('DOMContentLoaded', () => {
         syncCustomModelVisibility();
         if (aiModelSel.value === '__custom__') aiModelInp.focus();
     });
+    // Se l'utente incolla una nuova API key con provider selezionato, spunta automaticamente "Attiva"
+    aiKeyInp.addEventListener('input', () => {
+        if (aiKeyInp.value.trim().length > 8 && aiProviderSel.value !== 'none') {
+            aiEnabledChk.checked = true;
+        }
+    });
 
     document.getElementById('aiSettingsForm').addEventListener('submit', async (ev) => {
         ev.preventDefault();
+        const saveBtn = ev.target.querySelector('button[type="submit"]');
+        const origBtnText = saveBtn ? saveBtn.textContent : '';
+        if (saveBtn) {
+            saveBtn.disabled = true;
+            saveBtn.textContent = 'Salvataggio...';
+        }
+        aiTestOutput.hidden = true;
+
         const payload = {
             action: 'save_settings',
             provider: aiProviderSel.value,
@@ -227,11 +247,30 @@ document.addEventListener('DOMContentLoaded', () => {
             is_shared_with_family: aiSharedChk && aiSharedChk.checked ? 1 : 0,
         };
         try {
-            await Domo.api('api/ai.php', { method: 'POST', body: payload });
+            const res = await Domo.api('api/ai.php', { method: 'POST', body: payload });
             Domo.toast('Configurazione Assistente AI salvata!', 'success');
-            loadAiSettings();
+            aiTestOutput.hidden = false;
+            aiTestOutput.className = 'alert alert-success';
+            aiTestOutput.textContent = res.is_enabled
+                ? `Configurazione salvata e attiva (${payload.provider} · ${payload.model_name || 'default'}).`
+                : 'Configurazione salvata (Assistente AI attualmente disattivato: spunta "Attiva le funzioni AI" per abilitare i pulsanti nei moduli).';
+            await loadAiSettings();
+            // Aggiorna anche il badge "Attiva / Off" nella barra laterale delle Impostazioni
+            const aiTabBadge = document.querySelector('.settings-nav a[href*="tab=ai"] .settings-tab-badge');
+            if (aiTabBadge) {
+                aiTabBadge.className = 'settings-tab-badge ' + (res.is_enabled ? 'badge-success' : 'badge-neutral');
+                aiTabBadge.textContent = res.is_enabled ? 'Attiva' : 'Off';
+            }
         } catch (err) {
             Domo.toast(err.message, 'danger');
+            aiTestOutput.hidden = false;
+            aiTestOutput.className = 'alert alert-danger';
+            aiTestOutput.textContent = 'Salvataggio non riuscito: ' + (err.message || 'errore sconosciuto');
+        } finally {
+            if (saveBtn) {
+                saveBtn.disabled = false;
+                saveBtn.textContent = origBtnText || 'Salva configurazione AI';
+            }
         }
     });
 
