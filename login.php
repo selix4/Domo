@@ -23,6 +23,12 @@ if ($existingUser !== null) {
 $firstRun = domo_needs_first_run_setup();
 $error = '';
 $usernameValue = '';
+if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['u'])) {
+    $prefillU = trim((string) $_GET['u']);
+    if (preg_match('/^[a-zA-Z0-9._-]{1,64}$/', $prefillU)) {
+        $usernameValue = $prefillU;
+    }
+}
 
 // Destinazione sicura post-login (solo URL relativi interni)
 $nextUrl = (string) ($_GET['next'] ?? $_POST['next'] ?? '');
@@ -318,12 +324,12 @@ $loginThemeVariant = (string) ($loginThemeState['theme']['variant'] ?? 'light');
 
                 <div class="field">
                     <label for="username">Username o Email</label>
-                    <input id="username" name="username" type="text" value="<?= domo_e($usernameValue) ?>" autocomplete="username" required autofocus>
+                    <input id="username" name="username" type="text" value="<?= domo_e($usernameValue) ?>" autocomplete="username" required<?= $usernameValue === '' ? ' autofocus' : '' ?>>
                 </div>
 
                 <div class="field">
                     <label for="password">Password</label>
-                    <input id="password" name="password" type="password" autocomplete="current-password" required>
+                    <input id="password" name="password" type="password" autocomplete="current-password" required<?= $usernameValue !== '' ? ' autofocus' : '' ?>>
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-block">Accedi a Domo</button>

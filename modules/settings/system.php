@@ -787,7 +787,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     const copyBtn = document.getElementById('btnCopyBulkPwds');
                     if (copyBtn) {
                         copyBtn.addEventListener('click', async () => {
-                            const text = genPwds.map((p) => `${p.display_name} | username: ${p.username} | password temporanea: ${p.temp_password}`).join('\n');
+                            const baseUrl = window.location.origin + (document.querySelector('meta[name="domo-base"]')?.getAttribute('content') || '');
+                            const text = genPwds.map((p) => {
+                                const link = `${baseUrl.replace(/\/+$/, '')}/login.php?u=${encodeURIComponent(p.username)}`;
+                                return `${p.display_name} | Link app: ${link} | username: ${p.username} | password temporanea: ${p.temp_password}`;
+                            }).join('\n');
                             try {
                                 await navigator.clipboard.writeText(text);
                                 Domo.toast('Credenziali copiate negli appunti!', 'success');

@@ -103,7 +103,10 @@ $allowedRoles = domo_allowed_roles_to_assign($currentUser);
             <div class="form-grid">
                 <div class="field">
                     <label for="uf_password" id="uf_password_label">Password * (min. 8 caratteri)</label>
-                    <input type="password" id="uf_password" name="password" minlength="8" autocomplete="new-password">
+                    <div class="toolbar-group" style="gap:0.4rem;flex-wrap:nowrap;">
+                        <input type="password" id="uf_password" name="password" minlength="8" autocomplete="new-password" style="flex:1;min-width:0;">
+                        <button type="button" class="btn btn-soft btn-sm" id="btnGenUserPwd" title="Genera una password sicura">Genera</button>
+                    </div>
                 </div>
                 <div class="field">
                     <label for="uf_active">Stato account</label>
@@ -114,10 +117,16 @@ $allowedRoles = domo_allowed_roles_to_assign($currentUser);
                 </div>
             </div>
 
-            <label class="checkbox-row">
-                <input type="checkbox" id="uf_must_change" name="must_change_password" value="1">
-                <span>Suggerisci cambio password al prossimo accesso</span>
-            </label>
+            <div class="stack-sm" style="gap:0.45rem;">
+                <label class="checkbox-row">
+                    <input type="checkbox" id="uf_must_change" name="must_change_password" value="1">
+                    <span>Suggerisci cambio password al prossimo accesso</span>
+                </label>
+                <label class="checkbox-row" id="uf_open_invite_row">
+                    <input type="checkbox" id="uf_open_invite" value="1" checked>
+                    <span>Apri subito l'invito 1-click con il link dell'app dopo il salvataggio</span>
+                </label>
+            </div>
 
             <!-- Matrice Permessi Granulari (attiva quando ruolo === 'limited') -->
             <div id="permMatrixSection" class="stack-sm" style="border-top:1px solid var(--border);padding-top:0.9rem;">
@@ -170,14 +179,74 @@ $allowedRoles = domo_allowed_roles_to_assign($currentUser);
     </div>
 </div>
 
+<!-- Modale Invito 1-Click per Familiari -->
+<div class="modal-backdrop" id="inviteModal" hidden>
+    <div class="modal" style="max-width:560px;" role="dialog" aria-modal="true" aria-labelledby="inviteModalTitle">
+        <div class="modal-header">
+            <h3 id="inviteModalTitle">Invia link dell'app</h3>
+            <button type="button" class="icon-btn" data-modal-close aria-label="Chiudi">&times;</button>
+        </div>
+
+        <div class="stack-md">
+            <p class="muted" id="inviteSubtitle" style="margin:0;font-size:0.88rem;"></p>
+
+            <div class="field">
+                <label for="inv_link">Link diretto all'app (con username precompilato)</label>
+                <div class="toolbar-group" style="gap:0.4rem;flex-wrap:nowrap;">
+                    <input type="text" id="inv_link" readonly style="flex:1;min-width:0;">
+                    <button type="button" class="btn btn-soft btn-sm" id="btnInviteCopyLink">Copia link</button>
+                </div>
+            </div>
+
+            <label class="checkbox-row" id="inv_include_pwd_row" hidden>
+                <input type="checkbox" id="inv_include_pwd" checked>
+                <span>Includi la password iniziale nel messaggio di invito</span>
+            </label>
+
+            <div class="field">
+                <label for="inv_message">Messaggio pronto da inviare (puoi personalizzarlo)</label>
+                <textarea id="inv_message" rows="6"></textarea>
+            </div>
+
+            <div class="stack-sm">
+                <strong style="font-size:0.88rem;">Invia con un click</strong>
+                <div class="toolbar-group" style="flex-wrap:wrap;gap:0.5rem;">
+                    <button type="button" class="btn btn-primary" id="btnInviteNativeShare" hidden>Condividi (App / Smartphone)</button>
+                    <a class="btn btn-primary" id="btnInviteWhatsApp" href="#" target="_blank" rel="noopener noreferrer">Invia su WhatsApp</a>
+                    <a class="btn btn-soft" id="btnInviteTelegram" href="#" target="_blank" rel="noopener noreferrer">Invia su Telegram</a>
+                    <button type="button" class="btn btn-soft" id="btnInviteCopyMsg">Copia messaggio</button>
+                </div>
+            </div>
+
+            <div class="stack-sm" style="border-top:1px solid var(--border);padding-top:0.85rem;">
+                <label for="inv_email" style="font-size:0.88rem;font-weight:600;">Oppure invia per Email</label>
+                <div class="toolbar-group" style="gap:0.45rem;flex-wrap:wrap;">
+                    <input type="email" id="inv_email" placeholder="familiare@esempio.it" style="flex:1;min-width:190px;">
+                    <button type="button" class="btn btn-soft btn-sm" id="btnInviteSendEmail">Invia Email da Domo</button>
+                    <a class="btn btn-ghost btn-sm" id="btnInviteMailto" href="#">Apri app Mail</a>
+                </div>
+                <div id="invEmailStatus" class="muted" style="font-size:0.82rem;" hidden></div>
+            </div>
+
+            <div class="toolbar" style="justify-content:flex-end;">
+                <button type="button" class="btn btn-ghost" data-modal-close>Chiudi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const currentUserId = <?= (int) $currentUser['id'] ?>;
+    const currentUserName = <?= json_encode((string) ($currentUser['display_name'] ?: $currentUser['username']), JSON_UNESCAPED_UNICODE) ?>;
+    const appName = <?= json_encode((string) domo_config('app.name', 'Domo'), JSON_UNESCAPED_UNICODE) ?>;
     const modulesMeta = <?= json_encode($assignableModules, JSON_UNESCAPED_UNICODE) ?>;
     const tbody = document.getElementById('usersTableBody');
     const roleSel = document.getElementById('uf_role');
     const permSection = document.getElementById('permMatrixSection');
     let usersCache = [];
+    let appBaseUrl = window.location.origin + (document.querySelector('meta[name="domo-base"]')?.getAttribute('content') || '');
+    let activeInvite = null;
 
     function esc(s) {
         const d = document.createElement('div');
@@ -211,10 +280,95 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await Domo.api('api/users.php');
             usersCache = res.users || [];
+            if (res.app_base_url) {
+                appBaseUrl = String(res.app_base_url).replace(/\/+$/, '');
+            }
             render();
         } catch (err) {
             Domo.toast(err.message, 'danger');
         }
+    }
+
+    function buildInviteLink(username) {
+        const base = String(appBaseUrl || '').replace(/\/+$/, '');
+        return `${base}/login.php?u=${encodeURIComponent(username || '')}`;
+    }
+
+    function buildInviteText(inv, includePwd) {
+        const link = buildInviteLink(inv.username);
+        const lines = [
+            `Ciao ${inv.display_name || inv.username}!`,
+            `${currentUserName} ti ha invitato su ${appName}, la nostra app di casa.`,
+            '',
+            `Apri l'app da qui: ${link}`,
+            `Username: ${inv.username}`,
+        ];
+        if (includePwd && inv.password) {
+            lines.push(`Password iniziale: ${inv.password}`);
+            if (inv.must_change_password) {
+                lines.push('(Al primo accesso potrai cambiarla con una tua password personale)');
+            }
+        }
+        lines.push('');
+        lines.push(`Consiglio: sullo smartphone aprilo nel browser e scegli "Aggiungi a schermata Home" per usarlo come una vera app!`);
+        return lines.join('\n');
+    }
+
+    function syncInviteActionLinks() {
+        if (!activeInvite) return;
+        const msgEl = document.getElementById('inv_message');
+        const linkEl = document.getElementById('inv_link');
+        const emailEl = document.getElementById('inv_email');
+        const waBtn = document.getElementById('btnInviteWhatsApp');
+        const tgBtn = document.getElementById('btnInviteTelegram');
+        const mailtoBtn = document.getElementById('btnInviteMailto');
+
+        const text = msgEl ? msgEl.value : '';
+        const link = linkEl ? linkEl.value : buildInviteLink(activeInvite.username);
+        const toEmail = emailEl ? emailEl.value.trim() : '';
+
+        if (waBtn) {
+            waBtn.setAttribute('href', `https://wa.me/?text=${encodeURIComponent(text)}`);
+        }
+        if (tgBtn) {
+            tgBtn.setAttribute('href', `https://t.me/share/url?url=${encodeURIComponent(link)}&text=${encodeURIComponent(text)}`);
+        }
+        if (mailtoBtn) {
+            const subj = `[${appName}] Il tuo link per accedere all'app di casa`;
+            mailtoBtn.setAttribute('href', `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subj)}&body=${encodeURIComponent(text)}`);
+        }
+    }
+
+    function openInviteModal(inv) {
+        activeInvite = inv;
+        const link = buildInviteLink(inv.username);
+        const hasPwd = Boolean(inv.password);
+
+        document.getElementById('inviteModalTitle').textContent = `Invita ${inv.display_name || inv.username}`;
+        document.getElementById('inviteSubtitle').textContent = inv.is_new
+            ? 'Utente creato! Scegli come inviare subito il link di accesso con un click.'
+            : 'Invia il link diretto di accesso all\'app al tuo familiare con un click.';
+        document.getElementById('inv_link').value = link;
+
+        const pwdRow = document.getElementById('inv_include_pwd_row');
+        const pwdChk = document.getElementById('inv_include_pwd');
+        pwdRow.hidden = !hasPwd;
+        pwdChk.checked = hasPwd;
+
+        document.getElementById('inv_message').value = buildInviteText(inv, hasPwd);
+        document.getElementById('inv_email').value = inv.email || '';
+
+        const statusEl = document.getElementById('invEmailStatus');
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+
+        const shareBtn = document.getElementById('btnInviteNativeShare');
+        if (shareBtn) {
+            shareBtn.hidden = !(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
+        }
+
+        syncInviteActionLinks();
+        Domo.openModal('inviteModal');
     }
 
     function render() {
@@ -226,6 +380,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const last = u.last_login_at ? u.last_login_at.slice(0, 16).replace('T', ' ') : 'Mai';
             const actions = [];
             if (u.can_manage) {
+                actions.push(`<button type="button" class="btn btn-soft btn-sm" data-invite="${u.id}">Invita</button>`);
                 actions.push(`<button type="button" class="btn btn-ghost btn-sm" data-edit="${u.id}">Modifica</button>`);
                 if (Number(u.id) !== currentUserId) {
                     actions.push(`<button type="button" class="btn btn-danger btn-sm" data-del="${u.id}">Elimina</button>`);
@@ -285,8 +440,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const pwdInp = document.getElementById('uf_password');
         const pwdLbl = document.getElementById('uf_password_label');
         pwdInp.value = '';
+        pwdInp.type = 'password';
         pwdInp.required = !isEdit;
         pwdLbl.textContent = isEdit ? 'Nuova password (lascia vuoto per non cambiare)' : 'Password * (min. 8 caratteri)';
+
+        const openInviteChk = document.getElementById('uf_open_invite');
+        if (openInviteChk) {
+            openInviteChk.checked = !isEdit;
+        }
 
         const perms = isEdit && u.permissions ? u.permissions : {};
         document.querySelectorAll('.perm-select').forEach((sel) => {
@@ -301,6 +462,25 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('btnNewUser').addEventListener('click', () => openUserForm(null));
     roleSel.addEventListener('change', syncPermSection);
 
+    const btnGenPwd = document.getElementById('btnGenUserPwd');
+    if (btnGenPwd) {
+        btnGenPwd.addEventListener('click', () => {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+            let rnd = '';
+            const buf = new Uint32Array(8);
+            if (window.crypto && window.crypto.getRandomValues) {
+                window.crypto.getRandomValues(buf);
+                for (let i = 0; i < buf.length; i++) rnd += chars[buf[i] % chars.length];
+            } else {
+                for (let i = 0; i < 8; i++) rnd += chars[Math.floor(Math.random() * chars.length)];
+            }
+            const pwdInp = document.getElementById('uf_password');
+            pwdInp.value = `Domo-${rnd}!`;
+            pwdInp.type = 'text';
+            Domo.toast('Password sicura generata.', 'info');
+        });
+    }
+
     document.querySelectorAll('[data-preset]').forEach((btn) => {
         btn.addEventListener('click', () => applyPreset(btn.getAttribute('data-preset')));
     });
@@ -311,6 +491,9 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.perm-select').forEach((sel) => {
             permissions[sel.getAttribute('data-module')] = sel.value;
         });
+
+        const isNew = Number(document.getElementById('uf_id').value || 0) === 0;
+        const openInviteAfter = Boolean(document.getElementById('uf_open_invite')?.checked);
 
         const payload = {
             action: 'save',
@@ -326,16 +509,122 @@ document.addEventListener('DOMContentLoaded', () => {
         };
 
         try {
-            await Domo.api('api/users.php', { method: 'POST', body: payload });
+            const res = await Domo.api('api/users.php', { method: 'POST', body: payload });
             Domo.closeModal('userModal');
             Domo.toast('Utente e permessi salvati con successo.', 'success');
-            load();
+            await load();
+            if (openInviteAfter) {
+                openInviteModal({
+                    id: Number(res.id || payload.id || 0),
+                    username: payload.username,
+                    display_name: payload.display_name || payload.username,
+                    email: payload.email,
+                    password: payload.password,
+                    must_change_password: payload.must_change_password === 1,
+                    is_new: isNew,
+                });
+            }
         } catch (err) {
             Domo.toast(err.message, 'danger');
         }
     });
 
+    // Eventi modale Invito 1-Click
+    document.getElementById('inv_include_pwd')?.addEventListener('change', (ev) => {
+        if (!activeInvite) return;
+        document.getElementById('inv_message').value = buildInviteText(activeInvite, ev.target.checked);
+        syncInviteActionLinks();
+    });
+    document.getElementById('inv_message')?.addEventListener('input', syncInviteActionLinks);
+    document.getElementById('inv_email')?.addEventListener('input', syncInviteActionLinks);
+
+    document.getElementById('btnInviteCopyLink')?.addEventListener('click', async () => {
+        const val = document.getElementById('inv_link').value;
+        try {
+            await navigator.clipboard.writeText(val);
+            Domo.toast('Link copiato negli appunti!', 'success');
+        } catch (e) {
+            window.prompt('Copia il link dell\'app:', val);
+        }
+    });
+
+    document.getElementById('btnInviteCopyMsg')?.addEventListener('click', async () => {
+        const val = document.getElementById('inv_message').value;
+        try {
+            await navigator.clipboard.writeText(val);
+            Domo.toast('Messaggio di invito copiato!', 'success');
+        } catch (e) {
+            window.prompt('Copia il messaggio di invito:', val);
+        }
+    });
+
+    document.getElementById('btnInviteNativeShare')?.addEventListener('click', async () => {
+        if (!activeInvite || !navigator.share) return;
+        try {
+            await navigator.share({
+                title: `${appName} - Invito accesso`,
+                text: document.getElementById('inv_message').value,
+            });
+        } catch (err) {
+            if (err && err.name !== 'AbortError') {
+                Domo.toast('Condivisione non disponibile su questo dispositivo.', 'warning');
+            }
+        }
+    });
+
+    document.getElementById('btnInviteSendEmail')?.addEventListener('click', async () => {
+        if (!activeInvite) return;
+        const emailVal = document.getElementById('inv_email').value.trim();
+        const statusEl = document.getElementById('invEmailStatus');
+        const btn = document.getElementById('btnInviteSendEmail');
+        if (!emailVal) {
+            Domo.toast('Inserisci l\'indirizzo email del familiare.', 'warning');
+            document.getElementById('inv_email').focus();
+            return;
+        }
+        btn.disabled = true;
+        statusEl.hidden = false;
+        statusEl.className = 'muted';
+        statusEl.textContent = 'Invio email in corso...';
+        try {
+            const res = await Domo.api('api/users.php', {
+                method: 'POST',
+                body: {
+                    action: 'send_invite_email',
+                    id: activeInvite.id,
+                    email: emailVal,
+                    message: document.getElementById('inv_message').value,
+                },
+            });
+            statusEl.className = 'alert alert-success';
+            statusEl.textContent = res.message || `Email inviata a ${emailVal}!`;
+            Domo.toast(res.message || 'Email di invito inviata!', 'success');
+        } catch (err) {
+            statusEl.className = 'alert alert-danger';
+            statusEl.textContent = err.message;
+            Domo.toast(err.message, 'danger');
+        } finally {
+            btn.disabled = false;
+        }
+    });
+
     tbody.addEventListener('click', async (ev) => {
+        const btnInv = ev.target.closest('[data-invite]');
+        if (btnInv) {
+            const u = usersCache.find((x) => Number(x.id) === Number(btnInv.getAttribute('data-invite')));
+            if (u) {
+                openInviteModal({
+                    id: Number(u.id),
+                    username: u.username,
+                    display_name: u.display_name,
+                    email: u.email || '',
+                    password: '',
+                    must_change_password: Number(u.must_change_password) === 1,
+                    is_new: false,
+                });
+            }
+            return;
+        }
         const btnEd = ev.target.closest('[data-edit]');
         if (btnEd) {
             const u = usersCache.find((x) => Number(x.id) === Number(btnEd.getAttribute('data-edit')));

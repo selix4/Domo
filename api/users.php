@@ -80,10 +80,18 @@ if ($method === 'GET') {
     }
     unset($u);
 
+    $scheme = domo_is_https() ? 'https' : 'http';
+    $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+    $appBaseUrl = rtrim((string) domo_config('app.base_url', ''), '/');
+    if ($appBaseUrl === '') {
+        $appBaseUrl = $scheme . '://' . $host . domo_base_path();
+    }
+
     domo_json_ok([
         'users' => $users,
         'modules' => domo_assignable_modules(),
         'allowed_roles' => domo_allowed_roles_to_assign($currentUser),
+        'app_base_url' => $appBaseUrl,
     ]);
 }
 
@@ -388,6 +396,70 @@ if ($method === 'POST') {
         $del = $pdo->prepare('DELETE FROM users WHERE id = :id');
         $del->execute([':id' => $id]);
         domo_json_ok(['deleted' => true]);
+    }
+
+    if ($action === 'send_invite_email') {
+        $id = (int) ($data['id'] ?? 0);
+        $toEmail = trim((string) ($data['email'] ?? ''));
+        $customMessage = trim((string) ($data['message'] ?? ''));
+
+        if ($id <= 0) {
+            domo_json_error('ID utente non valido.', 422);
+        }
+
+        $stmtTarget = $pdo->prepare('SELECT * FROM users WHERE id = :id LIMIT 1');
+        $stmtTarget->execute([':id' => $id]);
+        $target = $stmtTarget->fetch();
+        if (!$target) {
+            domo_json_error('Utente non trovato.', 404);
+        }
+
+        if (!domo_can_manage_target_user($currentUser, $target)) {
+            domo_json_error('Non sei autorizzato a inviare inviti per questo utente.', 403);
+        }
+
+        if ($toEmail === '') {
+            $toEmail = trim((string) ($target['email'] ?? ''));
+        }
+        if ($toEmail === '' || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+            domo_json_error('Inserisci un indirizzo email valido per inviare l\'invito.', 422);
+        }
+
+        $scheme = domo_is_https() ? 'https' : 'http';
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? 'localhost');
+        $appBaseUrl = rtrim((string) domo_config('app.base_url', ''), '/');
+        if ($appBaseUrl === '') {
+            $appBaseUrl = $scheme . '://' . $host . domo_base_path();
+        }
+        $loginLink = $appBaseUrl . '/login.php?u=' . rawurlencode((string) $target['username']);
+        $appName = (string) domo_config('app.name', 'Domo');
+        $inviterName = (string) ($currentUser['display_name'] ?: $currentUser['username']);
+        $targetName = (string) ($target['display_name'] ?: $target['username']);
+
+        if ($customMessage === '') {
+            $customMessage = "Ciao {$targetName},\n\n"
+                . "{$inviterName} ti ha creato un account su {$appName} per organizzare la casa insieme.\n\n"
+                . "Accedi da qui:\n{$loginLink}\n\n"
+                . "Username: {$target['username']}\n\n"
+                . "Suggerimento smartphone: dopo l'accesso puoi aggiungere {$appName} alla schermata Home dal menu del browser per usarla come un'app!";
+        }
+
+        if (!defined('DOMO_NOTIFY_LIB_ONLY')) {
+            define('DOMO_NOTIFY_LIB_ONLY', true);
+        }
+        require_once dirname(__DIR__) . '/cron/notify_runner.php';
+
+        $subject = "[{$appName}] Il tuo invito per accedere all'app di casa";
+        $res = domo_dispatch_email($toEmail, $subject, $customMessage);
+        if (!$res['ok']) {
+            domo_json_error('Invio email non riuscito: ' . $res['error'], 500);
+        }
+
+        domo_json_ok([
+            'sent' => true,
+            'to' => $toEmail,
+            'message' => "Invito inviato via email a {$toEmail}!",
+        ]);
     }
 
     domo_json_error('Azione non supportata.', 400);
