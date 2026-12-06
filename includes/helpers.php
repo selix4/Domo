@@ -958,3 +958,102 @@ function domo_donation_link_html(string $label = 'Supporta Domo', string $extraC
     }
     return '<a class="' . domo_e($extraClass) . ' domo-donate-link" href="' . domo_e($url) . '" target="_blank" rel="noopener noreferrer">&#9829; ' . domo_e($label) . '</a>';
 }
+
+/**
+ * Legge una chiave di configurazione globale dalla tabella app_settings (MySQL + SQLite).
+ */
+function domo_get_app_setting(string $key, ?string $default = null): ?string
+{
+    try {
+        $stmt = domo_db()->prepare('SELECT setting_value FROM app_settings WHERE setting_key = :k LIMIT 1');
+        $stmt->execute([':k' => $key]);
+        $val = $stmt->fetchColumn();
+        if ($val !== false && $val !== null) {
+            return (string) $val;
+        }
+    } catch (Throwable $e) {
+        // Tabella non ancora creata in installazioni legacy
+    }
+    return $default;
+}
+
+/**
+ * Salva (upsert) una chiave globale nella tabella app_settings (MySQL + SQLite).
+ */
+function domo_set_app_setting(string $key, ?string $value): void
+{
+    $pdo = domo_db();
+    $now = domo_now();
+    if (domo_db_driver() === 'sqlite') {
+        $stmt = $pdo->prepare(
+            'INSERT INTO app_settings (setting_key, setting_value, updated_at)
+             VALUES (:k, :v, :now)
+             ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = excluded.updated_at'
+        );
+    } else {
+        $stmt = $pdo->prepare(
+            'INSERT INTO app_settings (setting_key, setting_value, updated_at)
+             VALUES (:k, :v, :now)
+             ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value), updated_at = VALUES(updated_at)'
+        );
+    }
+    $stmt->execute([':k' => $key, ':v' => $value, ':now' => $now]);
+}
+
+/**
+ * Risolve le chiavi VAPID per Web Push controllando in ordine:
+ * 1) Database app_settings (configurabili dal pannello Admin in Impostazioni -> Alert & Notifiche)
+ * 2) config/config.php -> notifications.webpush.*
+ * 3) config/config.php -> webpush.* (fallback tollerante se incollato alla root di config.php)
+ *
+ * @return array{subject: string, public_key: string, private_key: string, configured: bool, source: string, private_hint: string}
+ */
+function domo_webpush_vapid_config(): array
+{
+    $dbPub = trim((string) (domo_get_app_setting('webpush_vapid_public_key', '') ?? ''));
+    $dbPriv = trim((string) (domo_get_app_setting('webpush_vapid_private_key', '') ?? ''));
+    $dbSubj = trim((string) (domo_get_app_setting('webpush_vapid_subject', '') ?? ''));
+
+    $cfgPub = trim((string) domo_config('notifications.webpush.vapid_public_key', ''));
+    $cfgPriv = trim((string) domo_config('notifications.webpush.vapid_private_key', ''));
+    $cfgSubj = trim((string) domo_config('notifications.webpush.vapid_subject', ''));
+
+    // Fallback tollerante se l'utente ha incollato 'webpush' direttamente alla root di config.php
+    if ($cfgPub === '' && $cfgPriv === '') {
+        $cfgPub = trim((string) domo_config('webpush.vapid_public_key', ''));
+        $cfgPriv = trim((string) domo_config('webpush.vapid_private_key', ''));
+        if ($cfgSubj === '') {
+            $cfgSubj = trim((string) domo_config('webpush.vapid_subject', ''));
+        }
+    }
+
+    if ($dbPub !== '' && $dbPriv !== '') {
+        $pub = $dbPub;
+        $priv = $dbPriv;
+        $subj = $dbSubj !== '' ? $dbSubj : ($cfgSubj !== '' ? $cfgSubj : 'mailto:admin@localhost');
+        $source = 'database';
+    } elseif ($cfgPub !== '' && $cfgPriv !== '') {
+        $pub = $cfgPub;
+        $priv = $cfgPriv;
+        $subj = $cfgSubj !== '' ? $cfgSubj : 'mailto:admin@localhost';
+        $source = 'config';
+    } else {
+        $pub = $dbPub !== '' ? $dbPub : $cfgPub;
+        $priv = $dbPriv !== '' ? $dbPriv : $cfgPriv;
+        $subj = $dbSubj !== '' ? $dbSubj : ($cfgSubj !== '' ? $cfgSubj : '');
+        $source = 'none';
+    }
+
+    $privHint = $priv !== ''
+        ? (strlen($priv) > 4 ? '••••••' . substr($priv, -4) : '••••')
+        : '';
+
+    return [
+        'subject' => $subj,
+        'public_key' => $pub,
+        'private_key' => $priv,
+        'configured' => ($pub !== '' && $priv !== ''),
+        'source' => $source,
+        'private_hint' => $privHint,
+    ];
+}

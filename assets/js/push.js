@@ -20,7 +20,7 @@
             throw new Error('Questo browser non supporta le notifiche Web Push.');
         }
         if (!vapidPublicKey) {
-            throw new Error('Chiave pubblica VAPID non configurata in config/config.php.');
+            throw new Error('Chiavi VAPID non ancora configurate. L\'amministratore puo generarle con 1 clic in Impostazioni -> Alert & Notifiche -> Web Push.');
         }
 
         const permission = await Notification.requestPermission();

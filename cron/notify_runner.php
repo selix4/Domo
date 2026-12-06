@@ -281,10 +281,9 @@ function domo_dispatch_webpush(?string $subscriptionJson): array
         return ['ok' => false, 'error' => 'Endpoint Web Push non valido.'];
     }
 
-    $vapidPublic = trim((string) domo_config('notifications.webpush.vapid_public_key', ''));
-    $vapidPrivate = trim((string) domo_config('notifications.webpush.vapid_private_key', ''));
-    if ($vapidPublic === '' || $vapidPrivate === '') {
-        return ['ok' => false, 'error' => 'Chiavi VAPID non configurate in config/config.php.'];
+    $vapidCfg = domo_webpush_vapid_config();
+    if (!$vapidCfg['configured']) {
+        return ['ok' => false, 'error' => 'Chiavi VAPID non configurate (generale in 1 clic da Impostazioni -> Alert & Notifiche oppure in config/config.php).'];
     }
 
     // Invio push tickle (il Service Worker sw.js mostra comunque la notifica di default di Domo)

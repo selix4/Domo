@@ -205,11 +205,18 @@ if ($method === 'GET') {
         ];
     }
 
+    $vapidCfg = domo_webpush_vapid_config();
+
     domo_json_ok([
         'settings' => $settings,
         'calendar_url' => $calendarUrl,
         'server_capabilities' => [
-            'vapid_public_key' => (string) domo_config('notifications.webpush.vapid_public_key', ''),
+            'vapid_public_key' => $vapidCfg['public_key'],
+            'vapid_configured' => $vapidCfg['configured'],
+            'vapid_source' => $vapidCfg['source'],
+            'vapid_subject' => $vapidCfg['subject'],
+            'vapid_private_hint' => $vapidCfg['private_hint'],
+            'openssl_available' => function_exists('openssl_pkey_new'),
             'has_global_telegram_bot' => trim((string) domo_config('notifications.telegram.default_bot_token', '')) !== '',
             'mail_transport' => (string) domo_config('notifications.mail.transport', 'mail'),
             'cron_url_hint' => $diagnostics ? $diagnostics['cron_url'] : null,
@@ -317,6 +324,95 @@ if ($method === 'POST') {
         ]);
 
         domo_json_ok(['webpush_enabled' => $enabled]);
+    }
+
+    if ($action === 'generate_vapid') {
+        if (!domo_is_admin($currentUser)) {
+            domo_json_error('Solo un amministratore puo generare le chiavi VAPID.', 403);
+        }
+        if (!function_exists('openssl_pkey_new')) {
+            domo_json_error('Estensione PHP OpenSSL non disponibile sul server.', 500);
+        }
+
+        $key = @openssl_pkey_new([
+            'curve_name' => 'prime256v1',
+            'private_key_type' => OPENSSL_KEYTYPE_EC,
+        ]);
+        if ($key === false) {
+            domo_json_error('Impossibile generare la coppia EC prime256v1 su questo server OpenSSL. Puoi comunque incollare le chiavi manualmente.', 500);
+        }
+        $details = openssl_pkey_get_details($key);
+        if (!is_array($details) || empty($details['ec']['x']) || empty($details['ec']['y']) || empty($details['ec']['d'])) {
+            domo_json_error('Impossibile estrarre i parametri EC della chiave VAPID.', 500);
+        }
+
+        $b64url = static fn (string $bin): string => rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+        $x = str_pad((string) $details['ec']['x'], 32, "\0", STR_PAD_LEFT);
+        $y = str_pad((string) $details['ec']['y'], 32, "\0", STR_PAD_LEFT);
+        $d = str_pad((string) $details['ec']['d'], 32, "\0", STR_PAD_LEFT);
+
+        $pubKey = $b64url("\x04" . $x . $y);
+        $privKey = $b64url($d);
+        $subj = trim((string) ($data['vapid_subject'] ?? ''));
+        if ($subj === '') {
+            $fallbackEmail = trim((string) ($currentUser['email'] ?? ''));
+            $host = preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+            $subj = 'mailto:' . ($fallbackEmail !== '' ? $fallbackEmail : 'admin@' . $host);
+        }
+
+        domo_set_app_setting('webpush_vapid_subject', $subj);
+        domo_set_app_setting('webpush_vapid_public_key', $pubKey);
+        domo_set_app_setting('webpush_vapid_private_key', $privKey);
+
+        domo_json_ok([
+            'generated' => true,
+            'vapid_subject' => $subj,
+            'vapid_public_key' => $pubKey,
+            'vapid_private_hint' => '••••••' . substr($privKey, -4),
+        ]);
+    }
+
+    if ($action === 'save_vapid') {
+        if (!domo_is_admin($currentUser)) {
+            domo_json_error('Solo un amministratore puo configurare le chiavi VAPID.', 403);
+        }
+
+        $subj = trim((string) ($data['vapid_subject'] ?? ''));
+        $pub = trim((string) ($data['vapid_public_key'] ?? ''));
+        $priv = trim((string) ($data['vapid_private_key'] ?? ''));
+        $existing = domo_webpush_vapid_config();
+
+        if ($pub === '') {
+            domo_json_error('Inserisci la chiave pubblica VAPID.', 422);
+        }
+        if ($priv === '') {
+            $priv = $existing['private_key'];
+        }
+        if ($priv === '') {
+            domo_json_error('Inserisci anche la chiave privata VAPID (oppure usa Genera automaticamente).', 422);
+        }
+        if ($subj !== '' && !str_starts_with($subj, 'mailto:') && !str_starts_with($subj, 'https://')) {
+            if (filter_var($subj, FILTER_VALIDATE_EMAIL)) {
+                $subj = 'mailto:' . $subj;
+            } else {
+                domo_json_error('Il campo Contatto VAPID deve iniziare con mailto: oppure https:// (es. mailto:admin@tuodominio.it).', 422);
+            }
+        }
+        if ($subj === '') {
+            $host = preg_replace('/:\d+$/', '', (string) ($_SERVER['HTTP_HOST'] ?? 'localhost'));
+            $subj = 'mailto:admin@' . $host;
+        }
+
+        domo_set_app_setting('webpush_vapid_subject', $subj);
+        domo_set_app_setting('webpush_vapid_public_key', $pub);
+        domo_set_app_setting('webpush_vapid_private_key', $priv);
+
+        domo_json_ok([
+            'saved' => true,
+            'vapid_subject' => $subj,
+            'vapid_public_key' => $pub,
+            'vapid_private_hint' => strlen($priv) > 4 ? '••••••' . substr($priv, -4) : '••••',
+        ]);
     }
 
     if ($action === 'regenerate_calendar_token') {

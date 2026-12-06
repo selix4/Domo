@@ -15,7 +15,7 @@ declare(strict_types=1);
                 <?= domo_icon('help') ?> Guida passo-passo Telegram (@BotFather), Web Push &amp; Cron Aruba &#8599;
             </a>
         </div>
-        <span class="badge badge-neutral">Multi-Canale</span>
+        <button type="submit" form="notifForm" class="btn btn-primary btn-sm" id="btnSaveNotifTop">Salva impostazioni</button>
     </div>
 
     <form id="notifForm" class="stack-md">
@@ -50,8 +50,11 @@ declare(strict_types=1);
         <div class="stack-sm" style="padding:0.85rem;border:1px solid var(--domo-border-color);border-radius:var(--domo-radius-sm);">
             <div class="toolbar">
                 <div>
-                    <strong>Web Push (Browser / Smartphone PWA)</strong>
-                    <p class="muted" id="webPushStatus" style="font-size:0.82rem;">Verifica supporto browser...</p>
+                    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                        <strong>Web Push (Browser / Smartphone PWA)</strong>
+                        <span class="badge badge-neutral" id="vapidStatusBadge">Verifica...</span>
+                    </div>
+                    <p class="muted" id="webPushStatus" style="font-size:0.82rem;margin-top:0.15rem;">Verifica supporto browser...</p>
                 </div>
                 <div class="toolbar-group">
                     <button type="button" class="btn btn-soft btn-sm" id="btnEnableWebPush">Attiva dispositivo</button>
@@ -59,6 +62,42 @@ declare(strict_types=1);
                     <button type="button" class="btn btn-ghost btn-sm" data-test-channel="webpush">Invia test</button>
                 </div>
             </div>
+
+            <?php if ($isAdmin): ?>
+                <details id="vapidAdminPanel" style="margin-top:0.45rem;padding-top:0.65rem;border-top:1px solid var(--domo-border-color);">
+                    <summary style="cursor:pointer;font-size:0.86rem;font-weight:600;color:var(--domo-accent-primary);">
+                        Configurazione chiavi VAPID (Solo Admin — nessun file da modificare)
+                    </summary>
+                    <div class="stack-sm" style="margin-top:0.7rem;">
+                        <div class="toolbar">
+                            <p class="muted" style="font-size:0.82rem;">
+                                Genera automaticamente le chiavi VAPID sul server con 1 clic oppure incollale manualmente qui sotto.
+                            </p>
+                            <button type="button" class="btn btn-soft btn-sm" id="btnGenerateVapid">&#10024; Genera chiavi VAPID (1 clic)</button>
+                        </div>
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="vp_subject">Contatto VAPID (mailto: o https://)</label>
+                                <input type="text" id="vp_subject" placeholder="mailto:admin@tuodominio.it">
+                            </div>
+                            <div class="field">
+                                <label for="vp_pub">Chiave Pubblica VAPID</label>
+                                <input type="text" id="vp_pub" placeholder="BEl62iUYgU...">
+                            </div>
+                            <div class="field">
+                                <label for="vp_priv">
+                                    Chiave Privata VAPID
+                                    <span id="vpPrivHint" class="badge badge-success" style="margin-left:0.35rem;" hidden></span>
+                                </label>
+                                <input type="password" id="vp_priv" autocomplete="off" placeholder="Lascia vuoto per mantenere quella salvata">
+                            </div>
+                        </div>
+                        <div class="toolbar" style="justify-content:flex-end;">
+                            <button type="button" class="btn btn-primary btn-sm" id="btnSaveVapid">Salva chiavi VAPID</button>
+                        </div>
+                    </div>
+                </details>
+            <?php endif; ?>
         </div>
 
         <!-- Email -->
@@ -197,15 +236,52 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('ns_wa_url').value = s.whatsapp_webhook_url || '';
 
             const wpStatus = document.getElementById('webPushStatus');
+            const wpBadge = document.getElementById('vapidStatusBadge');
             const btnDis = document.getElementById('btnDisableWebPush');
+            const vapidOk = Boolean(cap.vapid_configured);
+            const vapidSrc = cap.vapid_source || 'none';
+
+            if (wpBadge) {
+                if (vapidOk) {
+                    wpBadge.className = 'badge badge-success';
+                    wpBadge.textContent = vapidSrc === 'database' ? 'Chiavi attive (Pannello)' : 'Chiavi attive (config.php)';
+                } else {
+                    wpBadge.className = 'badge badge-warning';
+                    wpBadge.textContent = 'Chiavi da configurare';
+                }
+            }
+
+            // Popola pannello VAPID admin (se presente)
+            const vpSubj = document.getElementById('vp_subject');
+            const vpPub = document.getElementById('vp_pub');
+            const vpPriv = document.getElementById('vp_priv');
+            const vpPrivHint = document.getElementById('vpPrivHint');
+            const vpDetails = document.getElementById('vapidAdminPanel');
+            if (vpSubj && vpPub) {
+                vpSubj.value = cap.vapid_subject || '';
+                vpPub.value = vapidPublicKey;
+                if (vpPriv) vpPriv.value = '';
+                if (vpPrivHint) {
+                    if (cap.vapid_private_hint) {
+                        vpPrivHint.hidden = false;
+                        vpPrivHint.textContent = `Salvata (${cap.vapid_private_hint})`;
+                    } else {
+                        vpPrivHint.hidden = true;
+                    }
+                }
+                if (vpDetails && !vapidOk) {
+                    vpDetails.open = true;
+                }
+            }
+
             if (Number(s.webpush_enabled) === 1 && s.webpush_subscription) {
                 wpStatus.textContent = 'Web Push attivo su questo account.';
                 btnDis.hidden = false;
-            } else if (!vapidPublicKey) {
-                wpStatus.textContent = 'Configura vapid_public_key e vapid_private_key in config/config.php per attivare Web Push.';
+            } else if (!vapidOk) {
+                wpStatus.textContent = 'Chiavi VAPID non ancora configurate: l\'amministratore puo generarle in 1 clic qui sotto.';
                 btnDis.hidden = true;
             } else {
-                wpStatus.textContent = 'Pronto per l\'attivazione su questo browser.';
+                wpStatus.textContent = 'Chiavi pronte! Premi "Attiva dispositivo" per abilitare questo browser/smartphone.';
                 btnDis.hidden = true;
             }
 
@@ -231,9 +307,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    document.getElementById('notifForm').addEventListener('submit', async (ev) => {
-        ev.preventDefault();
-        const payload = {
+    function collectNotifPayload() {
+        return {
             action: 'save',
             notify_pantry_expiry: document.getElementById('ns_pantry_exp').checked ? 1 : 0,
             notify_pantry_low_stock: document.getElementById('ns_pantry_low').checked ? 1 : 0,
@@ -255,9 +330,19 @@ document.addEventListener('DOMContentLoaded', () => {
             whatsapp_api_key: document.getElementById('ns_wa_key').value.trim(),
             whatsapp_webhook_url: document.getElementById('ns_wa_url').value.trim(),
         };
-        try {
-            await Domo.api('api/notifications.php', { method: 'POST', body: payload });
+    }
+
+    async function saveNotifications(showToast = true) {
+        await Domo.api('api/notifications.php', { method: 'POST', body: collectNotifPayload() });
+        if (showToast) {
             Domo.toast('Impostazioni notifiche salvate!', 'success');
+        }
+    }
+
+    document.getElementById('notifForm').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        try {
+            await saveNotifications(true);
             loadNotifications();
         } catch (err) {
             Domo.toast(err.message, 'danger');
@@ -267,14 +352,71 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-test-channel]').forEach((btn) => {
         btn.addEventListener('click', async () => {
             const ch = btn.getAttribute('data-test-channel');
+            btn.disabled = true;
             try {
+                // Salva automaticamente i campi modificati (es. email, chat ID, WhatsApp) prima di inviare il test
+                if (ch !== 'webpush') {
+                    await saveNotifications(false);
+                }
                 await Domo.api('api/notifications.php', { method: 'POST', body: { action: 'test_channel', channel: ch } });
-                Domo.toast(`Notifica di test inviata su ${ch}!`, 'success');
+                Domo.toast(`Impostazioni salvate e notifica di test inviata su ${ch}!`, 'success');
+                loadNotifications();
             } catch (err) {
                 Domo.toast(err.message, 'danger');
+            } finally {
+                btn.disabled = false;
             }
         });
     });
+
+    const btnGenVapid = document.getElementById('btnGenerateVapid');
+    if (btnGenVapid) {
+        btnGenVapid.addEventListener('click', async () => {
+            if (vapidPublicKey && !window.confirm('Esistono gia delle chiavi VAPID configurate. Rigenerarle richiedera di riattivare Web Push sui dispositivi gia iscritti. Continuare?')) {
+                return;
+            }
+            btnGenVapid.disabled = true;
+            try {
+                await Domo.api('api/notifications.php', {
+                    method: 'POST',
+                    body: {
+                        action: 'generate_vapid',
+                        vapid_subject: (document.getElementById('vp_subject') || {}).value || '',
+                    },
+                });
+                Domo.toast('Chiavi VAPID generate e salvate con successo! Ora puoi premere "Attiva dispositivo".', 'success', 5000);
+                loadNotifications();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            } finally {
+                btnGenVapid.disabled = false;
+            }
+        });
+    }
+
+    const btnSaveVapid = document.getElementById('btnSaveVapid');
+    if (btnSaveVapid) {
+        btnSaveVapid.addEventListener('click', async () => {
+            btnSaveVapid.disabled = true;
+            try {
+                await Domo.api('api/notifications.php', {
+                    method: 'POST',
+                    body: {
+                        action: 'save_vapid',
+                        vapid_subject: (document.getElementById('vp_subject') || {}).value.trim(),
+                        vapid_public_key: (document.getElementById('vp_pub') || {}).value.trim(),
+                        vapid_private_key: (document.getElementById('vp_priv') || {}).value.trim(),
+                    },
+                });
+                Domo.toast('Chiavi VAPID salvate nel database!', 'success');
+                loadNotifications();
+            } catch (err) {
+                Domo.toast(err.message, 'danger');
+            } finally {
+                btnSaveVapid.disabled = false;
+            }
+        });
+    }
 
     document.getElementById('btnEnableWebPush').addEventListener('click', async () => {
         if (!window.DomoPush) return;
