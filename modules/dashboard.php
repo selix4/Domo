@@ -185,7 +185,12 @@ if ($canPantry) {
 }
 
 // 3. Pulizie
+$canOpCleaning = domo_can_operate('cleaning', $currentUser);
+$canOpMaint = domo_can_operate('maintenance', $currentUser);
+$canOpGarden = domo_can_operate('garden', $currentUser);
+
 if ($canCleaning) {
+    $cleanTimeStats = domo_get_task_time_stats($pdo, 'cleaning');
     $stmtClean = $pdo->prepare(
         'SELECT id, title, room, next_due_at
          FROM cleaning_tasks
@@ -195,7 +200,12 @@ if ($canCleaning) {
     );
     $stmtClean->execute([':limit_date' => $in7Days]);
     foreach ($stmtClean->fetchAll() as $row) {
+        $tid = (int) $row['id'];
+        $st = $cleanTimeStats[$tid] ?? null;
         $upcomingAgenda[] = [
+            'task_id' => $tid,
+            'can_timer' => $canOpCleaning,
+            'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
             'date' => (string) $row['next_due_at'],
             'domain' => 'Pulizie',
             'domain_key' => 'cleaning',
@@ -217,6 +227,7 @@ if ($canCleaning) {
 
 // 4. Manutenzioni casa
 if ($canMaintenance) {
+    $maintTimeStats = domo_get_task_time_stats($pdo, 'maintenance');
     $stmtMaint = $pdo->prepare(
         "SELECT id, title, category, due_date
          FROM maintenance_items
@@ -226,7 +237,12 @@ if ($canMaintenance) {
     );
     $stmtMaint->execute([':limit_date' => $in14Days]);
     foreach ($stmtMaint->fetchAll() as $row) {
+        $tid = (int) $row['id'];
+        $st = $maintTimeStats[$tid] ?? null;
         $upcomingAgenda[] = [
+            'task_id' => $tid,
+            'can_timer' => $canOpMaint,
+            'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
             'date' => (string) $row['due_date'],
             'domain' => 'Manutenzioni',
             'domain_key' => 'maintenance',
@@ -291,6 +307,7 @@ if ($canPets) {
 
 // 6. Giardino e piante
 if ($canGarden) {
+    $gardenTimeStats = domo_get_task_time_stats($pdo, 'garden');
     $stmtGarden = $pdo->prepare(
         'SELECT id, title, zone_or_plant, next_due_at
          FROM garden_tasks
@@ -300,7 +317,12 @@ if ($canGarden) {
     );
     $stmtGarden->execute([':limit_date' => $in7Days]);
     foreach ($stmtGarden->fetchAll() as $row) {
+        $tid = (int) $row['id'];
+        $st = $gardenTimeStats[$tid] ?? null;
         $upcomingAgenda[] = [
+            'task_id' => $tid,
+            'can_timer' => $canOpGarden,
+            'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
             'date' => (string) $row['next_due_at'],
             'domain' => 'Giardino',
             'domain_key' => 'garden',
@@ -476,23 +498,40 @@ $chevronSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" strok
                         <?php
                             $badge = domo_due_badge($ev['date']);
                             $isSpotlight = ($idx === 0 && (string) $ev['date'] <= $today);
+                            $canStartTimer = !empty($ev['can_timer']) && !empty($ev['task_id']);
+                            $avgMin = !empty($ev['avg_minutes']) ? (int) $ev['avg_minutes'] : 0;
                         ?>
                         <li data-search-item="<?= domo_e(mb_strtolower($ev['title'] . ' ' . $ev['domain'] . ' ' . $ev['meta'])) ?>">
-                            <a class="bento-task-row<?= $isSpotlight ? ' is-spotlight' : '' ?>" href="<?= domo_e($ev['href']) ?>">
+                            <div class="bento-task-row<?= $isSpotlight ? ' is-spotlight' : '' ?>">
                                 <span class="bento-task-check" aria-hidden="true"></span>
                                 <div class="bento-task-pill">
-                                    <div class="bento-task-main">
+                                    <a class="bento-task-main" href="<?= domo_e($ev['href']) ?>" style="color:inherit;text-decoration:none;flex:1;">
                                         <strong><?= domo_e($ev['title']) ?></strong>
-                                        <span class="bento-task-sub"><?= domo_e($ev['domain']) ?> · <?= domo_e($ev['meta']) ?></span>
+                                        <span class="bento-task-sub">
+                                            <?= domo_e($ev['domain']) ?> · <?= domo_e($ev['meta']) ?><?= $avgMin > 0 ? " · ~{$avgMin} min" : '' ?>
+                                        </span>
+                                    </a>
+                                    <div class="bento-task-actions">
+                                        <?php if ($canStartTimer): ?>
+                                            <button type="button"
+                                                    class="bento-mini-play"
+                                                    data-timer-start="<?= domo_e($ev['domain_key']) ?>"
+                                                    data-timer-id="<?= (int) $ev['task_id'] ?>"
+                                                    data-timer-title="<?= domo_e($ev['title']) ?>"
+                                                    title="Avvia cronometro">&#9654; Inizia</button>
+                                        <?php endif; ?>
+                                        <span class="badge <?= domo_e($badge['class']) ?>"><?= domo_e($badge['label']) ?></span>
                                     </div>
-                                    <span class="badge <?= domo_e($badge['class']) ?>"><?= domo_e($badge['label']) ?></span>
                                 </div>
-                            </a>
+                            </div>
                         </li>
                     <?php endforeach; ?>
                 </ul>
             <?php endif; ?>
             <div class="bento-card-footer-row">
+                <?php if ($aiEnabled && $canCleaning): ?>
+                    <button type="button" class="btn btn-ai btn-sm" id="btnDashAiTimeOpt" style="margin-right:auto;">&#10024; Ho N minuti</button>
+                <?php endif; ?>
                 <?php if ($canCleaning): ?>
                     <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=cleaning')) ?>">Pulizie</a>
                 <?php endif; ?>
@@ -822,12 +861,18 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Briefing AI
+    // Briefing AI e Ottimizzatore "Ho N minuti"
     const btnBrief = document.getElementById('btnDashboardBriefing');
     const bodyBrief = document.getElementById('dashboardBriefingBody');
     if (btnBrief && bodyBrief) {
         btnBrief.addEventListener('click', () => {
             if (window.DomoAI) window.DomoAI.runDashboardBriefing(bodyBrief, btnBrief);
+        });
+    }
+    const btnDashTimeOpt = document.getElementById('btnDashAiTimeOpt');
+    if (btnDashTimeOpt) {
+        btnDashTimeOpt.addEventListener('click', () => {
+            if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => window.location.reload());
         });
     }
 
@@ -912,5 +957,10 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         renderCalendar();
     }
+
+    // Aggiorna la dashboard al completamento di un'attivita dal cronometro
+    window.addEventListener('domo:timer-completed', () => {
+        window.setTimeout(() => window.location.reload(), 700);
+    });
 });
 </script>

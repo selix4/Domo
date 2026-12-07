@@ -204,6 +204,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 .filter(Boolean)
                 .map((s) => seasonIt[s] || s)
                 .join(', ');
+            const statsPill = window.DomoTimer ? window.DomoTimer.renderStatsPill(it.time_stats) : '';
+            const timerBtn = (canOperate && window.DomoTimer) ? window.DomoTimer.renderStartButton('garden', it.id, it.title) : '';
             return `
                 <div class="pantry-row">
                     <div class="item-main">
@@ -212,6 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <span class="badge badge-neutral">${esc(it.zone_or_plant)}</span>
                             <span class="badge ${meta[1]}">${esc(meta[0])}</span>
                             ${dueBadge(it.next_due_at)}
+                            ${statsPill}
                         </div>
                         <small class="muted">
                             Ogni ${esc(it.interval_days)} gg
@@ -223,6 +226,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     </div>
                     ${canOperate ? `
                         <div class="toolbar-group">
+                            ${timerBtn}
                             <button type="button" class="btn btn-primary btn-sm" data-complete="${it.id}">&#10003; Fatto</button>
                             <button type="button" class="btn btn-ghost btn-sm" data-edit="${it.id}">Modifica</button>
                             <button type="button" class="btn btn-danger btn-sm" data-del="${it.id}">Elimina</button>
@@ -326,6 +330,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.DomoAI) window.DomoAI.openGardenMonthTips(() => load());
         });
     }
+
+    window.addEventListener('domo:timer-updated', () => render());
+    window.addEventListener('domo:timer-completed', (ev) => {
+        if (!ev.detail || ev.detail.domain === 'garden') load();
+    });
 
     load();
 });

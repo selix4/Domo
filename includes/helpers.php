@@ -7,6 +7,7 @@ declare(strict_types=1);
 
 require_once dirname(__DIR__) . '/auth/permissions.php';
 require_once __DIR__ . '/avatars.php';
+require_once __DIR__ . '/timers.php';
 
 /**
  * Escape sicuro per output HTML.
@@ -105,7 +106,9 @@ function domo_log_history(
     ?int $entityId,
     string $title,
     ?string $details = null,
-    ?array $actor = null
+    ?array $actor = null,
+    ?int $durationSeconds = null,
+    ?string $roomOrZone = null
 ): void {
     $validDomains = ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden'];
     if (!in_array($domain, $validDomains, true)) {
@@ -115,6 +118,37 @@ function domo_log_history(
     $actor ??= domo_current_user();
     $userId = $actor !== null ? (int) $actor['id'] : null;
     $userName = $actor !== null ? (string) ($actor['display_name'] ?: $actor['username']) : 'Sistema';
+
+    $durSec = ($durationSeconds !== null && $durationSeconds > 0) ? min(86400, $durationSeconds) : null;
+    $durMin = $durSec !== null ? max(1, (int) round($durSec / 60)) : null;
+    $roomClean = ($roomOrZone !== null && trim($roomOrZone) !== '') ? mb_substr(trim($roomOrZone), 0, 120) : null;
+
+    $hasTimerCols = domo_ensure_timer_schema(domo_db());
+
+    if ($hasTimerCols) {
+        $stmt = domo_db()->prepare(
+            'INSERT INTO operational_history
+                (domain, action_type, entity_id, title, details, duration_seconds, duration_minutes,
+                 room_or_zone, performed_by, performed_by_name, performed_at)
+             VALUES
+                (:domain, :action_type, :entity_id, :title, :details, :dur_sec, :dur_min,
+                 :room_zone, :performed_by, :performed_by_name, :performed_at)'
+        );
+        $stmt->execute([
+            ':domain' => $domain,
+            ':action_type' => substr($actionType, 0, 50),
+            ':entity_id' => $entityId,
+            ':title' => mb_substr(trim($title), 0, 191),
+            ':details' => $details !== null && trim($details) !== '' ? trim($details) : null,
+            ':dur_sec' => $durSec,
+            ':dur_min' => $durMin,
+            ':room_zone' => $roomClean,
+            ':performed_by' => $userId,
+            ':performed_by_name' => mb_substr($userName, 0, 100),
+            ':performed_at' => domo_now(),
+        ]);
+        return;
+    }
 
     $stmt = domo_db()->prepare(
         'INSERT INTO operational_history

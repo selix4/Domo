@@ -1508,15 +1508,17 @@ if ($method === 'POST') {
     }
 
     // ------------------------------------------------------------------------
-    // AZIONE 5: Ottimizzatore tempo ("Ho N minuti oggi", context-aware)
+    // AZIONE 5: Ottimizzatore tempo ("Ho N minuti oggi", con tempi storici reali)
     // ------------------------------------------------------------------------
     if ($action === 'optimize_cleaning_time') {
         domo_require_permission('cleaning', 'view', true);
         $minutes = max(5, min(240, (int) ($data['minutes'] ?? 30)));
+        $includeOther = !empty($data['include_other']);
         $today = date('Y-m-d');
         $pets = domo_ai_collect_pets_info($pdo);
 
-        $tasks = $pdo->query(
+        $cleanStats = domo_get_task_time_stats($pdo, 'cleaning');
+        $cleanRows = $pdo->query(
             'SELECT id, title, room, frequency_type, next_due_at, description
              FROM cleaning_tasks
              WHERE is_active = 1
@@ -1524,21 +1526,178 @@ if ($method === 'POST') {
              LIMIT 40'
         )->fetchAll();
 
-        if (empty($tasks)) {
-            domo_json_error('Non ci sono attivita di pulizia attive da ottimizzare.', 422);
+        $candidates = [];
+        $candByKey = [];
+
+        foreach ($cleanRows as $r) {
+            $tid = (int) $r['id'];
+            $st = $cleanStats[$tid] ?? null;
+            $hasHist = $st !== null && (int) $st['runs_count'] > 0;
+            $estMin = $hasHist
+                ? (int) $st['avg_minutes']
+                : domo_estimate_fallback_minutes('cleaning', (string) $r['title'], (string) ($r['frequency_type'] ?? ''));
+            $days = domo_days_until((string) $r['next_due_at']);
+
+            $entry = [
+                'task_id' => $tid,
+                'domain' => 'cleaning',
+                'domain_label' => 'Pulizie',
+                'title' => (string) $r['title'],
+                'room' => (string) ($r['room'] ?: 'Generale'),
+                'next_due_at' => (string) $r['next_due_at'],
+                'days_until' => $days,
+                'estimated_minutes' => $estMin,
+                'time_source' => $hasHist ? 'historical' : 'estimated',
+                'runs_count' => $hasHist ? (int) $st['runs_count'] : 0,
+                'last_minutes' => $hasHist ? (int) $st['last_minutes'] : null,
+                'description' => (string) ($r['description'] ?? ''),
+            ];
+            $candidates[] = $entry;
+            $candByKey['cleaning:' . $tid] = $entry;
         }
 
-        $sys = 'Sei un coach di efficienza domestica. Seleziona e ordina le attivita di pulizia esistenti (usando i loro id reali!) che massimizzano il risultato nel tempo disponibile, dando priorita a quelle arretrate/di oggi, all\'igiene legata agli eventuali animali presenti e raggruppando stanze vicine.';
-        $prompt = "Oggi e {$today}. Tempo disponibile: {$minutes} minuti.\n"
+        if ($includeOther && domo_can_view('maintenance', $currentUser)) {
+            $maintStats = domo_get_task_time_stats($pdo, 'maintenance');
+            $mStmt = $pdo->prepare(
+                "SELECT id, title, category, room, due_date, description
+                 FROM maintenance_items
+                 WHERE status = 'pending' AND due_date <= :lim
+                 ORDER BY due_date ASC
+                 LIMIT 15"
+            );
+            $mStmt->execute([':lim' => date('Y-m-d', strtotime('+14 days'))]);
+            foreach ($mStmt->fetchAll() as $r) {
+                $tid = (int) $r['id'];
+                $st = $maintStats[$tid] ?? null;
+                $hasHist = $st !== null && (int) $st['runs_count'] > 0;
+                $estMin = $hasHist
+                    ? (int) $st['avg_minutes']
+                    : domo_estimate_fallback_minutes('maintenance', (string) $r['title']);
+                $entry = [
+                    'task_id' => $tid,
+                    'domain' => 'maintenance',
+                    'domain_label' => 'Manutenzioni',
+                    'title' => (string) $r['title'],
+                    'room' => (string) ($r['room'] ?: ($r['category'] ?: 'Casa')),
+                    'next_due_at' => (string) $r['due_date'],
+                    'days_until' => domo_days_until((string) $r['due_date']),
+                    'estimated_minutes' => $estMin,
+                    'time_source' => $hasHist ? 'historical' : 'estimated',
+                    'runs_count' => $hasHist ? (int) $st['runs_count'] : 0,
+                    'last_minutes' => $hasHist ? (int) $st['last_minutes'] : null,
+                    'description' => (string) ($r['description'] ?? ''),
+                ];
+                $candidates[] = $entry;
+                $candByKey['maintenance:' . $tid] = $entry;
+            }
+        }
+
+        if ($includeOther && domo_can_view('garden', $currentUser)) {
+            $gardenStats = domo_get_task_time_stats($pdo, 'garden');
+            $gStmt = $pdo->prepare(
+                'SELECT id, title, zone_or_plant, activity_type, next_due_at, description
+                 FROM garden_tasks
+                 WHERE is_active = 1 AND next_due_at <= :lim
+                 ORDER BY next_due_at ASC
+                 LIMIT 15'
+            );
+            $gStmt->execute([':lim' => date('Y-m-d', strtotime('+7 days'))]);
+            foreach ($gStmt->fetchAll() as $r) {
+                $tid = (int) $r['id'];
+                $st = $gardenStats[$tid] ?? null;
+                $hasHist = $st !== null && (int) $st['runs_count'] > 0;
+                $estMin = $hasHist
+                    ? (int) $st['avg_minutes']
+                    : domo_estimate_fallback_minutes('garden', (string) $r['title'], (string) ($r['activity_type'] ?? ''));
+                $entry = [
+                    'task_id' => $tid,
+                    'domain' => 'garden',
+                    'domain_label' => 'Giardino',
+                    'title' => (string) $r['title'],
+                    'room' => (string) ($r['zone_or_plant'] ?: 'Giardino'),
+                    'next_due_at' => (string) $r['next_due_at'],
+                    'days_until' => domo_days_until((string) $r['next_due_at']),
+                    'estimated_minutes' => $estMin,
+                    'time_source' => $hasHist ? 'historical' : 'estimated',
+                    'runs_count' => $hasHist ? (int) $st['runs_count'] : 0,
+                    'last_minutes' => $hasHist ? (int) $st['last_minutes'] : null,
+                    'description' => (string) ($r['description'] ?? ''),
+                ];
+                $candidates[] = $entry;
+                $candByKey['garden:' . $tid] = $entry;
+            }
+        }
+
+        if (empty($candidates)) {
+            domo_json_error('Non ci sono attivita attive da ottimizzare.', 422);
+        }
+
+        $histCountTotal = count(array_filter($candidates, static fn (array $c): bool => $c['time_source'] === 'historical'));
+
+        $sys = 'Sei un coach di efficienza domestica per Domo. Devi selezionare e ordinare una sequenza concreta di attivita reali dal database la cui SOMMA delle durate (campo estimated_minutes, gia calcolato dai tempi medi storici reali dell\'utente o dalla stima di fallback) rientri RIGOROSAMENTE entro i minuti disponibili dichiarati (total_estimated_minutes <= minuti disponibili). '
+            . 'REGOLE RIGIDE: '
+            . '1) Usa ESCLUSIVAMENTE attivita presenti nell\'elenco con i loro task_id e domain reali, mantenendo il valore estimated_minutes fornito. '
+            . '2) Dai massima priorita alle attivita arretrate (days_until < 0) o di oggi (days_until = 0) e all\'igiene legata agli eventuali animali presenti. '
+            . '3) Raggruppa le attivita consecutive per stanza/zona (room) per ridurre al minimo gli spostamenti in casa.';
+
+        $prompt = "Oggi e {$today}. Tempo disponibile massimo: {$minutes} minuti.\n"
+            . "Attivita con tempi medi storici reali disponibili: {$histCountTotal} su " . count($candidates) . ".\n"
             . ($pets['count'] > 0 ? "Animali in casa: {$pets['text']}.\n" : '')
-            . "Attivita esistenti: " . json_encode($tasks, JSON_UNESCAPED_UNICODE) . "\n"
-            . 'Restituisci JSON con schema esatto: {"summary":"strategia rapida","total_estimated_minutes":25,"steps":[{"task_id":1,"title":"Titolo","room":"Stanza","estimated_minutes":10,"reason":"perche farla subito"}]}';
+            . "Elenco attivita candidate con durata reale/stimata (JSON): " . json_encode($candidates, JSON_UNESCAPED_UNICODE) . "\n"
+            . 'Restituisci JSON con schema esatto: {"summary":"strategia rapida con raggruppamento stanze","total_estimated_minutes":25,"steps":[{"task_id":1,"domain":"cleaning","title":"Titolo","room":"Stanza","estimated_minutes":18,"time_source":"historical","reason":"perche farla subito e in questo ordine"}]}';
 
         $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
         if (!$res['ok']) {
             domo_json_error($res['error'], 502);
         }
-        domo_json_ok(['result' => $res['json'], 'latency_ms' => $res['latency_ms']]);
+
+        // Validazione autorevole lato server su id, durate storiche reali e tetto minuti
+        $result = is_array($res['json']) ? $res['json'] : [];
+        $rawSteps = is_array($result['steps'] ?? null) ? $result['steps'] : [];
+        $cleanSteps = [];
+        $sumMin = 0;
+        $usedHistorical = 0;
+
+        foreach ($rawSteps as $st) {
+            $dom = (string) ($st['domain'] ?? 'cleaning');
+            $tid = (int) ($st['task_id'] ?? 0);
+            $key = $dom . ':' . $tid;
+            $ref = $candByKey[$key] ?? ($candByKey['cleaning:' . $tid] ?? null);
+
+            $stepMin = $ref !== null ? (int) $ref['estimated_minutes'] : max(1, (int) ($st['estimated_minutes'] ?? 10));
+            if (!empty($cleanSteps) && ($sumMin + $stepMin) > $minutes) {
+                continue;
+            }
+
+            $src = $ref !== null ? $ref['time_source'] : 'estimated';
+            if ($src === 'historical') {
+                $usedHistorical++;
+            }
+
+            $cleanSteps[] = [
+                'task_id' => $ref !== null ? $ref['task_id'] : $tid,
+                'domain' => $ref !== null ? $ref['domain'] : $dom,
+                'domain_label' => $ref !== null ? $ref['domain_label'] : domo_domain_label($dom),
+                'title' => $ref !== null ? $ref['title'] : (string) ($st['title'] ?? ''),
+                'room' => $ref !== null ? $ref['room'] : (string) ($st['room'] ?? ''),
+                'estimated_minutes' => $stepMin,
+                'time_source' => $src,
+                'runs_count' => $ref !== null ? (int) $ref['runs_count'] : 0,
+                'reason' => (string) ($st['reason'] ?? ''),
+            ];
+            $sumMin += $stepMin;
+        }
+
+        $result['steps'] = $cleanSteps;
+        $result['total_estimated_minutes'] = $sumMin;
+        $result['available_minutes'] = $minutes;
+        $result['historical_steps_count'] = $usedHistorical;
+
+        domo_json_ok([
+            'result' => $result,
+            'historical_tasks_available' => $histCountTotal,
+            'latency_ms' => $res['latency_ms'],
+        ]);
     }
 
     // ------------------------------------------------------------------------

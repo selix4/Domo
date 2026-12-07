@@ -146,12 +146,16 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             tbody.innerHTML = items.map((h) => {
                 const dm = domainMeta[h.domain] || [h.domain, 'badge-neutral'];
+                const durMin = Number(h.duration_minutes || 0);
+                const durBadge = durMin > 0
+                    ? ` <span class="timer-stats-pill">&#9201; ${durMin} min</span>`
+                    : '';
                 return `
                     <tr>
                         <td style="white-space:nowrap;">${fmtDt(h.performed_at)}</td>
                         <td><span class="badge ${dm[1]}">${esc(dm[0])}</span></td>
                         <td>
-                            <strong>${esc(h.title)}</strong>
+                            <strong>${esc(h.title)}</strong>${durBadge}
                             ${h.details ? `<div class="muted" style="font-size:0.84rem;">${esc(h.details)}</div>` : ''}
                         </td>
                         <td>${esc(h.performed_by_name || 'Sistema')}</td>

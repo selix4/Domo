@@ -322,6 +322,9 @@ CREATE TABLE IF NOT EXISTS operational_history (
     entity_id INTEGER NULL DEFAULT NULL,
     title TEXT NOT NULL,
     details TEXT NULL DEFAULT NULL,
+    duration_seconds INTEGER NULL DEFAULT NULL,
+    duration_minutes INTEGER NULL DEFAULT NULL,
+    room_or_zone TEXT NULL DEFAULT NULL,
     performed_by INTEGER NULL DEFAULT NULL,
     performed_by_name TEXT NULL DEFAULT NULL,
     performed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -330,6 +333,7 @@ CREATE TABLE IF NOT EXISTS operational_history (
     FOREIGN KEY (performed_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_history_domain_date ON operational_history(domain, performed_at);
+CREATE INDEX IF NOT EXISTS idx_history_domain_entity ON operational_history(domain, entity_id, performed_at);
 CREATE INDEX IF NOT EXISTS idx_history_user_date ON operational_history(performed_by, performed_at);
 CREATE INDEX IF NOT EXISTS idx_history_performed_at ON operational_history(performed_at);
 
@@ -463,6 +467,24 @@ INSERT OR IGNORE INTO lookup_options (domain, label, icon_or_color, sort_order, 
 ('pet_care_type', 'Pesatura', '#0891b2', 70, 1),
 ('pet_care_type', 'Scorte dedicate', '#15803d', 80, 1),
 ('pet_care_type', 'Altro', '#64748b', 90, 1);
+
+-- 16. TIMER ATTIVI ESECUZIONE ATTIVITA
+CREATE TABLE IF NOT EXISTS active_timers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL UNIQUE,
+    domain TEXT NOT NULL,
+    task_id INTEGER NOT NULL,
+    task_title TEXT NOT NULL,
+    room_or_zone TEXT NULL DEFAULT NULL,
+    started_at TEXT NOT NULL,
+    paused_at TEXT NULL DEFAULT NULL,
+    elapsed_seconds INTEGER NOT NULL DEFAULT 0,
+    paused_seconds INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'running',
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_active_timers_domain_task ON active_timers(domain, task_id);
 
 -- SEED INIZIALE: UTENTE ADMIN INIZIALE
 INSERT OR IGNORE INTO users (

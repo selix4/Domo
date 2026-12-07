@@ -437,6 +437,9 @@ CREATE TABLE IF NOT EXISTS `operational_history` (
     `entity_id` INT UNSIGNED NULL DEFAULT NULL,
     `title` VARCHAR(191) NOT NULL,
     `details` TEXT NULL DEFAULT NULL,
+    `duration_seconds` INT UNSIGNED NULL DEFAULT NULL,
+    `duration_minutes` SMALLINT UNSIGNED NULL DEFAULT NULL,
+    `room_or_zone` VARCHAR(120) NULL DEFAULT NULL,
     `performed_by` INT UNSIGNED NULL DEFAULT NULL,
     `performed_by_name` VARCHAR(100) NULL DEFAULT NULL,
     `performed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -444,6 +447,7 @@ CREATE TABLE IF NOT EXISTS `operational_history` (
     `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_history_domain_date` (`domain`, `performed_at`),
+    KEY `idx_history_domain_entity` (`domain`, `entity_id`, `performed_at`),
     KEY `idx_history_user_date` (`performed_by`, `performed_at`),
     KEY `idx_history_performed_at` (`performed_at`),
     CONSTRAINT `fk_history_performed_by`
@@ -612,6 +616,30 @@ INSERT IGNORE INTO `lookup_options` (`domain`, `label`, `icon_or_color`, `sort_o
 ('pet_care_type', 'Pesatura', '#0891b2', 70, 1),
 ('pet_care_type', 'Scorte dedicate', '#15803d', 80, 1),
 ('pet_care_type', 'Altro', '#64748b', 90, 1);
+
+-- ----------------------------------------------------------------------------
+-- 16. TIMER ATTIVI ESECUZIONE ATTIVITA (Pulizie, Manutenzioni, Giardino)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `active_timers` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `user_id` INT UNSIGNED NOT NULL,
+    `domain` VARCHAR(20) NOT NULL,
+    `task_id` INT UNSIGNED NOT NULL,
+    `task_title` VARCHAR(191) NOT NULL,
+    `room_or_zone` VARCHAR(120) NULL DEFAULT NULL,
+    `started_at` DATETIME NOT NULL,
+    `paused_at` DATETIME NULL DEFAULT NULL,
+    `elapsed_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
+    `paused_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
+    `status` VARCHAR(16) NOT NULL DEFAULT 'running',
+    `updated_at` DATETIME NOT NULL,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uq_active_timers_user` (`user_id`),
+    KEY `idx_active_timers_domain_task` (`domain`, `task_id`),
+    CONSTRAINT `fk_active_timers_user`
+        FOREIGN KEY (`user_id`) REFERENCES `users` (`id`)
+        ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ----------------------------------------------------------------------------
 -- SEED INIZIALE: UTENTE ADMIN + IMPOSTAZIONI NOTIFICHE DI DEFAULT

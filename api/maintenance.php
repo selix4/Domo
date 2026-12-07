@@ -46,9 +46,17 @@ if ($method === 'GET') {
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
+    $items = $stmt->fetchAll();
+
+    $timeStats = domo_get_task_time_stats($pdo, 'maintenance');
+    foreach ($items as &$it) {
+        $tid = (int) $it['id'];
+        $it['time_stats'] = $timeStats[$tid] ?? null;
+    }
+    unset($it);
 
     domo_json_ok([
-        'items' => $stmt->fetchAll(),
+        'items' => $items,
     ]);
 }
 
@@ -212,7 +220,19 @@ if ($method === 'POST') {
             ':id' => $id,
         ]);
 
+        $durMinRaw = $data['duration_minutes'] ?? null;
+        $durSecRaw = $data['duration_seconds'] ?? null;
+        $durSec = null;
+        if ($durSecRaw !== null && (int) $durSecRaw > 0) {
+            $durSec = (int) $durSecRaw;
+        } elseif ($durMinRaw !== null && (int) $durMinRaw > 0) {
+            $durSec = (int) $durMinRaw * 60;
+        }
+
         $details = 'Categoria: ' . $item['category'];
+        if ($durSec !== null) {
+            $details .= ' · Durata: ' . max(1, (int) round($durSec / 60)) . ' min';
+        }
         if ($isRecurring) {
             $details .= ' · Prossima scadenza: ' . domo_format_date($nextDue);
         }
@@ -226,8 +246,11 @@ if ($method === 'POST') {
             $id,
             'Manutenzione eseguita: ' . $item['title'],
             $details,
-            $currentUser
+            $currentUser,
+            $durSec,
+            (string) ($item['room'] ?: $item['category'])
         );
+        domo_clear_active_timer_for_task($pdo, (int) $currentUser['id'], 'maintenance', $id);
 
         domo_json_ok([
             'status' => $newStatus,

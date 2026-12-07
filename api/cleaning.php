@@ -56,9 +56,18 @@ if ($method === 'GET') {
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
+    $items = $stmt->fetchAll();
+
+    $timeStats = domo_get_task_time_stats($pdo, 'cleaning');
+    foreach ($items as &$it) {
+        $tid = (int) $it['id'];
+        $it['time_stats'] = $timeStats[$tid] ?? null;
+    }
+    unset($it);
 
     domo_json_ok([
-        'items' => $stmt->fetchAll(),
+        'items' => $items,
+        'cleaning_stats' => domo_get_cleaning_stats_summary($pdo),
     ]);
 }
 
@@ -192,7 +201,19 @@ if ($method === 'POST') {
             ':id' => $id,
         ]);
 
+        $durMinRaw = $data['duration_minutes'] ?? null;
+        $durSecRaw = $data['duration_seconds'] ?? null;
+        $durSec = null;
+        if ($durSecRaw !== null && (int) $durSecRaw > 0) {
+            $durSec = (int) $durSecRaw;
+        } elseif ($durMinRaw !== null && (int) $durMinRaw > 0) {
+            $durSec = (int) $durMinRaw * 60;
+        }
+
         $details = 'Stanza: ' . $task['room'] . ' · Prossima scadenza: ' . domo_format_date($nextDue);
+        if ($durSec !== null) {
+            $details .= ' · Durata: ' . max(1, (int) round($durSec / 60)) . ' min';
+        }
         if ($notes !== '') {
             $details .= ' · Note: ' . $notes;
         }
@@ -202,8 +223,11 @@ if ($method === 'POST') {
             $id,
             'Pulizia svolta: ' . $task['title'],
             $details,
-            $currentUser
+            $currentUser,
+            $durSec,
+            (string) $task['room']
         );
+        domo_clear_active_timer_for_task($pdo, (int) $currentUser['id'], 'cleaning', $id);
 
         domo_json_ok([
             'next_due_at' => $nextDue,

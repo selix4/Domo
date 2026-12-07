@@ -2922,3 +2922,180 @@ code {
         font-size: 0.8rem;
     }
 }
+
+/* ============================================================================
+ * Cronometro Attivita Globale (Barra Fluttuante, Pillole Statistiche, Pulizie)
+ * ============================================================================ */
+.domo-timer-bar {
+    position: fixed;
+    left: calc(var(--sidebar-w) + 1rem);
+    right: 1rem;
+    bottom: 1rem;
+    z-index: 55;
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 0.78rem 1rem;
+    border-radius: 16px;
+    background: var(--domo-bg-surface);
+    border: 2px solid var(--domo-accent-primary);
+    box-shadow: 0 14px 36px rgba(8, 22, 34, 0.24);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem;
+    flex-wrap: wrap;
+}
+
+.domo-timer-info {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.domo-timer-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--domo-success);
+    box-shadow: 0 0 0 4px var(--domo-success-soft);
+    flex-shrink: 0;
+    animation: domoTimerPulse 1.6s ease-in-out infinite;
+}
+
+.domo-timer-dot.is-paused {
+    background: var(--domo-warning);
+    box-shadow: 0 0 0 4px var(--domo-warning-soft);
+    animation: none;
+}
+
+@keyframes domoTimerPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(1.22); opacity: 0.72; }
+}
+
+.domo-timer-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.domo-timer-title {
+    font-size: 0.92rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.domo-timer-clock {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-variant-numeric: tabular-nums;
+    font-size: 1.15rem;
+    font-weight: 800;
+    padding: 0.25rem 0.65rem;
+    border-radius: 10px;
+    background: var(--domo-accent-primary-soft);
+    color: var(--domo-accent-primary);
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+}
+
+.domo-timer-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+body.has-active-timer .content-wrap {
+    padding-bottom: 6.2rem;
+}
+
+@media (max-width: 991.98px) {
+    .domo-timer-bar {
+        left: 0.65rem;
+        right: 0.65rem;
+        bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 0.5rem);
+        padding: 0.72rem 0.85rem;
+    }
+    body.has-active-timer .content-wrap {
+        padding-bottom: calc(var(--bottom-nav-h) + 8.5rem);
+    }
+}
+
+.timer-play-btn {
+    white-space: nowrap;
+}
+
+.timer-active-pill {
+    border-color: var(--domo-success) !important;
+    background: var(--domo-success-soft) !important;
+    color: var(--domo-success) !important;
+    font-weight: 700;
+}
+
+.timer-stats-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--domo-text-muted);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    padding: 0.14rem 0.52rem;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+
+.cleaning-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.75rem;
+}
+
+.cleaning-stat-box {
+    padding: 0.78rem 0.95rem;
+    border-radius: 12px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+
+.cleaning-stat-box strong {
+    font-family: var(--domo-font-heading);
+    font-size: 1.25rem;
+    color: var(--domo-text-primary);
+}
+
+.bento-task-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+.bento-mini-play {
+    padding: 0.22rem 0.55rem;
+    min-height: 28px;
+    border-radius: 999px;
+    border: 1px solid var(--domo-border-strong);
+    background: var(--domo-bg-surface);
+    color: var(--domo-accent-primary);
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.bento-mini-play:hover {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+    border-color: var(--domo-accent-primary);
+}

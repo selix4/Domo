@@ -53,6 +53,7 @@ if (!empty($activeThemeMeta['has_layout_override']) && !empty($activeThemeSlug))
 <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
 <script src="<?= domo_e(domo_url('assets/js/app.js?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/js/app.js') ?: '12'))) ?>" defer></script>
+<script src="<?= domo_e(domo_url('assets/js/timers.js?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/js/timers.js') ?: '1'))) ?>" defer></script>
 <script src="<?= domo_e(domo_url('assets/js/offline-queue.js?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/js/offline-queue.js') ?: '12'))) ?>" defer></script>
 <?php foreach ($extraScripts as $scriptPath): ?>
     <?php $sp = (string) $scriptPath; $spVer = (string) (@filemtime(DOMO_ROOT . '/' . ltrim($sp, '/')) ?: '12'); ?>

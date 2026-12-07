@@ -1,10 +1,11 @@
-/* Domo - Service Worker PWA v17 (Asset 100% locali + Dashboard Bento + 5 Temi + Avatar + Mobile-First + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v17';
-const DOMO_DATA_CACHE = 'domo-data-v17';
+/* Domo - Service Worker PWA v18 (Asset 100% locali + Timer Attivita + Dashboard Bento + 5 Temi + Avatar + Mobile-First + Web Push) */
+const DOMO_STATIC_CACHE = 'domo-static-v18';
+const DOMO_DATA_CACHE = 'domo-data-v18';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
     './assets/js/app.js',
+    './assets/js/timers.js',
     './assets/js/avatars.js',
     './assets/js/offline-queue.js',
     './assets/js/barcode-scanner.js',

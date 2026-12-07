@@ -211,7 +211,12 @@ document.addEventListener('DOMContentLoaded', () => {
             listEl.innerHTML = '<div class="empty-inline">Nessuna manutenzione trovata.</div>';
             return;
         }
-        listEl.innerHTML = cache.map((it) => `
+        listEl.innerHTML = cache.map((it) => {
+            const statsPill = window.DomoTimer ? window.DomoTimer.renderStatsPill(it.time_stats) : '';
+            const timerBtn = (canOperate && it.status === 'pending' && window.DomoTimer)
+                ? window.DomoTimer.renderStartButton('maintenance', it.id, it.title)
+                : '';
+            return `
             <div class="pantry-row">
                 <div class="item-main">
                     <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
@@ -220,6 +225,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         ${it.room ? `<span class="badge badge-info">${esc(it.room)}</span>` : ''}
                         ${recLabel(it)}
                         ${dueBadge(it.due_date, it.status)}
+                        ${statsPill}
                     </div>
                     <small class="muted">
                         Preavviso: ${esc(it.remind_days_before)} gg
@@ -230,13 +236,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     ${it.description ? `<small class="muted">${esc(it.description)}</small>` : ''}
                 </div>
                 <div class="toolbar-group">
+                    ${timerBtn}
                     <button type="button" class="btn btn-ghost btn-sm" data-att-maint="${it.id}" title="Garanzie, libretti, fatture">Allegati</button>
                     ${canOperate && it.status === 'pending' ? `<button type="button" class="btn btn-primary btn-sm" data-complete="${it.id}">&#10003; Completa</button>` : ''}
                     ${canOperate ? `<button type="button" class="btn btn-ghost btn-sm" data-edit="${it.id}">Modifica</button>` : ''}
                     ${canOperate ? `<button type="button" class="btn btn-danger btn-sm" data-del="${it.id}">Elimina</button>` : ''}
                 </div>
             </div>
-        `).join('');
+            `;
+        }).join('');
     }
 
     function syncRecBox() {
@@ -359,6 +367,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.DomoAI) window.DomoAI.openSeasonalMaintenance(() => load());
         });
     }
+
+    window.addEventListener('domo:timer-updated', () => render());
+    window.addEventListener('domo:timer-completed', (ev) => {
+        if (!ev.detail || ev.detail.domain === 'maintenance') load();
+    });
 
     load();
 });

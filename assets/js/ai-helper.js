@@ -474,58 +474,122 @@
     }
 
     // ------------------------------------------------------------------------
-    // 5. Ottimizzatore tempo pulizie ("Ho N minuti oggi")
+    // 5. Ottimizzatore tempo ("Ho N minuti oggi" con tempi storici reali)
     // ------------------------------------------------------------------------
     function openCleaningTimeOptimizer(onTaskDone) {
-        const body = showModal('Ottimizzatore tempo pulizie (AI)', `
-            <form id="aiTimeOptForm" class="toolbar-group">
-                <label for="aiOptMins" style="font-weight:600;">Ho a disposizione:</label>
-                <input type="number" id="aiOptMins" class="input-inline" style="width:90px;" min="5" max="240" value="30">
-                <span>minuti oggi</span>
-                <button type="submit" class="btn btn-ai btn-sm" id="aiTimeOptBtn">&#10024; Crea sequenza</button>
+        const body = showModal('Ottimizzatore tempo (AI · Tempi reali)', `
+            <form id="aiTimeOptForm" class="stack-sm">
+                <div class="toolbar-group">
+                    <label for="aiOptMins" style="font-weight:600;">Ho a disposizione:</label>
+                    <input type="number" id="aiOptMins" class="input-inline" style="width:88px;" min="5" max="240" value="45">
+                    <span>minuti oggi</span>
+                    <button type="submit" class="btn btn-ai btn-sm" id="aiTimeOptBtn">&#10024; Crea sequenza</button>
+                </div>
+                <div class="pill-bar" id="aiOptQuickMins">
+                    <button type="button" class="pill" data-mins="15">15 min</button>
+                    <button type="button" class="pill" data-mins="30">30 min</button>
+                    <button type="button" class="pill is-active" data-mins="45">45 min</button>
+                    <button type="button" class="pill" data-mins="60">1 ora</button>
+                    <button type="button" class="pill" data-mins="90">1h 30m</button>
+                </div>
+                <label class="checkbox-row" style="font-size:0.84rem;">
+                    <input type="checkbox" id="aiOptIncludeOther" checked>
+                    <span>Includi anche Manutenzioni e Giardino in scadenza</span>
+                </label>
             </form>
             <div id="aiTimeOptResults" class="stack-sm"></div>
         `);
 
         const form = body.querySelector('#aiTimeOptForm');
+        const minsInp = body.querySelector('#aiOptMins');
         const resBox = body.querySelector('#aiTimeOptResults');
+
+        body.querySelector('#aiOptQuickMins').addEventListener('click', (ev) => {
+            const p = ev.target.closest('[data-mins]');
+            if (!p) return;
+            minsInp.value = p.getAttribute('data-mins');
+            body.querySelectorAll('#aiOptQuickMins .pill').forEach((b) => b.classList.remove('is-active'));
+            p.classList.add('is-active');
+        });
 
         form.addEventListener('submit', async (ev) => {
             ev.preventDefault();
             const btn = body.querySelector('#aiTimeOptBtn');
             btn.disabled = true;
-            resBox.innerHTML = '<p class="muted">Calcolo della sequenza piu efficace...</p>';
+            resBox.innerHTML = '<p class="muted">Calcolo sequenza reale incrociando scadenze, stanze e medie storiche...</p>';
             try {
                 const res = await callAi('optimize_cleaning_time', {
-                    minutes: Number(body.querySelector('#aiOptMins').value || 30),
+                    minutes: Number(minsInp.value || 45),
+                    include_other: body.querySelector('#aiOptIncludeOther').checked ? 1 : 0,
                 });
                 const r = res.result || {};
                 const steps = Array.isArray(r.steps) ? r.steps : [];
+                const totalEst = Number(r.total_estimated_minutes || 0);
+                const availMin = Number(r.available_minutes || minsInp.value || 45);
+                const histUsed = Number(r.historical_steps_count || 0);
+
+                if (!steps.length) {
+                    resBox.innerHTML = '<div class="alert alert-warning">Nessuna attivita rientra nel tempo indicato. Prova ad aumentare i minuti disponibili.</div>';
+                    return;
+                }
 
                 resBox.innerHTML = `
-                    ${r.summary ? `<div class="alert alert-info">${esc(r.summary)} (Totale stimato: ~${esc(r.total_estimated_minutes || '?')} min)</div>` : ''}
-                    ${steps.map((s, idx) => `
+                    <div class="alert alert-info">
+                        <div>
+                            ${r.summary ? `<strong>${esc(r.summary)}</strong><br>` : ''}
+                            <small>Totale previsto: <strong>~${totalEst} min</strong> su ${availMin} min disponibili${histUsed > 0 ? ` · ${histUsed} basate su medie storiche reali` : ' · avvia il cronometro sulle attivita per calibrare le medie reali'}.</small>
+                        </div>
+                    </div>
+                    ${steps.map((s, idx) => {
+                        const isHist = s.time_source === 'historical';
+                        const runs = Number(s.runs_count || 0);
+                        const durLabel = isHist
+                            ? `~${esc(s.estimated_minutes)} min (media storica${runs > 1 ? ' · ' + runs + ' esec.' : ''})`
+                            : `~${esc(s.estimated_minutes)} min (stima)`;
+                        const dom = s.domain || 'cleaning';
+                        return `
                         <div class="pantry-row">
                             <div class="item-main">
                                 <strong>${idx + 1}. ${esc(s.title)}</strong>
                                 <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.2rem;">
+                                    ${dom !== 'cleaning' ? `<span class="badge badge-mod-${esc(dom)}">${esc(s.domain_label || dom)}</span>` : ''}
                                     <span class="badge badge-neutral">${esc(s.room)}</span>
-                                    <span class="badge badge-info">~${esc(s.estimated_minutes)} min</span>
+                                    <span class="badge ${isHist ? 'badge-success' : 'badge-info'}">${durLabel}</span>
                                 </div>
                                 ${s.reason ? `<small class="muted">${esc(s.reason)}</small>` : ''}
                             </div>
-                            ${s.task_id ? `<button type="button" class="btn btn-primary btn-sm" data-ai-done-clean="${s.task_id}">&#10003; Fatto</button>` : ''}
+                            ${s.task_id ? `
+                                <div class="toolbar-group">
+                                    <button type="button" class="btn btn-soft btn-sm" data-ai-start-timer="${esc(dom)}" data-ai-task-id="${s.task_id}" data-ai-task-title="${esc(s.title)}">&#9654; Inizia</button>
+                                    <button type="button" class="btn btn-primary btn-sm" data-ai-done-task="${esc(dom)}" data-ai-done-id="${s.task_id}">&#10003; Fatto</button>
+                                </div>
+                            ` : ''}
                         </div>
-                    `).join('')}
+                        `;
+                    }).join('')}
                 `;
 
-                resBox.querySelectorAll('[data-ai-done-clean]').forEach((b) => {
+                resBox.querySelectorAll('[data-ai-start-timer]').forEach((b) => {
                     b.addEventListener('click', async () => {
-                        const id = Number(b.getAttribute('data-ai-done-clean'));
-                        await Domo.api('api/cleaning.php', { method: 'POST', body: { action: 'complete', id } });
+                        const dom = b.getAttribute('data-ai-start-timer');
+                        const id = Number(b.getAttribute('data-ai-task-id'));
+                        const title = b.getAttribute('data-ai-task-title') || '';
+                        if (window.DomoTimer) {
+                            await window.DomoTimer.start(dom, id, title);
+                            closeModal();
+                        }
+                    });
+                });
+
+                resBox.querySelectorAll('[data-ai-done-task]').forEach((b) => {
+                    b.addEventListener('click', async () => {
+                        const dom = b.getAttribute('data-ai-done-task') || 'cleaning';
+                        const id = Number(b.getAttribute('data-ai-done-id'));
+                        const endpoint = dom === 'maintenance' ? 'api/maintenance.php' : (dom === 'garden' ? 'api/garden.php' : 'api/cleaning.php');
+                        await Domo.api(endpoint, { method: 'POST', body: { action: 'complete', id } });
                         b.disabled = true;
                         b.textContent = 'Completata';
-                        Domo.toast('Pulizia completata e registrata!', 'success');
+                        Domo.toast('Attivita completata e registrata!', 'success');
                         if (typeof onTaskDone === 'function') onTaskDone();
                     });
                 });

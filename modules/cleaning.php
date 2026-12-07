@@ -104,6 +104,17 @@ if ($aiEnabled && $canOperate) {
     <?php endif; ?>
 </section>
 
+<section class="card" id="cleaningStatsCard" hidden>
+    <div class="card-header" style="margin-bottom:0.65rem;">
+        <div>
+            <h3>Statistiche tempi pulizie</h3>
+            <small class="muted">Durate reali misurate col cronometro (settimana, mese e media per stanza)</small>
+        </div>
+        <span class="badge badge-mod-cleaning">Tempi reali</span>
+    </div>
+    <div id="cleaningStatsBody" class="stack-sm"></div>
+</section>
+
 <section class="card">
     <div id="cleaningList" class="stack-sm">
         <p class="muted">Caricamento attivita di pulizia...</p>
@@ -240,10 +251,45 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await Domo.api('api/cleaning.php?' + params.toString());
             cache = res.items || [];
+            renderCleaningStats(res.cleaning_stats || null);
             render();
         } catch (err) {
             Domo.toast(err.message, 'danger');
         }
+    }
+
+    function renderCleaningStats(st) {
+        const card = document.getElementById('cleaningStatsCard');
+        const body = document.getElementById('cleaningStatsBody');
+        if (!card || !body) return;
+        if (!st || (Number(st.month_runs || 0) === 0 && (!st.by_room || !st.by_room.length))) {
+            card.hidden = true;
+            return;
+        }
+        const fmtM = (m) => window.DomoTimer ? window.DomoTimer.formatMinutes(m) : `${m} min`;
+        const roomsHtml = (st.by_room || []).length
+            ? `<div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
+                   <small class="muted" style="font-weight:700;">Media per stanza:</small>
+                   ${st.by_room.map((r) => `<span class="timer-stats-pill">${esc(r.room)}: ~${esc(r.avg_minutes)} min (${r.runs})</span>`).join('')}
+               </div>`
+            : '';
+
+        body.innerHTML = `
+            <div class="cleaning-stats-grid">
+                <div class="cleaning-stat-box">
+                    <small class="muted">Ultimi 7 giorni</small>
+                    <strong>${esc(fmtM(st.week_minutes || 0))}</strong>
+                    <small class="muted">${Number(st.week_runs || 0)} ${Number(st.week_runs || 0) === 1 ? 'attivita cronometrata' : 'attivita cronometrate'}</small>
+                </div>
+                <div class="cleaning-stat-box">
+                    <small class="muted">Ultimi 30 giorni</small>
+                    <strong>${esc(fmtM(st.month_minutes || 0))}</strong>
+                    <small class="muted">${Number(st.month_runs || 0)} ${Number(st.month_runs || 0) === 1 ? 'attivita cronometrata' : 'attivita cronometrate'}</small>
+                </div>
+            </div>
+            ${roomsHtml}
+        `;
+        card.hidden = false;
     }
 
     function render() {
@@ -252,7 +298,10 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        listEl.innerHTML = cache.map((it) => `
+        listEl.innerHTML = cache.map((it) => {
+            const statsPill = window.DomoTimer ? window.DomoTimer.renderStatsPill(it.time_stats) : '';
+            const timerBtn = (canOperate && window.DomoTimer) ? window.DomoTimer.renderStartButton('cleaning', it.id, it.title) : '';
+            return `
             <div class="pantry-row">
                 <div class="item-main">
                     <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
@@ -260,6 +309,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="badge badge-neutral">${esc(it.room)}</span>
                         <span class="badge badge-primary">${esc(freqLabel(it.frequency_type, it.interval_days))}</span>
                         ${dueBadge(it.next_due_at)}
+                        ${statsPill}
                     </div>
                     <small class="muted">
                         ${it.assigned_name ? 'Assegnata a: ' + esc(it.assigned_name) : 'Turno libero'}
@@ -269,13 +319,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 </div>
                 ${canOperate ? `
                     <div class="toolbar-group">
+                        ${timerBtn}
                         <button type="button" class="btn btn-primary btn-sm" data-complete="${it.id}">&#10003; Fatto</button>
                         <button type="button" class="btn btn-ghost btn-sm" data-edit="${it.id}">Modifica</button>
                         <button type="button" class="btn btn-danger btn-sm" data-del="${it.id}">Elimina</button>
                     </div>
                 ` : ''}
             </div>
-        `).join('');
+            `;
+        }).join('');
     }
 
     function syncFreqVisibility() {
@@ -390,6 +442,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => load());
         });
     }
+
+    window.addEventListener('domo:timer-updated', () => render());
+    window.addEventListener('domo:timer-completed', (ev) => {
+        if (!ev.detail || ev.detail.domain === 'cleaning') load();
+    });
 
     load();
 });
