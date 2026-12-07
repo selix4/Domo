@@ -207,9 +207,20 @@ if ($method === 'GET') {
 
     $vapidCfg = domo_webpush_vapid_config();
 
+    $subToken = null;
+    if ((int) ($settings['webpush_enabled'] ?? 0) === 1 && !empty($settings['webpush_subscription'])) {
+        $subArr = json_decode((string) $settings['webpush_subscription'], true);
+        $subEp = is_array($subArr) ? (string) ($subArr['endpoint'] ?? '') : '';
+        if ($subEp !== '') {
+            $subToken = domo_webpush_subscription_token($userId, $subEp);
+        }
+    }
+
     domo_json_ok([
         'settings' => $settings,
         'calendar_url' => $calendarUrl,
+        'webpush_sub_token' => $subToken,
+        'badge_count' => domo_count_user_open_today_tasks($pdo, $currentUser),
         'server_capabilities' => [
             'vapid_public_key' => $vapidCfg['public_key'],
             'vapid_configured' => $vapidCfg['configured'],
@@ -323,7 +334,16 @@ if ($method === 'POST') {
             ':uid' => $userId,
         ]);
 
-        domo_json_ok(['webpush_enabled' => $enabled]);
+        $subToken = null;
+        if ($enabled === 1 && is_array($sub) && !empty($sub['endpoint'])) {
+            $subToken = domo_webpush_subscription_token($userId, (string) $sub['endpoint']);
+        }
+
+        domo_json_ok([
+            'webpush_enabled' => $enabled,
+            'webpush_sub_token' => $subToken,
+            'badge_count' => domo_count_user_open_today_tasks($pdo, $currentUser),
+        ]);
     }
 
     if ($action === 'generate_vapid') {
@@ -427,6 +447,27 @@ if ($method === 'POST') {
         $title = 'Test Notifica Domo';
         $message = 'Questo e un messaggio di verifica inviato dal tuo account Domo (' . domo_format_datetime(domo_now()) . ').';
 
+        if ($channel === 'webpush') {
+            $testPayload = domo_build_webpush_payload($pdo, $currentUser, [
+                'domain' => 'test',
+                'ref_id' => 0,
+                'title' => '🔔 ' . $title,
+                'message' => 'Notifiche sonore, vibrazione e azioni rapide attive! (' . date('H:i') . ')',
+                'priority' => 'urgent',
+                'url' => './index.php?page=settings&tab=notifications',
+            ]);
+            $res = domo_dispatch_webpush($settings['webpush_subscription'] ?? null, $testPayload, $userId);
+            if (!$res['ok'] && empty($settings['webpush_subscription'])) {
+                domo_json_error('Invio test fallito: ' . $res['error'], 422);
+            }
+            domo_json_ok([
+                'sent' => true,
+                'server_push_ok' => $res['ok'],
+                'push_warning' => $res['ok'] ? '' : $res['error'],
+                'preview_payload' => $testPayload,
+            ]);
+        }
+
         $res = match ($channel) {
             'email' => domo_dispatch_email(
                 (string) ($settings['email_address'] ?: $currentUser['email']),
@@ -439,7 +480,6 @@ if ($method === 'POST') {
                 "🏠 {$title}\n{$message}"
             ),
             'whatsapp' => domo_dispatch_whatsapp($settings, "[Domo] {$title}", $message),
-            'webpush' => domo_dispatch_webpush($settings['webpush_subscription'] ?? null),
             default => ['ok' => false, 'error' => 'Canale di test non valido.'],
         };
 

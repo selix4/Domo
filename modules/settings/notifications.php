@@ -55,6 +55,9 @@ declare(strict_types=1);
                         <span class="badge badge-neutral" id="vapidStatusBadge">Verifica...</span>
                     </div>
                     <p class="muted" id="webPushStatus" style="font-size:0.82rem;margin-top:0.15rem;">Verifica supporto browser...</p>
+                    <a class="help-link-inline" href="<?= domo_e(domo_url('index.php?page=help#notifiche-suono')) ?>" target="_blank" rel="noopener noreferrer" style="margin-top:0.2rem;font-size:0.8rem;">
+                        <?= domo_icon('help') ?> Come personalizzare suono e pop-up su Android e iPhone &#8599;
+                    </a>
                 </div>
                 <div class="toolbar-group">
                     <button type="button" class="btn btn-soft btn-sm" id="btnEnableWebPush">Attiva dispositivo</button>
@@ -274,6 +277,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
+            if (res.webpush_sub_token && window.DomoPush) {
+                window.DomoPush.persistSubToken(res.webpush_sub_token);
+            }
+            if (typeof res.badge_count === 'number' && window.DomoPush) {
+                window.DomoPush.applyAppBadge(res.badge_count);
+            }
+
             if (Number(s.webpush_enabled) === 1 && s.webpush_subscription) {
                 wpStatus.textContent = 'Web Push attivo su questo account.';
                 btnDis.hidden = false;
@@ -358,8 +368,23 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (ch !== 'webpush') {
                     await saveNotifications(false);
                 }
-                await Domo.api('api/notifications.php', { method: 'POST', body: { action: 'test_channel', channel: ch } });
-                Domo.toast(`Impostazioni salvate e notifica di test inviata su ${ch}!`, 'success');
+                const testRes = await Domo.api('api/notifications.php', { method: 'POST', body: { action: 'test_channel', channel: ch } });
+                if (ch === 'webpush') {
+                    if (testRes && testRes.server_push_ok) {
+                        Domo.toast('Notifica Web Push inviata! Controlla il banner sullo smartphone (vibrazione e azioni rapide).', 'success', 4800);
+                    } else if (testRes && testRes.preview_payload && window.DomoPush) {
+                        const shown = await window.DomoPush.showLocalRichNotification(testRes.preview_payload);
+                        if (shown) {
+                            Domo.toast('Notifica di test mostrata tramite Service Worker locale (canale Android registrato).', 'success', 4800);
+                        } else {
+                            Domo.toast(testRes.push_warning || 'Attiva prima i permessi notifiche del browser.', 'warning', 5000);
+                        }
+                    } else {
+                        Domo.toast('Test Web Push inviato.', 'success');
+                    }
+                } else {
+                    Domo.toast(`Impostazioni salvate e notifica di test inviata su ${ch}!`, 'success');
+                }
                 loadNotifications();
             } catch (err) {
                 Domo.toast(err.message, 'danger');

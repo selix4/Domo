@@ -557,10 +557,50 @@
         obs.observe(root, { childList: true, subtree: true });
     }
 
+    // ------------------------------------------------------------------------
+    // Aggiornamento automatico App Badge (icona schermata Home PWA Android/iOS)
+    // ------------------------------------------------------------------------
+    async function syncAppBadge() {
+        if (typeof navigator.setAppBadge !== 'function' && typeof navigator.clearAppBadge !== 'function') {
+            return;
+        }
+        try {
+            const res = await api('api/notification_action.php?action=badge_count');
+            const n = Number((res && res.badge_count) || 0);
+            if (n > 0 && typeof navigator.setAppBadge === 'function') {
+                await navigator.setAppBadge(Math.round(n));
+            } else if (typeof navigator.clearAppBadge === 'function') {
+                await navigator.clearAppBadge();
+            }
+        } catch (e) {}
+    }
+
+    function initAppBadgeSync() {
+        if (document.body && document.body.classList.contains('app-body')) {
+            syncAppBadge();
+            window.addEventListener('domo:timer-completed', syncAppBadge);
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.addEventListener('message', (ev) => {
+                    const msg = ev.data || {};
+                    if (msg.type === 'DOMO_PUSH_ACTION_DONE') {
+                        if (msg.message) {
+                            toast(msg.message, 'success');
+                        }
+                        syncAppBadge();
+                    }
+                });
+            }
+        }
+    }
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', initResponsiveTables);
+        document.addEventListener('DOMContentLoaded', () => {
+            initResponsiveTables();
+            initAppBadgeSync();
+        });
     } else {
         initResponsiveTables();
+        initAppBadgeSync();
     }
 
     window.Domo = {
@@ -575,5 +615,6 @@
         openQuickLookup,
         openAttachmentsModal,
         annotateResponsiveTable,
+        syncAppBadge,
     };
 })();

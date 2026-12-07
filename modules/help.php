@@ -13,7 +13,7 @@ declare(strict_types=1);
             <h2>Guida &amp; Aiuto di Domo</h2>
             <p class="muted" style="font-size:0.88rem;">Istruzioni pratiche passo-passo per configurare AI, notifiche, calendario, spesa offline, casa e temi.</p>
         </div>
-        <input type="search" id="helpSearchInput" class="input-inline" style="min-width:240px;" placeholder="Cerca nelle guide (es. Telegram, Gemini, Cron, .ics)...">
+        <input type="search" id="helpSearchInput" class="input-inline" style="min-width:240px;" placeholder="Cerca nelle guide (es. Telegram, Suono Android, iPhone, Cron, .ics)...">
     </div>
 
     <div class="pill-bar" style="margin-top:0.85rem;">
@@ -115,6 +115,31 @@ declare(strict_types=1);
                 <p class="muted" style="font-size:0.84rem;">
                     <strong>Consiglio pratico:</strong> in alternativa al Web Push puoi attivare <strong>Telegram (punto A qui sopra)</strong>, che funziona subito su qualunque telefono in 2 minuti.
                 </p>
+            </div>
+
+            <div class="lookup-result stack-sm" id="notifiche-suono" style="margin-top:0;border-left:4px solid var(--domo-accent-primary);">
+                <strong>🔔 Notifiche Sonore su Smartphone (Android e iPhone) — Suoneria dedicata, Vibrazione e Azioni Rapide</strong>
+                <p style="font-size:0.86rem;">
+                    <strong>PWA vs App Nativa:</strong> <em>non serve installare un'app da Google Play o App Store</em> per ricevere avvisi sonori. La PWA di Domo utilizza il <strong>suono di notifica di sistema</strong> dello smartphone anche ad <strong>app chiusa o schermo spento</strong>, con pattern di vibrazione distintivo (più intenso per terapie animali e scadenze critiche), badge numerico sull'icona Home e pulsanti rapidi (<strong>✓ Segna fatto / Somministrato</strong> e <strong>⏰ Rimanda 30 min</strong>) eseguibili direttamente dalla tendina notifiche.
+                </p>
+
+                <div style="margin-top:0.25rem;">
+                    <strong>Procedura su Android (Suoneria personalizzata dedicata a Domo):</strong>
+                    <ol>
+                        <li>Apri Domo con <strong>Google Chrome</strong>, tocca il menu <code>⋮</code> e scegli <strong>Installa app / Aggiungi a schermata Home</strong> (non salvarla come semplice segnalibro). Poi vai in <a href="<?= domo_e(domo_url('index.php?page=settings&tab=notifications')) ?>">Impostazioni → Alert &amp; Notifiche</a> e premi <strong>Attiva dispositivo</strong> nella sezione Web Push.</li>
+                        <li>Premi <strong>Invia test</strong> per ricevere la prima notifica e registrare automaticamente il canale di notifica di Domo su Android.</li>
+                        <li>Torna alla schermata Home, <strong>tieni premuto sull'icona di Domo</strong> → tocca <strong><code>(i)</code> Informazioni app</strong> → <strong>Notifiche</strong> → tocca il canale notifiche del sito → <strong>Suono</strong> e scegli una suoneria dedicata (es. più forte o ben riconoscibile rispetto alle chat), impostando l'importanza su <strong>Urgente / Pop-up su schermo</strong>.</li>
+                    </ol>
+                </div>
+
+                <div style="margin-top:0.25rem;">
+                    <strong>Procedura su iPhone / iPad (iOS 16.4+):</strong>
+                    <ol>
+                        <li>Apri Domo in <strong>Safari</strong>, tocca l'icona <strong>Condividi</strong> (quadrato con freccia verso l'alto) e seleziona <strong>Aggiungi alla schermata Home</strong>.</li>
+                        <li>Apri Domo <strong>toccando l'icona appena creata sulla schermata Home</strong> (non dalla normale scheda di Safari) e attiva le notifiche Push in <a href="<?= domo_e(domo_url('index.php?page=settings&tab=notifications')) ?>">Impostazioni → Alert &amp; Notifiche</a>.</li>
+                        <li>Per personalizzare volume, suoni, badge sull'icona e stile banner vai in <strong>Impostazioni iOS → Notifiche → Domo</strong>.</li>
+                    </ol>
+                </div>
             </div>
 
             <div class="lookup-result stack-sm" style="margin-top:0;">
@@ -266,10 +291,12 @@ document.addEventListener('DOMContentLoaded', () => {
         const hash = (window.location.hash || '').replace(/^#/, '');
         if (!hash) return;
         const target = document.getElementById(hash);
-        if (target && target.tagName === 'DETAILS') {
-            accordions.forEach((d) => { d.open = (d === target); });
-            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (!target) return;
+        const accordion = target.tagName === 'DETAILS' ? target : target.closest('details.help-accordion');
+        if (accordion) {
+            accordions.forEach((d) => { d.open = (d === accordion); });
         }
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     openHashSection();

@@ -1,6 +1,8 @@
-/* Domo - Service Worker PWA v20 (Asset 100% locali + Calendario Interattivo Drag&Drop + Orari & Attivita Casa + Timer + Dashboard Bento + 5 Temi + Avatar + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v20';
-const DOMO_DATA_CACHE = 'domo-data-v20';
+/* Domo - Service Worker PWA v21 (Asset 100% locali + Web Push Interattive con Azioni Rapide, Vibrazione e App Badge + Calendario Drag&Drop) */
+const DOMO_STATIC_CACHE = 'domo-static-v21';
+const DOMO_DATA_CACHE = 'domo-data-v21';
+const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
+const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
@@ -9,6 +11,7 @@ const STATIC_ASSETS = [
     './assets/js/calendar-view.js',
     './assets/js/timers.js',
     './assets/js/avatars.js',
+    './assets/js/push.js',
     './assets/js/offline-queue.js',
     './assets/js/barcode-scanner.js',
     './assets/js/product-search.js',
@@ -16,6 +19,7 @@ const STATIC_ASSETS = [
     './assets/icon.svg',
     './assets/icons/favicon.svg',
     './assets/icons/favicon.ico',
+    './assets/icons/badge-mono.svg',
     './assets/icons/icon-192.png',
     './assets/icons/icon-512.png',
     './assets/icons/apple-touch-icon.png',
@@ -36,7 +40,7 @@ self.addEventListener('install', (event) => {
 });
 
 self.addEventListener('activate', (event) => {
-    const allowed = [DOMO_STATIC_CACHE, DOMO_DATA_CACHE];
+    const allowed = [DOMO_STATIC_CACHE, DOMO_DATA_CACHE, DOMO_PUSH_META_CACHE];
     event.waitUntil(
         caches.keys()
             .then((keys) => Promise.all(keys.filter((k) => !allowed.includes(k)).map((k) => caches.delete(k))))
@@ -121,48 +125,231 @@ self.addEventListener('fetch', (event) => {
     );
 });
 
-// Gestione notifiche Web Push (Modulo H)
-self.addEventListener('push', (event) => {
-    let payload = {
+// ----------------------------------------------------------------------------
+// Gestione notifiche Web Push Potenziate (Prompt 19: Vibrazione, Badge, Azioni Rapide)
+// ----------------------------------------------------------------------------
+async function domoApplyAppBadge(count) {
+    try {
+        if (typeof self.navigator === 'undefined') return;
+        const num = Number(count);
+        if (!Number.isFinite(num)) return;
+        if (num > 0 && typeof self.navigator.setAppBadge === 'function') {
+            await self.navigator.setAppBadge(Math.round(num));
+        } else if (num <= 0 && typeof self.navigator.clearAppBadge === 'function') {
+            await self.navigator.clearAppBadge();
+        }
+    } catch (e) {}
+}
+
+async function domoSavePushMeta(meta) {
+    try {
+        const cache = await caches.open(DOMO_PUSH_META_CACHE);
+        await cache.put(
+            DOMO_PUSH_META_KEY,
+            new Response(JSON.stringify(meta || {}), { headers: { 'Content-Type': 'application/json' } })
+        );
+    } catch (e) {}
+}
+
+async function domoReadPushMeta() {
+    try {
+        const cache = await caches.open(DOMO_PUSH_META_CACHE);
+        const res = await cache.match(DOMO_PUSH_META_KEY);
+        if (!res) return {};
+        const parsed = await res.json();
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+async function domoShowRichNotification(rawPayload) {
+    const defaults = {
         title: 'Domo',
         body: 'Hai un nuovo promemoria per la casa.',
-        url: './index.php'
+        icon: './assets/icons/icon-192.png',
+        badge: './assets/icons/badge-mono.svg',
+        vibrate: [200, 100, 200],
+        tag: 'domo-reminder',
+        renotify: true,
+        requireInteraction: false,
+        actions: [],
+        data: { url: './index.php?page=dashboard' },
     };
 
-    if (event.data) {
-        try {
-            const parsed = event.data.json();
-            payload = Object.assign(payload, parsed);
-        } catch (e) {
-            payload.body = event.data.text() || payload.body;
-        }
+    const p = Object.assign({}, defaults, rawPayload || {});
+    const data = Object.assign({ url: p.url || './index.php?page=dashboard' }, p.data || {});
+    const actions = Array.isArray(p.actions) ? p.actions.slice(0, 2) : [];
+
+    const options = {
+        body: p.body || defaults.body,
+        icon: p.icon || defaults.icon,
+        badge: p.badge || defaults.badge,
+        vibrate: Array.isArray(p.vibrate) ? p.vibrate : defaults.vibrate,
+        tag: p.tag || defaults.tag,
+        renotify: p.renotify !== false,
+        requireInteraction: Boolean(p.requireInteraction),
+        timestamp: p.timestamp || Date.now(),
+        data,
+    };
+
+    if (actions.length > 0) {
+        options.actions = actions;
     }
 
-    event.waitUntil(
-        self.registration.showNotification(payload.title, {
-            body: payload.body,
-            icon: './assets/icons/icon-192.png',
-            badge: './assets/icons/icon-192.png',
-            data: { url: payload.url || './index.php' }
-        })
-    );
+    if (data && typeof data.badge_count === 'number') {
+        await domoApplyAppBadge(data.badge_count);
+    }
+
+    return self.registration.showNotification(p.title || 'Domo', options);
+}
+
+self.addEventListener('message', (event) => {
+    const msg = event.data || {};
+    if (msg.type === 'DOMO_SAVE_SUB_TOKEN') {
+        event.waitUntil(domoSavePushMeta({ sub_token: msg.sub_token || '' }));
+    } else if (msg.type === 'DOMO_CLEAR_SUB_TOKEN') {
+        event.waitUntil(domoSavePushMeta({ sub_token: '' }));
+    } else if (msg.type === 'DOMO_SET_BADGE') {
+        event.waitUntil(domoApplyAppBadge(msg.badge_count));
+    } else if (msg.type === 'DOMO_SHOW_NOTIFICATION' && msg.payload) {
+        event.waitUntil(domoShowRichNotification(msg.payload));
+    }
 });
 
-self.addEventListener('notificationclick', (event) => {
-    event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) || './index.php';
+self.addEventListener('push', (event) => {
+    event.waitUntil((async () => {
+        let payload = null;
 
-    event.waitUntil(
-        self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
-            for (const client of clients) {
-                if ('focus' in client) {
-                    client.navigate(targetUrl);
-                    return client.focus();
+        if (event.data) {
+            try {
+                const parsed = event.data.json();
+                if (parsed && typeof parsed === 'object') {
+                    payload = parsed;
+                }
+            } catch (e) {
+                const txt = event.data.text();
+                if (txt) {
+                    payload = { title: 'Domo', body: txt };
                 }
             }
-            if (self.clients.openWindow) {
-                return self.clients.openWindow(targetUrl);
+        }
+
+        // Se arriva un tickle push senza payload cifrato, recupera l'ultimo payload ricco dal server tramite sub_token HMAC
+        if (!payload) {
+            const meta = await domoReadPushMeta();
+            if (meta && meta.sub_token) {
+                try {
+                    const resp = await fetch(
+                        `./api/notification_action.php?action=latest_push&sub_token=${encodeURIComponent(meta.sub_token)}`,
+                        { cache: 'no-store' }
+                    );
+                    if (resp.ok) {
+                        const json = await resp.json();
+                        if (json && json.ok && json.payload) {
+                            payload = json.payload;
+                        } else if (json && json.ok && typeof json.badge_count === 'number') {
+                            await domoApplyAppBadge(json.badge_count);
+                        }
+                    }
+                } catch (err) {}
             }
-        })
-    );
+        }
+
+        return domoShowRichNotification(payload || {
+            title: 'Domo · Promemoria Casa',
+            body: 'Hai nuove attivita o scadenze in programma oggi.',
+            data: { url: './index.php?page=dashboard' },
+        });
+    })());
+});
+
+async function domoFocusOrOpenUrl(targetUrl) {
+    const resolvedUrl = new URL(targetUrl || './index.php?page=dashboard', self.registration.scope).href;
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+        if ('focus' in client) {
+            try {
+                if (typeof client.navigate === 'function') {
+                    await client.navigate(resolvedUrl);
+                }
+            } catch (e) {}
+            return client.focus();
+        }
+    }
+    if (self.clients.openWindow) {
+        return self.clients.openWindow(resolvedUrl);
+    }
+    return null;
+}
+
+self.addEventListener('notificationclick', (event) => {
+    const notif = event.notification;
+    const action = event.action || '';
+    const data = (notif && notif.data) || {};
+    const targetUrl = data.url || './index.php?page=dashboard';
+
+    notif.close();
+
+    // Azioni rapide dalla tendina notifiche (complete / snooze) senza aprire tutta l'app
+    if ((action === 'complete' || action === 'snooze') && data.action_token) {
+        event.waitUntil((async () => {
+            const actionUrl = data.action_url || './api/notification_action.php';
+            try {
+                const resp = await fetch(actionUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Accept: 'application/json',
+                    },
+                    body: JSON.stringify({
+                        action,
+                        token: data.action_token,
+                        minutes: 30,
+                    }),
+                });
+                const json = await resp.json().catch(() => null);
+
+                if (resp.ok && json && json.ok) {
+                    if (typeof json.badge_count === 'number') {
+                        await domoApplyAppBadge(json.badge_count);
+                    }
+
+                    // Notifica eventuali schede PWA gia aperte per aggiornare l'interfaccia
+                    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+                    clients.forEach((c) => {
+                        try {
+                            c.postMessage({
+                                type: 'DOMO_PUSH_ACTION_DONE',
+                                action,
+                                domain: data.domain || '',
+                                badge_count: json.badge_count,
+                                message: json.message || '',
+                            });
+                        } catch (e) {}
+                    });
+
+                    // Per "Segna fatto" mostra una breve conferma discreta; per "Rimanda 30 min" chiude semplicemente
+                    if (action === 'complete' && json.message) {
+                        await self.registration.showNotification('Domo · Fatto ✓', {
+                            body: json.message,
+                            icon: './assets/icons/icon-192.png',
+                            badge: './assets/icons/badge-mono.svg',
+                            tag: 'domo-action-done',
+                            silent: true,
+                            data: { url: targetUrl },
+                        });
+                    }
+                    return;
+                }
+            } catch (e) {}
+
+            // Fallback: se la chiamata in background fallisce (es. offline), apre la pagina pertinente
+            return domoFocusOrOpenUrl(targetUrl);
+        })());
+        return;
+    }
+
+    // Tocco sul corpo principale della notifica: apre o porta in primo piano la PWA sull'URL specifico
+    event.waitUntil(domoFocusOrOpenUrl(targetUrl));
 });

@@ -14,6 +14,7 @@ declare(strict_types=1);
  */
 
 require_once dirname(__DIR__) . '/includes/helpers.php';
+require_once dirname(__DIR__) . '/includes/webpush_helpers.php';
 
 /**
  * Effettua HTTP POST JSON/form (compatibile con Aruba cURL / allow_url_fopen).
@@ -264,13 +265,15 @@ function domo_dispatch_whatsapp(array $settings, string $title, string $message)
 }
 
 /**
- * Dispatcher Web Push leggero (richiede endpoint sottoscrizione salvato dal browser e VAPID).
- * Nota: la cifratura payload RFC 8291 richiede openssl/lib dedicata; qui esegue un tickle push
- * autenticato/compatibile quando configurato e traccia l'esito nei log.
+ * Dispatcher Web Push potenziato (Prompt 19):
+ * - Accoda il payload JSON ricco (titolo, corpo, vibrazione, badge, tag, azioni rapide firmate HMAC) in webpush_pending
+ * - Firma l'header VAPID ES256 (RFC 8292) nativamente via PHP OpenSSL (zero dipendenze esterne)
+ * - Imposta Urgency (high/normal) e TTL per consegna affidabile su Android Chrome, Firefox e iOS Safari PWA.
  *
+ * @param array<string, mixed>|null $payload
  * @return array{ok: bool, error: string}
  */
-function domo_dispatch_webpush(?string $subscriptionJson): array
+function domo_dispatch_webpush(?string $subscriptionJson, ?array $payload = null, int $userId = 0): array
 {
     if ($subscriptionJson === null || trim($subscriptionJson) === '') {
         return ['ok' => false, 'error' => 'Nessun dispositivo Web Push sottoscritto per questo utente.'];
@@ -286,14 +289,30 @@ function domo_dispatch_webpush(?string $subscriptionJson): array
         return ['ok' => false, 'error' => 'Chiavi VAPID non configurate (generale in 1 clic da Impostazioni -> Alert & Notifiche oppure in config/config.php).'];
     }
 
-    // Invio push tickle (il Service Worker sw.js mostra comunque la notifica di default di Domo)
-    $res = domo_notify_http_request('POST', $endpoint, '', [
+    if ($payload !== null && $userId > 0) {
+        domo_webpush_enqueue_payload(domo_db(), $userId, $payload);
+    }
+
+    $isUrgent = is_array($payload) && (($payload['data']['priority'] ?? '') === 'urgent');
+    $headers = [
         'TTL: 3600',
+        'Urgency: ' . ($isUrgent ? 'high' : 'normal'),
         'Content-Length: 0',
-    ]);
+    ];
+    $vapidHeaders = domo_vapid_auth_headers(
+        $endpoint,
+        $vapidCfg['subject'],
+        $vapidCfg['public_key'],
+        $vapidCfg['private_key']
+    );
+    foreach ($vapidHeaders as $vh) {
+        $headers[] = $vh;
+    }
+
+    $res = domo_notify_http_request('POST', $endpoint, '', $headers);
     return $res['ok']
         ? ['ok' => true, 'error' => '']
-        : ['ok' => false, 'error' => 'Web Push endpoint ha risposto ' . ($res['error'] ?: 'errore') . ' (per payload cifrati installare minishlink/web-push).'];
+        : ['ok' => false, 'error' => 'Web Push endpoint ha risposto ' . ($res['error'] ?: 'errore') . '.'];
 }
 
 // ============================================================================
@@ -327,6 +346,7 @@ if (!$isCli) {
 
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
+domo_ensure_webpush_schema($pdo);
 $today = date('Y-m-d');
 $nowTime = date('H:i:s');
 
@@ -507,6 +527,8 @@ foreach ($userRows as $row) {
                     'key' => 'pantry_exp:' . $pi['id'] . ':' . $pi['expiry_date'],
                     'title' => 'Scadenza dispensa: ' . $pi['custom_name'],
                     'message' => 'Ubicazione: ' . $pi['location'] . ' · Scadenza: ' . domo_format_date((string) $pi['expiry_date']),
+                    'priority' => ((string) $pi['expiry_date'] <= $today) ? 'urgent' : 'normal',
+                    'url' => './index.php?page=pantry',
                 ];
             }
             if ((int) $row['notify_pantry_low_stock'] === 1 && (float) $pi['min_threshold'] > 0 && (float) $pi['quantity'] <= (float) $pi['min_threshold']) {
@@ -516,6 +538,8 @@ foreach ($userRows as $row) {
                     'key' => 'pantry_low:' . $pi['id'],
                     'title' => 'Scorta bassa: ' . $pi['custom_name'],
                     'message' => 'Quantita attuale: ' . domo_format_qty($pi['quantity']) . ' ' . $pi['unit'] . ' (soglia ' . domo_format_qty($pi['min_threshold']) . ')',
+                    'priority' => 'normal',
+                    'url' => './index.php?page=pantry',
                 ];
             }
         }
@@ -546,6 +570,8 @@ foreach ($userRows as $row) {
                     'key' => 'cleaning:' . $c['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
                     'title' => $titlePrefix . $c['title'],
                     'message' => implode(' · ', $msgParts),
+                    'priority' => ($dueDate < $today) ? 'urgent' : 'normal',
+                    'url' => './index.php?page=cleaning',
                 ];
             }
         }
@@ -565,6 +591,8 @@ foreach ($userRows as $row) {
                     'key' => 'maint:' . $m['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
                     'title' => 'Manutenzione casa: ' . $m['title'],
                     'message' => 'Categoria: ' . $m['category'] . ' · Scadenza: ' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : ''),
+                    'priority' => ($dueDate < $today) ? 'urgent' : 'normal',
+                    'url' => './index.php?page=maintenance',
                 ];
             }
         }
@@ -584,6 +612,8 @@ foreach ($userRows as $row) {
                     'key' => 'pet:' . $p['id'] . ':' . $dueDay . ($dueTime ? ':' . $dueTime : ''),
                     'title' => 'Animali (' . $p['pet_name'] . '): ' . $p['title'],
                     'message' => 'Quando: ' . domo_format_datetime((string) $p['next_due_at']) . ($p['dosage_or_notes'] ? ' · ' . $p['dosage_or_notes'] : ''),
+                    'priority' => 'urgent',
+                    'url' => './index.php?page=pets&pet_id=' . (int) $p['pet_id'] . '&only_due=1#calendario-cure',
                 ];
             }
         }
@@ -603,10 +633,16 @@ foreach ($userRows as $row) {
                     'key' => 'garden:' . $g['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
                     'title' => 'Giardino: ' . $g['title'],
                     'message' => 'Zona/Pianta: ' . $g['zone_or_plant'] . ' · Data: ' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : ''),
+                    'priority' => ($dueDate < $today) ? 'urgent' : 'normal',
+                    'url' => './index.php?page=garden',
                 ];
             }
         }
     }
+
+    $userBadgeCount = in_array('webpush', $channels, true)
+        ? domo_count_user_open_today_tasks($pdo, $userObj)
+        : 0;
 
     foreach ($events as $ev) {
         foreach ($channels as $ch) {
@@ -615,21 +651,25 @@ foreach ($userRows as $row) {
                 continue;
             }
 
-            $res = match ($ch) {
-                'email' => domo_dispatch_email(
-                    (string) ($row['email_address'] ?: $row['email']),
-                    '[Domo] ' . $ev['title'],
-                    $ev['title'] . "\n\n" . $ev['message']
-                ),
-                'telegram' => domo_dispatch_telegram(
-                    (string) ($row['telegram_bot_token'] ?? ''),
-                    (string) ($row['telegram_chat_id'] ?? ''),
-                    "🏠 Domo\n" . $ev['title'] . "\n" . $ev['message']
-                ),
-                'whatsapp' => domo_dispatch_whatsapp($row, '[Domo] ' . $ev['title'], $ev['message']),
-                'webpush' => domo_dispatch_webpush($row['webpush_subscription'] ?? null),
-                default => ['ok' => false, 'error' => 'Canale sconosciuto'],
-            };
+            if ($ch === 'webpush') {
+                $wpPayload = domo_build_webpush_payload($pdo, $userObj, $ev + ['badge_count' => $userBadgeCount]);
+                $res = domo_dispatch_webpush($row['webpush_subscription'] ?? null, $wpPayload, $userId);
+            } else {
+                $res = match ($ch) {
+                    'email' => domo_dispatch_email(
+                        (string) ($row['email_address'] ?: $row['email']),
+                        '[Domo] ' . $ev['title'],
+                        $ev['title'] . "\n\n" . $ev['message']
+                    ),
+                    'telegram' => domo_dispatch_telegram(
+                        (string) ($row['telegram_bot_token'] ?? ''),
+                        (string) ($row['telegram_chat_id'] ?? ''),
+                        "🏠 Domo\n" . $ev['title'] . "\n" . $ev['message']
+                    ),
+                    'whatsapp' => domo_dispatch_whatsapp($row, '[Domo] ' . $ev['title'], $ev['message']),
+                    default => ['ok' => false, 'error' => 'Canale sconosciuto'],
+                };
+            }
 
             domo_record_notification_log(
                 $pdo,
@@ -652,6 +692,53 @@ foreach ($userRows as $row) {
             }
         }
     }
+}
+
+// 6. Rinvii posticipati da notifica ("Rimanda 30 min") giunti a scadenza
+try {
+    $nowFull = domo_now();
+    $snzStmt = $pdo->prepare(
+        'SELECT sn.*, u.role, ns.webpush_enabled, ns.webpush_subscription, ns.quiet_hours_start, ns.quiet_hours_end
+         FROM webpush_snoozes sn
+         INNER JOIN users u ON u.id = sn.user_id
+         INNER JOIN notification_settings ns ON ns.user_id = sn.user_id
+         WHERE sn.sent = 0 AND sn.remind_at <= :now AND u.is_active = 1
+         ORDER BY sn.remind_at ASC
+         LIMIT 50'
+    );
+    $snzStmt->execute([':now' => $nowFull]);
+    foreach ($snzStmt->fetchAll() as $sn) {
+        $snUid = (int) $sn['user_id'];
+        if ((int) $sn['webpush_enabled'] !== 1 || empty($sn['webpush_subscription'])) {
+            $pdo->prepare('UPDATE webpush_snoozes SET sent = 1 WHERE id = :id')->execute([':id' => (int) $sn['id']]);
+            continue;
+        }
+        if (domo_in_quiet_hours($sn['quiet_hours_start'] ?: null, $sn['quiet_hours_end'] ?: null, $nowTime)) {
+            continue;
+        }
+        $snUser = ['id' => $snUid, 'role' => (string) $sn['role']];
+        $snTitle = str_starts_with((string) $sn['title'], '⏰') ? (string) $sn['title'] : ('⏰ Promemoria: ' . $sn['title']);
+        $snPayload = domo_build_webpush_payload($pdo, $snUser, [
+            'domain' => (string) $sn['domain'],
+            'ref_id' => (int) $sn['ref_id'],
+            'title' => $snTitle,
+            'message' => (string) $sn['message'],
+            'priority' => (string) $sn['priority'],
+            'url' => (string) $sn['url'],
+        ]);
+        $snRes = domo_dispatch_webpush((string) $sn['webpush_subscription'], $snPayload, $snUid);
+        $pdo->prepare('UPDATE webpush_snoozes SET sent = 1 WHERE id = :id')->execute([':id' => (int) $sn['id']]);
+        if ($snRes['ok']) {
+            $stats['sent']++;
+        } else {
+            $stats['failed']++;
+        }
+    }
+
+    $cutoffSnz = date('Y-m-d H:i:s', time() - 7 * 86400);
+    $pdo->prepare('DELETE FROM webpush_snoozes WHERE sent = 1 AND created_at < :c')->execute([':c' => $cutoffSnz]);
+} catch (Throwable $e) {
+    error_log('[Domo Cron Snoozes] ' . $e->getMessage());
 }
 
 // Manutenzione leggera automatica dei log (compatibile sia con MySQL sia con SQLite):
