@@ -25,16 +25,17 @@ $zones = ['Giardino', 'Orto', 'Terrazzo / Balcone', 'Prato', 'Siepe / Alberi', '
             </select>
         </div>
 
-        <?php if ($canOperate): ?>
-            <div class="toolbar-group">
+        <div class="toolbar-group">
+            <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=calendar&domains=garden')) ?>">&#128197; Calendario</a>
+            <?php if ($canOperate): ?>
                 <button type="button" class="btn btn-primary btn-sm" id="btnNewGarden">
                     <?= domo_icon('plus') ?> Nuova attivita verde
                 </button>
                 <?php if ($aiEnabled): ?>
                     <button type="button" class="btn btn-ai btn-sm" id="btnAiGardenTips">&#10024; Lavori del mese</button>
                 <?php endif; ?>
-            </div>
-        <?php endif; ?>
+            <?php endif; ?>
+        </div>
     </div>
 </section>
 

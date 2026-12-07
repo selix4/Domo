@@ -185,6 +185,7 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
                         'shopping' => 'cart',
                         'pantry' => 'box',
                         'cleaning' => 'sparkles',
+                        'calendar' => 'calendar',
                         'maintenance' => 'wrench',
                         'pets' => 'paw',
                         'garden' => 'leaf',

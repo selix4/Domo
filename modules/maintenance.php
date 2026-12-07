@@ -34,6 +34,7 @@ $categories = ['Impianti e Caldaia', 'Filtri e Elettrodomestici', 'Auto e Revisi
                     <option value="<?= domo_e($r) ?>"><?= domo_e($r) ?></option>
                 <?php endforeach; ?>
             </select>
+            <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=calendar&domains=maintenance')) ?>">&#128197; Calendario</a>
             <?php if ($canOperate): ?>
                 <button type="button" class="btn btn-primary btn-sm" id="btnNewMaint">
                     <?= domo_icon('plus') ?> Nuova scadenza

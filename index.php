@@ -41,6 +41,7 @@ $allowedPages = [
     'pantry' => ['title' => 'Dispensa e Scorte', 'file' => __DIR__ . '/modules/pantry.php'],
     'products' => ['title' => 'Catalogo Prodotti', 'file' => __DIR__ . '/modules/products.php'],
     'cleaning' => ['title' => 'Pulizie & Attivita Casa', 'file' => __DIR__ . '/modules/cleaning.php'],
+    'calendar' => ['title' => 'Calendario Casa', 'file' => __DIR__ . '/modules/calendar.php'],
     'maintenance' => ['title' => 'Manutenzioni Casa', 'file' => __DIR__ . '/modules/maintenance.php'],
     'pets' => ['title' => 'Animali Domestici', 'file' => __DIR__ . '/modules/pets.php'],
     'garden' => ['title' => 'Giardino e Piante', 'file' => __DIR__ . '/modules/garden.php'],
@@ -71,6 +72,10 @@ if (!isset($allowedPages[$currentPage])) {
 $isAuthorized = match ($currentPage) {
     'users' => domo_can_manage_users($currentUser),
     'help' => true,
+    'calendar' => domo_can_view('cleaning', $currentUser)
+        || domo_can_view('maintenance', $currentUser)
+        || domo_can_view('garden', $currentUser)
+        || domo_can_view('pets', $currentUser),
     default => domo_can_view($currentPage, $currentUser),
 };
 
@@ -151,7 +156,7 @@ document.getElementById('btnCloseHelpTab').addEventListener('click', () => {
 $extraStyles = [];
 $extraScripts = [];
 
-if ($currentPage === 'cleaning') {
+if ($currentPage === 'cleaning' || $currentPage === 'calendar') {
     if (is_file(__DIR__ . '/assets/css/calendar-view.css')) {
         $extraStyles[] = 'assets/css/calendar-view.css';
     }

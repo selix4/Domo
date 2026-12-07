@@ -353,6 +353,22 @@ function domo_visible_nav_modules(?array $user = null): array
         if (domo_permission_rank($level) >= 1) {
             $visible[$key] = $meta + ['level' => $level];
         }
+        // Inserisci la voce Calendario interattivo subito dopo Pulizie & Casa se l'utente puo vedere almeno un modulo pianificabile
+        if ($key === 'cleaning') {
+            $canAnySchedule = domo_can_view('cleaning', $user)
+                || domo_can_view('maintenance', $user)
+                || domo_can_view('garden', $user)
+                || domo_can_view('pets', $user);
+            if ($canAnySchedule) {
+                $visible['calendar'] = [
+                    'label' => 'Calendario',
+                    'icon' => 'calendar',
+                    'description' => 'Agenda interattiva stile Google Calendar con Drag & Drop',
+                    'page' => 'calendar',
+                    'level' => 'view',
+                ];
+            }
+        }
     }
 
     if (domo_can_manage_users($user)) {

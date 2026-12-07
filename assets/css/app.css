@@ -205,6 +205,10 @@ img, video, svg {
     max-width: 100%;
 }
 
+[hidden] {
+    display: none !important;
+}
+
 h1, h2, h3, h4 {
     margin: 0;
     font-family: var(--domo-font-heading);
@@ -502,6 +506,7 @@ code {
 .topbar-mod-badge.mod-maintenance { background: var(--mod-maintenance); color: var(--mod-maintenance-ink); }
 .topbar-mod-badge.mod-pets { background: var(--mod-pets); color: var(--mod-pets-ink); }
 .topbar-mod-badge.mod-garden { background: var(--mod-garden); color: var(--mod-garden-ink); }
+.topbar-mod-badge.mod-calendar { background: var(--domo-accent-primary); color: var(--domo-accent-primary-text); }
 
 .content-wrap {
     padding: 1.35rem;

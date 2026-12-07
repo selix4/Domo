@@ -487,6 +487,7 @@
                 renderToolbar();
                 renderStage();
             } catch (err) {
+                renderStage();
                 Domo.toast(err.message || 'Errore caricamento calendario', 'error');
             } finally {
                 state.loading = false;
@@ -831,8 +832,9 @@
                 : `${formatLongDate(ev.date)} · Tutto il giorno`;
 
             const stats = ev.time_stats || null;
-            const durLabel = stats && stats.count > 0
-                ? `${ev.duration_minutes} min (media reale: ${stats.avg_minutes} min su ${stats.count} esec.)`
+            const statsRuns = stats ? (Number(stats.runs_count || stats.count || 0)) : 0;
+            const durLabel = stats && statsRuns > 0
+                ? `${ev.duration_minutes} min (media reale: ${stats.avg_minutes} min su ${statsRuns} esec.)`
                 : `${ev.duration_minutes} min`;
 
             bodyEl.innerHTML = `
@@ -1349,8 +1351,9 @@
             }
         }, 60000);
 
-        // Primo render toolbar + caricamento
+        // Primo render immediato griglia + caricamento eventi
         renderToolbar();
+        renderStage();
         loadEvents();
 
         return {

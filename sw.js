@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v21 (Asset 100% locali + Web Push Interattive con Azioni Rapide, Vibrazione e App Badge + Calendario Drag&Drop) */
-const DOMO_STATIC_CACHE = 'domo-static-v21';
-const DOMO_DATA_CACHE = 'domo-data-v21';
+/* Domo - Service Worker PWA v22 (Asset 100% locali + Calendario dedicato + Web Push Interattive) */
+const DOMO_STATIC_CACHE = 'domo-static-v22';
+const DOMO_DATA_CACHE = 'domo-data-v22';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 

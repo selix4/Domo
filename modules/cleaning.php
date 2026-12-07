@@ -576,28 +576,37 @@ document.addEventListener('DOMContentLoaded', () => {
         if (listCard) listCard.hidden = isCal;
         if (calCard) calCard.hidden = !isCal;
 
-        if (isCal && calMount && window.DomoCalendar) {
-            if (!calendarInstance) {
-                calendarInstance = window.DomoCalendar.mount(calMount, {
-                    defaultDomains: ['cleaning'],
-                    onCreateSlot: ({ date, time }) => {
-                        if (!canOperate) {
-                            Domo.toast('Non disponi dei permessi per creare attivita.', 'info');
-                            return;
-                        }
-                        openForm(null, { next_due_at: date, due_time: time || '' });
-                    },
-                    onEditEvent: (evObj) => {
-                        if (evObj.domain === 'cleaning' && evObj.raw) {
-                            openForm(evObj.raw);
-                        } else if (evObj.page_url) {
-                            window.location.href = evObj.page_url;
-                        }
-                    },
-                    onDataChanged: () => load(),
-                });
-            } else {
-                calendarInstance.reload();
+        if (isCal && calMount) {
+            const mountNow = () => {
+                if (!window.DomoCalendar) return false;
+                if (!calendarInstance) {
+                    calendarInstance = window.DomoCalendar.mount(calMount, {
+                        defaultDomains: ['cleaning'],
+                        onCreateSlot: ({ date, time }) => {
+                            if (!canOperate) {
+                                Domo.toast('Non disponi dei permessi per creare attivita.', 'info');
+                                return;
+                            }
+                            openForm(null, { next_due_at: date, due_time: time || '' });
+                        },
+                        onEditEvent: (evObj) => {
+                            if (evObj.domain === 'cleaning' && evObj.raw) {
+                                openForm(evObj.raw);
+                            } else if (evObj.page_url) {
+                                window.location.href = evObj.page_url;
+                            }
+                        },
+                        onDataChanged: () => load(),
+                    });
+                } else {
+                    calendarInstance.reload();
+                }
+                return true;
+            };
+            if (!mountNow()) {
+                window.addEventListener('load', () => {
+                    if (currentMode === 'calendar') mountNow();
+                }, { once: true });
             }
         }
     }
