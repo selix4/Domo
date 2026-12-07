@@ -45,9 +45,9 @@ function domo_assignable_modules(): array
             'page' => 'products',
         ],
         'cleaning' => [
-            'label' => 'Pulizie',
+            'label' => 'Pulizie & Casa',
             'icon' => 'sparkles',
-            'description' => 'Turni ricorrenti e attivita per stanza',
+            'description' => 'Pulizie stanze, lavatrice, stendere, differenziata e faccende ricorrenti',
             'page' => 'cleaning',
         ],
         'maintenance' => [

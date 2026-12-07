@@ -8,6 +8,7 @@ declare(strict_types=1);
  */
 
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 require_once dirname(__DIR__) . '/includes/pet_activities.php';
 
 $today = date('Y-m-d');
@@ -51,16 +52,18 @@ $pantryTiles = [];
 $pantryPendingCount = 0;
 $pantrySubtitle = 'Nessun articolo in dispensa';
 
-$addCalendarEvent = static function (string $dateIso, string $domainKey, string $domainLabel, string $title, string $href) use (&$calendarEvents): void {
+$addCalendarEvent = static function (string $dateIso, string $domainKey, string $domainLabel, string $title, string $href, ?string $timeHm = null) use (&$calendarEvents): void {
     $d = substr(trim($dateIso), 0, 10);
     if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $d)) {
         return;
     }
+    $t = domo_normalize_time($timeHm);
     $calendarEvents[$d][] = [
         'domain_key' => $domainKey,
         'domain' => $domainLabel,
         'title' => $title,
         'href' => $href,
+        'time' => $t,
     ];
 };
 
@@ -192,36 +195,43 @@ $canOpGarden = domo_can_operate('garden', $currentUser);
 if ($canCleaning) {
     $cleanTimeStats = domo_get_task_time_stats($pdo, 'cleaning');
     $stmtClean = $pdo->prepare(
-        'SELECT id, title, room, next_due_at
+        'SELECT id, title, task_type, room, next_due_at, due_time
          FROM cleaning_tasks
          WHERE is_active = 1 AND next_due_at <= :limit_date
-         ORDER BY next_due_at ASC
-         LIMIT 10'
+         ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC
+         LIMIT 12'
     );
     $stmtClean->execute([':limit_date' => $in7Days]);
     foreach ($stmtClean->fetchAll() as $row) {
         $tid = (int) $row['id'];
         $st = $cleanTimeStats[$tid] ?? null;
+        $tType = trim((string) ($row['task_type'] ?? '')) ?: 'Pulizia stanza';
+        $tRoom = trim((string) ($row['room'] ?? ''));
+        $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
         $upcomingAgenda[] = [
             'task_id' => $tid,
             'can_timer' => $canOpCleaning,
             'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
             'date' => (string) $row['next_due_at'],
-            'domain' => 'Pulizie',
+            'time' => $tTime,
+            'task_type' => $tType,
+            'domain' => $tType !== 'Pulizia stanza' ? $tType : 'Pulizie',
             'domain_key' => 'cleaning',
             'title' => (string) $row['title'],
-            'meta' => (string) $row['room'],
+            'meta' => $tRoom !== '' ? $tRoom : 'Casa',
             'href' => domo_url('index.php?page=cleaning'),
         ];
     }
 
     $calClean = $pdo->prepare(
-        'SELECT title, next_due_at FROM cleaning_tasks
+        'SELECT title, task_type, next_due_at, due_time FROM cleaning_tasks
          WHERE is_active = 1 AND next_due_at BETWEEN :m_start AND :m_end'
     );
     $calClean->execute([':m_start' => $monthStart, ':m_end' => $monthEnd]);
     foreach ($calClean->fetchAll() as $row) {
-        $addCalendarEvent((string) $row['next_due_at'], 'cleaning', 'Pulizie', (string) $row['title'], domo_url('index.php?page=cleaning'));
+        $tType = trim((string) ($row['task_type'] ?? '')) ?: 'Pulizie';
+        $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
+        $addCalendarEvent((string) $row['next_due_at'], 'cleaning', $tType !== 'Pulizia stanza' ? $tType : 'Pulizie', (string) $row['title'], domo_url('index.php?page=cleaning'), $tTime);
     }
 }
 
@@ -229,21 +239,23 @@ if ($canCleaning) {
 if ($canMaintenance) {
     $maintTimeStats = domo_get_task_time_stats($pdo, 'maintenance');
     $stmtMaint = $pdo->prepare(
-        "SELECT id, title, category, due_date
+        "SELECT id, title, category, due_date, due_time
          FROM maintenance_items
          WHERE status = 'pending' AND due_date <= :limit_date
-         ORDER BY due_date ASC
+         ORDER BY due_date ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC
          LIMIT 10"
     );
     $stmtMaint->execute([':limit_date' => $in14Days]);
     foreach ($stmtMaint->fetchAll() as $row) {
         $tid = (int) $row['id'];
         $st = $maintTimeStats[$tid] ?? null;
+        $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
         $upcomingAgenda[] = [
             'task_id' => $tid,
             'can_timer' => $canOpMaint,
             'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
             'date' => (string) $row['due_date'],
+            'time' => $tTime,
             'domain' => 'Manutenzioni',
             'domain_key' => 'maintenance',
             'title' => (string) $row['title'],
@@ -253,12 +265,13 @@ if ($canMaintenance) {
     }
 
     $calMaint = $pdo->prepare(
-        "SELECT title, due_date FROM maintenance_items
+        "SELECT title, due_date, due_time FROM maintenance_items
          WHERE status = 'pending' AND due_date BETWEEN :m_start AND :m_end"
     );
     $calMaint->execute([':m_start' => $monthStart, ':m_end' => $monthEnd]);
     foreach ($calMaint->fetchAll() as $row) {
-        $addCalendarEvent((string) $row['due_date'], 'maintenance', 'Manutenzioni', (string) $row['title'], domo_url('index.php?page=maintenance'));
+        $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
+        $addCalendarEvent((string) $row['due_date'], 'maintenance', 'Manutenzioni', (string) $row['title'], domo_url('index.php?page=maintenance'), $tTime);
     }
 }
 
@@ -277,8 +290,10 @@ if ($canPets) {
     );
     $stmtPets->execute([':limit_dt' => $in7DaysDt]);
     foreach ($stmtPets->fetchAll() as $row) {
+        $pTime = domo_normalize_time(substr((string) $row['next_due_at'], 11, 5));
         $upcomingAgenda[] = [
             'date' => substr((string) $row['next_due_at'], 0, 10),
+            'time' => $pTime,
             'domain' => 'Animali',
             'domain_key' => 'pets',
             'title' => $row['pet_name'] . ': ' . $row['title'],
@@ -295,12 +310,14 @@ if ($canPets) {
     );
     $calPets->execute([':m_start' => $monthStart . ' 00:00:00', ':m_end' => $monthEndDt]);
     foreach ($calPets->fetchAll() as $row) {
+        $pTime = domo_normalize_time(substr((string) $row['next_due_at'], 11, 5));
         $addCalendarEvent(
             (string) $row['next_due_at'],
             'pets',
             'Animali',
             $row['pet_name'] . ': ' . $row['title'],
-            domo_url('index.php?page=pets&pet_id=' . (int) $row['pet_id'] . '&only_due=1#calendario-cure')
+            domo_url('index.php?page=pets&pet_id=' . (int) $row['pet_id'] . '&only_due=1#calendario-cure'),
+            $pTime
         );
     }
 }
@@ -309,21 +326,23 @@ if ($canPets) {
 if ($canGarden) {
     $gardenTimeStats = domo_get_task_time_stats($pdo, 'garden');
     $stmtGarden = $pdo->prepare(
-        'SELECT id, title, zone_or_plant, next_due_at
+        'SELECT id, title, zone_or_plant, next_due_at, due_time
          FROM garden_tasks
          WHERE is_active = 1 AND next_due_at <= :limit_date
-         ORDER BY next_due_at ASC
+         ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC
          LIMIT 10'
     );
     $stmtGarden->execute([':limit_date' => $in7Days]);
     foreach ($stmtGarden->fetchAll() as $row) {
         $tid = (int) $row['id'];
         $st = $gardenTimeStats[$tid] ?? null;
+        $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
         $upcomingAgenda[] = [
             'task_id' => $tid,
             'can_timer' => $canOpGarden,
             'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
             'date' => (string) $row['next_due_at'],
+            'time' => $tTime,
             'domain' => 'Giardino',
             'domain_key' => 'garden',
             'title' => (string) $row['title'],
@@ -333,18 +352,40 @@ if ($canGarden) {
     }
 
     $calGarden = $pdo->prepare(
-        'SELECT title, next_due_at FROM garden_tasks
+        'SELECT title, next_due_at, due_time FROM garden_tasks
          WHERE is_active = 1 AND next_due_at BETWEEN :m_start AND :m_end'
     );
     $calGarden->execute([':m_start' => $monthStart, ':m_end' => $monthEnd]);
     foreach ($calGarden->fetchAll() as $row) {
-        $addCalendarEvent((string) $row['next_due_at'], 'garden', 'Giardino', (string) $row['title'], domo_url('index.php?page=garden'));
+        $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
+        $addCalendarEvent((string) $row['next_due_at'], 'garden', 'Giardino', (string) $row['title'], domo_url('index.php?page=garden'), $tTime);
     }
 }
 
-// Ordina le attivita per data crescente
-usort($upcomingAgenda, static fn(array $a, array $b): int => strcmp($a['date'], $b['date']));
-$upcomingAgenda = array_slice($upcomingAgenda, 0, 12);
+// Ordina le attivita per data crescente; a parita di giornata, prima quelle con orario specifico (cronologico crescente), poi senza orario fisso
+usort($upcomingAgenda, static function (array $a, array $b): int {
+    $cmpDate = strcmp((string) $a['date'], (string) $b['date']);
+    if ($cmpDate !== 0) {
+        return $cmpDate;
+    }
+    $ta = !empty($a['time']) ? (string) $a['time'] : '99:99';
+    $tb = !empty($b['time']) ? (string) $b['time'] : '99:99';
+    $cmpTime = strcmp($ta, $tb);
+    if ($cmpTime !== 0) {
+        return $cmpTime;
+    }
+    return strcasecmp((string) $a['title'], (string) $b['title']);
+});
+$upcomingAgenda = array_slice($upcomingAgenda, 0, 14);
+
+foreach ($calendarEvents as $dKey => &$evArr) {
+    usort($evArr, static function (array $a, array $b): int {
+        $ta = !empty($a['time']) ? (string) $a['time'] : '99:99';
+        $tb = !empty($b['time']) ? (string) $b['time'] : '99:99';
+        return strcmp($ta, $tb);
+    });
+}
+unset($evArr);
 $urgentAgendaCount = count(array_filter($upcomingAgenda, static fn(array $ev): bool => (string) $ev['date'] <= $today));
 $totalAgendaCount = count($upcomingAgenda);
 
@@ -494,19 +535,25 @@ $chevronSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" strok
                 </div>
             <?php else: ?>
                 <ul class="bento-task-list">
-                    <?php foreach (array_slice($upcomingAgenda, 0, 6) as $idx => $ev): ?>
+                    <?php foreach (array_slice($upcomingAgenda, 0, 8) as $idx => $ev): ?>
                         <?php
                             $badge = domo_due_badge($ev['date']);
                             $isSpotlight = ($idx === 0 && (string) $ev['date'] <= $today);
                             $canStartTimer = !empty($ev['can_timer']) && !empty($ev['task_id']);
                             $avgMin = !empty($ev['avg_minutes']) ? (int) $ev['avg_minutes'] : 0;
+                            $evTime = !empty($ev['time']) ? (string) $ev['time'] : '';
                         ?>
-                        <li data-search-item="<?= domo_e(mb_strtolower($ev['title'] . ' ' . $ev['domain'] . ' ' . $ev['meta'])) ?>">
+                        <li data-search-item="<?= domo_e(mb_strtolower($ev['title'] . ' ' . $ev['domain'] . ' ' . $ev['meta'] . ' ' . $evTime)) ?>">
                             <div class="bento-task-row<?= $isSpotlight ? ' is-spotlight' : '' ?>">
                                 <span class="bento-task-check" aria-hidden="true"></span>
                                 <div class="bento-task-pill">
                                     <a class="bento-task-main" href="<?= domo_e($ev['href']) ?>" style="color:inherit;text-decoration:none;flex:1;">
-                                        <strong><?= domo_e($ev['title']) ?></strong>
+                                        <strong>
+                                            <?php if ($evTime !== ''): ?>
+                                                <span class="badge badge-info" style="font-size:0.7rem;padding:0.08rem 0.42rem;margin-right:0.3rem;">&#128339; <?= domo_e($evTime) ?></span>
+                                            <?php endif; ?>
+                                            <?= domo_e($ev['title']) ?>
+                                        </strong>
                                         <span class="bento-task-sub">
                                             <?= domo_e($ev['domain']) ?> · <?= domo_e($ev['meta']) ?><?= $avgMin > 0 ? " · ~{$avgMin} min" : '' ?>
                                         </span>
@@ -903,7 +950,7 @@ document.addEventListener('DOMContentLoaded', () => {
         calDetailEl.innerHTML = `<small class="muted" style="font-weight:700;">Eventi del ${esc(niceDate)}:</small>` +
             list.map((ev) => `
                 <a class="bento-cal-ev" href="${esc(ev.href)}">
-                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(ev.title)}</span>
+                    <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${ev.time ? `<strong>&#128339; ${esc(ev.time)}</strong> · ` : ''}${esc(ev.title)}</span>
                     <span class="badge badge-mod-${esc(ev.domain_key)}">${esc(ev.domain)}</span>
                 </a>
             `).join('');

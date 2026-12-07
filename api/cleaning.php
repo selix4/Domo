@@ -9,11 +9,14 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 
 if ($method === 'GET') {
     domo_require_permission('cleaning', 'view', true);
 
     $room = trim((string) ($_GET['room'] ?? ''));
+    $taskType = trim((string) ($_GET['task_type'] ?? ''));
+    $scope = trim((string) ($_GET['scope'] ?? 'all'));
     $assigned = (int) ($_GET['assigned_user_id'] ?? 0);
     $filter = trim((string) ($_GET['filter'] ?? 'all'));
     $includeInactive = (int) ($_GET['include_inactive'] ?? 0) === 1;
@@ -30,6 +33,14 @@ if ($method === 'GET') {
     if ($room !== '') {
         $where[] = 'c.room = :room';
         $params[':room'] = $room;
+    }
+    if ($taskType !== '') {
+        $where[] = 'c.task_type = :task_type';
+        $params[':task_type'] = $taskType;
+    } elseif ($scope === 'rooms') {
+        $where[] = "LOWER(COALESCE(c.task_type, 'Pulizia stanza')) = 'pulizia stanza'";
+    } elseif ($scope === 'chores') {
+        $where[] = "LOWER(COALESCE(c.task_type, 'Pulizia stanza')) <> 'pulizia stanza'";
     }
     if ($assigned > 0) {
         $where[] = 'c.assigned_user_id = :assigned';
@@ -52,7 +63,7 @@ if ($method === 'GET') {
     if (!empty($where)) {
         $sql .= ' WHERE ' . implode(' AND ', $where);
     }
-    $sql .= ' ORDER BY c.next_due_at ASC, c.room ASC, c.title ASC';
+    $sql .= ' ORDER BY c.next_due_at ASC, CASE WHEN c.due_time IS NULL OR c.due_time = \'\' THEN 1 ELSE 0 END ASC, c.due_time ASC, c.title ASC';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -61,6 +72,9 @@ if ($method === 'GET') {
     $timeStats = domo_get_task_time_stats($pdo, 'cleaning');
     foreach ($items as &$it) {
         $tid = (int) $it['id'];
+        $it['task_type'] = trim((string) ($it['task_type'] ?? '')) ?: 'Pulizia stanza';
+        $it['room'] = trim((string) ($it['room'] ?? ''));
+        $it['due_time'] = domo_normalize_time($it['due_time'] !== null ? (string) $it['due_time'] : null);
         $it['time_stats'] = $timeStats[$tid] ?? null;
     }
     unset($it);
@@ -80,17 +94,23 @@ if ($method === 'POST') {
     if ($action === 'save') {
         $id = (int) ($data['id'] ?? 0);
         $title = trim((string) ($data['title'] ?? ''));
-        $room = trim((string) ($data['room'] ?? 'Generale')) ?: 'Generale';
+        $taskType = trim((string) ($data['task_type'] ?? '')) ?: 'Pulizia stanza';
+        $room = trim((string) ($data['room'] ?? ''));
         $description = trim((string) ($data['description'] ?? ''));
         $frequencyType = (string) ($data['frequency_type'] ?? 'weekly');
         $intervalDays = max(1, (int) ($data['interval_days'] ?? 7));
         $assignedUserId = !empty($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
         $nextDueAt = trim((string) ($data['next_due_at'] ?? date('Y-m-d')));
+        $rawDueTime = trim((string) ($data['due_time'] ?? ''));
+        $dueTime = domo_normalize_time($rawDueTime);
         $remindDays = max(0, min(30, (int) ($data['remind_days_before'] ?? 0)));
         $isActive = (int) ($data['is_active'] ?? 1) === 1 ? 1 : 0;
 
         if ($title === '') {
-            domo_json_error('Il titolo dell\'attivita di pulizia e obbligatorio.', 422);
+            domo_json_error('Il titolo dell\'attivita domestica e obbligatorio.', 422);
+        }
+        if ($rawDueTime !== '' && $dueTime === null) {
+            domo_json_error('Orario non valido (usa il formato HH:MM, es. 09:30).', 422);
         }
         if (!in_array($frequencyType, ['daily', 'weekly', 'monthly', 'seasonal', 'custom_days'], true)) {
             $frequencyType = 'weekly';
@@ -114,12 +134,14 @@ if ($method === 'POST') {
             $upd = $pdo->prepare(
                 'UPDATE cleaning_tasks
                  SET title = :title,
+                     task_type = :task_type,
                      room = :room,
                      description = :description,
                      frequency_type = :freq,
                      interval_days = :days,
                      assigned_user_id = :assigned,
                      next_due_at = :next_due,
+                     due_time = :due_time,
                      remind_days_before = :remind,
                      is_active = :active,
                      updated_at = :now
@@ -127,12 +149,14 @@ if ($method === 'POST') {
             );
             $upd->execute([
                 ':title' => mb_substr($title, 0, 191),
-                ':room' => mb_substr($room, 0, 80),
+                ':task_type' => mb_substr($taskType, 0, 80),
+                ':room' => $room !== '' ? mb_substr($room, 0, 80) : '',
                 ':description' => $description !== '' ? $description : null,
                 ':freq' => $frequencyType,
                 ':days' => $effectiveDays,
                 ':assigned' => $assignedUserId,
                 ':next_due' => $nextDueAt,
+                ':due_time' => $dueTime,
                 ':remind' => $remindDays,
                 ':active' => $isActive,
                 ':now' => $now,
@@ -142,20 +166,22 @@ if ($method === 'POST') {
         } else {
             $ins = $pdo->prepare(
                 'INSERT INTO cleaning_tasks
-                    (title, room, description, frequency_type, interval_days, assigned_user_id,
-                     next_due_at, remind_days_before, is_active, created_by, created_at, updated_at)
+                    (title, task_type, room, description, frequency_type, interval_days, assigned_user_id,
+                     next_due_at, due_time, remind_days_before, is_active, created_by, created_at, updated_at)
                  VALUES
-                    (:title, :room, :description, :freq, :days, :assigned,
-                     :next_due, :remind, :active, :created_by, :created_at, :updated_at)'
+                    (:title, :task_type, :room, :description, :freq, :days, :assigned,
+                     :next_due, :due_time, :remind, :active, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
                 ':title' => mb_substr($title, 0, 191),
-                ':room' => mb_substr($room, 0, 80),
+                ':task_type' => mb_substr($taskType, 0, 80),
+                ':room' => $room !== '' ? mb_substr($room, 0, 80) : '',
                 ':description' => $description !== '' ? $description : null,
                 ':freq' => $frequencyType,
                 ':days' => $effectiveDays,
                 ':assigned' => $assignedUserId,
                 ':next_due' => $nextDueAt,
+                ':due_time' => $dueTime,
                 ':remind' => $remindDays,
                 ':active' => $isActive,
                 ':created_by' => (int) $currentUser['id'],
@@ -210,27 +236,39 @@ if ($method === 'POST') {
             $durSec = (int) $durMinRaw * 60;
         }
 
-        $details = 'Stanza: ' . $task['room'] . ' · Prossima scadenza: ' . domo_format_date($nextDue);
+        $tType = trim((string) ($task['task_type'] ?? '')) ?: 'Pulizia stanza';
+        $tRoom = trim((string) ($task['room'] ?? ''));
+        $tTime = domo_normalize_time($task['due_time'] !== null ? (string) $task['due_time'] : null);
+
+        $detailParts = [];
+        $detailParts[] = 'Tipo: ' . $tType;
+        if ($tRoom !== '') {
+            $detailParts[] = 'Stanza: ' . $tRoom;
+        }
+        $detailParts[] = 'Prossima scadenza: ' . domo_format_date($nextDue) . ($tTime ? ' alle ' . $tTime : '');
         if ($durSec !== null) {
-            $details .= ' · Durata: ' . max(1, (int) round($durSec / 60)) . ' min';
+            $detailParts[] = 'Durata: ' . max(1, (int) round($durSec / 60)) . ' min';
         }
         if ($notes !== '') {
-            $details .= ' · Note: ' . $notes;
+            $detailParts[] = 'Note: ' . $notes;
         }
+        $details = implode(' · ', $detailParts);
+
         domo_log_history(
             'cleaning',
             'completed',
             $id,
-            'Pulizia svolta: ' . $task['title'],
+            ($tType === 'Pulizia stanza' ? 'Pulizia svolta: ' : $tType . ': ') . $task['title'],
             $details,
             $currentUser,
             $durSec,
-            (string) $task['room']
+            $tRoom !== '' ? $tRoom : $tType
         );
         domo_clear_active_timer_for_task($pdo, (int) $currentUser['id'], 'cleaning', $id);
 
         domo_json_ok([
             'next_due_at' => $nextDue,
+            'due_time' => $tTime,
             'last_completed_at' => $now,
         ]);
     }

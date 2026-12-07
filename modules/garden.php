@@ -116,6 +116,10 @@ $zones = ['Giardino', 'Orto', 'Terrazzo / Balcone', 'Prato', 'Siepe / Alberi', '
                     <input type="date" id="gf_next_due" name="next_due_at" value="<?= domo_e(date('Y-m-d')) ?>" required>
                 </div>
                 <div class="field">
+                    <label for="gf_due_time">Orario (opzionale)</label>
+                    <input type="time" id="gf_due_time" name="due_time">
+                </div>
+                <div class="field">
                     <label for="gf_assigned">Assegnata a</label>
                     <select id="gf_assigned" name="assigned_user_id">
                         <option value="">— Casa —</option>
@@ -213,6 +217,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <strong>${esc(it.title)}</strong>
                             <span class="badge badge-neutral">${esc(it.zone_or_plant)}</span>
                             <span class="badge ${meta[1]}">${esc(meta[0])}</span>
+                            ${it.due_time ? `<span class="badge badge-info">&#128339; ${esc(it.due_time)}</span>` : ''}
                             ${dueBadge(it.next_due_at)}
                             ${statsPill}
                         </div>
@@ -254,6 +259,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('gf_days').value = item ? item.interval_days : 7;
         document.getElementById('gf_months').value = item ? (item.active_months || '') : '';
         document.getElementById('gf_next_due').value = item ? item.next_due_at : new Date().toISOString().slice(0, 10);
+        document.getElementById('gf_due_time').value = item && item.due_time ? item.due_time : '';
         document.getElementById('gf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('gf_remind').value = item ? item.remind_days_before : 0;
         document.getElementById('gf_desc').value = item ? (item.description || '') : '';

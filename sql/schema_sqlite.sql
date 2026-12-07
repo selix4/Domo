@@ -180,7 +180,8 @@ CREATE INDEX IF NOT EXISTS idx_shopping_pantry ON shopping_items(pantry_item_id)
 CREATE TABLE IF NOT EXISTS cleaning_tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
-    room TEXT NOT NULL DEFAULT 'Generale',
+    task_type TEXT NOT NULL DEFAULT 'Pulizia stanza',
+    room TEXT NULL DEFAULT '',
     description TEXT NULL DEFAULT NULL,
     frequency_type TEXT NOT NULL DEFAULT 'weekly' CHECK (frequency_type IN ('daily', 'weekly', 'monthly', 'seasonal', 'custom_days')),
     interval_days INTEGER NOT NULL DEFAULT 7,
@@ -188,6 +189,7 @@ CREATE TABLE IF NOT EXISTS cleaning_tasks (
     last_completed_at TEXT NULL DEFAULT NULL,
     last_completed_by INTEGER NULL DEFAULT NULL,
     next_due_at TEXT NOT NULL,
+    due_time TEXT NULL DEFAULT NULL,
     remind_days_before INTEGER NOT NULL DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
     is_demo INTEGER NOT NULL DEFAULT 0,
@@ -210,6 +212,7 @@ CREATE TABLE IF NOT EXISTS maintenance_items (
     room TEXT NULL DEFAULT NULL,
     description TEXT NULL DEFAULT NULL,
     due_date TEXT NOT NULL,
+    due_time TEXT NULL DEFAULT NULL,
     remind_days_before INTEGER NOT NULL DEFAULT 14,
     is_recurring INTEGER NOT NULL DEFAULT 0,
     recurrence_unit TEXT NOT NULL DEFAULT 'none' CHECK (recurrence_unit IN ('none', 'days', 'months', 'years')),
@@ -300,6 +303,7 @@ CREATE TABLE IF NOT EXISTS garden_tasks (
     last_completed_at TEXT NULL DEFAULT NULL,
     last_completed_by INTEGER NULL DEFAULT NULL,
     next_due_at TEXT NOT NULL,
+    due_time TEXT NULL DEFAULT NULL,
     remind_days_before INTEGER NOT NULL DEFAULT 0,
     is_active INTEGER NOT NULL DEFAULT 1,
     is_demo INTEGER NOT NULL DEFAULT 0,
@@ -340,7 +344,7 @@ CREATE INDEX IF NOT EXISTS idx_history_performed_at ON operational_history(perfo
 -- 14. ANAGRAFICHE DINAMICHE ("La Mia Casa")
 CREATE TABLE IF NOT EXISTS lookup_options (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    domain TEXT NOT NULL CHECK (domain IN ('shopping_category', 'pantry_location', 'house_room', 'pet_care_type')),
+    domain TEXT NOT NULL,
     label TEXT NOT NULL,
     icon_or_color TEXT NULL DEFAULT NULL,
     sort_order INTEGER NOT NULL DEFAULT 0,
@@ -466,7 +470,14 @@ INSERT OR IGNORE INTO lookup_options (domain, label, icon_or_color, sort_order, 
 ('pet_care_type', 'Toelettatura', '#9333ea', 60, 1),
 ('pet_care_type', 'Pesatura', '#0891b2', 70, 1),
 ('pet_care_type', 'Scorte dedicate', '#15803d', 80, 1),
-('pet_care_type', 'Altro', '#64748b', 90, 1);
+('pet_care_type', 'Altro', '#64748b', 90, 1),
+
+('household_task_type', 'Pulizia stanza', '#d97706', 10, 1),
+('household_task_type', 'Bucato & Lavatrice', '#0284c7', 20, 1),
+('household_task_type', 'Stendere / Asciugatrice', '#0891b2', 30, 1),
+('household_task_type', 'Stiratura', '#7c3aed', 40, 1),
+('household_task_type', 'Raccolta differenziata / Rifiuti', '#15803d', 50, 1),
+('household_task_type', 'Gestione casa generica', '#475569', 60, 1);
 
 -- 16. TIMER ATTIVI ESECUZIONE ATTIVITA
 CREATE TABLE IF NOT EXISTS active_timers (

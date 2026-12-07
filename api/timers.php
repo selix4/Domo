@@ -82,7 +82,7 @@ function domo_timer_load_task(PDO $pdo, string $domain, int $taskId): ?array
         $row = $stmt->fetch();
         return $row ? [
             'title' => (string) $row['title'],
-            'room_or_zone' => (string) ($row['room'] ?? 'Generale'),
+            'room_or_zone' => trim((string) ($row['room'] ?? '')) ?: trim((string) ($row['task_type'] ?? 'Casa')),
             'row' => $row,
         ] : null;
     }

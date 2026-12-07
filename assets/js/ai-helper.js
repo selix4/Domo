@@ -407,9 +407,9 @@
                 resBox.innerHTML = `
                     ${r.summary ? `<div class="alert alert-info">${esc(r.summary)}</div>` : ''}
                     ${tasks.map((t, idx) => {
-                        const roomOptions = knownRooms.length
+                        const roomOptions = '<option value="">— Nessuna stanza —</option>' + (knownRooms.length
                             ? knownRooms.map((rm) => `<option value="${esc(rm.label)}"${rm.label === t.room ? ' selected' : ''}>${esc(rm.label)}</option>`).join('')
-                            : `<option value="${esc(t.room)}" selected>${esc(t.room)}</option>`;
+                            : (t.room ? `<option value="${esc(t.room)}" selected>${esc(t.room)}</option>` : ''));
                         const fLabel = t.frequency_type === 'custom_days'
                             ? `Ogni ${esc(t.interval_days)} gg`
                             : (freqIt[t.frequency_type] || esc(t.frequency_type));
@@ -420,6 +420,8 @@
                                 <div style="flex:1;">
                                     <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
                                         <strong>${esc(t.title)}</strong>
+                                        ${t.task_type ? `<span class="badge badge-mod-cleaning">${esc(t.task_type)}</span>` : ''}
+                                        ${t.due_time ? `<span class="badge badge-info">&#128339; ${esc(t.due_time)}</span>` : ''}
                                         <span class="badge badge-primary">${fLabel}</span>
                                     </div>
                                     ${t.description ? `<div class="muted" style="font-size:0.8rem;margin-top:0.15rem;">${esc(t.description)}</div>` : ''}
@@ -444,16 +446,18 @@
                             const idx = Number(cb.getAttribute('data-idx'));
                             const t = tasks[idx];
                             const roomSelEl = resBox.querySelector(`.ai-clean-room-sel[data-idx="${idx}"]`);
-                            const chosenRoom = roomSelEl ? roomSelEl.value : (t.room || 'Generale');
+                            const chosenRoom = roomSelEl ? roomSelEl.value : (t.room || '');
                             await Domo.api('api/cleaning.php', {
                                 method: 'POST',
                                 body: {
                                     action: 'save',
                                     title: t.title,
+                                    task_type: t.task_type || 'Pulizia stanza',
                                     room: chosenRoom,
                                     frequency_type: t.frequency_type || 'weekly',
                                     interval_days: t.interval_days || 7,
                                     next_due_at: today,
+                                    due_time: t.due_time || '',
                                     description: t.description || '',
                                 },
                             });
@@ -552,7 +556,8 @@
                             <div class="item-main">
                                 <strong>${idx + 1}. ${esc(s.title)}</strong>
                                 <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-top:0.2rem;">
-                                    ${dom !== 'cleaning' ? `<span class="badge badge-mod-${esc(dom)}">${esc(s.domain_label || dom)}</span>` : ''}
+                                    ${s.due_time ? `<span class="badge badge-info">&#128339; ${esc(s.due_time)}</span>` : ''}
+                                    ${(s.task_type && s.task_type !== 'Pulizia stanza') ? `<span class="badge badge-mod-${esc(dom)}">${esc(s.task_type)}</span>` : (dom !== 'cleaning' ? `<span class="badge badge-mod-${esc(dom)}">${esc(s.domain_label || dom)}</span>` : '')}
                                     <span class="badge badge-neutral">${esc(s.room)}</span>
                                     <span class="badge ${isHist ? 'badge-success' : 'badge-info'}">${durLabel}</span>
                                 </div>

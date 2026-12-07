@@ -99,6 +99,10 @@ $categories = ['Impianti e Caldaia', 'Filtri e Elettrodomestici', 'Auto e Revisi
                     <input type="date" id="mf_due" name="due_date" value="<?= domo_e(date('Y-m-d')) ?>" required>
                 </div>
                 <div class="field">
+                    <label for="mf_due_time">Orario (opzionale)</label>
+                    <input type="time" id="mf_due_time" name="due_time">
+                </div>
+                <div class="field">
                     <label for="mf_remind">Giorni di anticipo avviso</label>
                     <input type="number" id="mf_remind" name="remind_days_before" min="0" max="365" value="14">
                 </div>
@@ -223,6 +227,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         <strong>${esc(it.title)}</strong>
                         <span class="badge badge-neutral">${esc(it.category)}</span>
                         ${it.room ? `<span class="badge badge-info">${esc(it.room)}</span>` : ''}
+                        ${it.due_time ? `<span class="badge badge-info">&#128339; ${esc(it.due_time)}</span>` : ''}
                         ${recLabel(it)}
                         ${dueBadge(it.due_date, it.status)}
                         ${statsPill}
@@ -269,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         mfRoom.value = roomVal;
         document.getElementById('mf_due').value = item ? item.due_date : new Date().toISOString().slice(0, 10);
+        document.getElementById('mf_due_time').value = item && item.due_time ? item.due_time : '';
         document.getElementById('mf_remind').value = item ? item.remind_days_before : 14;
         document.getElementById('mf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('mf_recurring').checked = item ? Number(item.is_recurring) === 1 : false;

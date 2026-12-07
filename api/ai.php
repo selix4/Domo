@@ -15,6 +15,7 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $currentUser = domo_require_auth(true);
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 $userId = (int) $currentUser['id'];
 $isAdmin = domo_is_admin($currentUser);
 
@@ -1446,43 +1447,53 @@ if ($method === 'POST') {
     }
 
     // ------------------------------------------------------------------------
-    // AZIONE 4: Generatore piano pulizie basato sui dati reali della casa
+    // AZIONE 4: Generatore piano pulizie & attivita casa basato sui dati reali
     // ------------------------------------------------------------------------
     if ($action === 'generate_cleaning_plan') {
         domo_require_permission('cleaning', 'operate', true);
         $extraNotes = trim((string) ($data['description'] ?? ''));
         $ctx = domo_ai_collect_module_context($pdo, 'cleaning', $currentUser);
         $d = $ctx['data'];
+        $householdTypes = domo_household_task_types();
+        if (empty($householdTypes)) {
+            $householdTypes = ['Pulizia stanza', 'Bucato & Lavatrice', 'Stendere / Asciugatrice', 'Stiratura', 'Raccolta differenziata / Rifiuti', 'Gestione casa generica'];
+        }
 
-        $sys = 'Sei un esperto di organizzazione domestica per Domo. Crea un piano di pulizie realistico e concreto (giornaliere, settimanali, mensili, stagionali) basato ESCLUSIVAMENTE sui dati reali della casa gia configurati nel database (stanze reali, animali domestici presenti, eventuali aree esterne/giardino e stagione). '
+        $sys = 'Sei un esperto di organizzazione domestica per Domo. Crea un piano realistico e completo di pulizie e faccende quotidiane/ricorrenti (pulizie per stanza, bucato & lavatrice, stendere/asciugatrice, stiratura, raccolta differenziata, cambio lenzuola) basato ESCLUSIVAMENTE sui dati reali della casa gia configurati nel database (stanze reali, animali domestici presenti, eventuali aree esterne/giardino e stagione). '
             . 'REGOLE RIGIDE: '
-            . '1) Ogni attivita DEVE essere assegnata a una delle stanze esistenti in house_rooms indicando sia il room_id intero esatto sia il campo room esattamente uguale al label della stanza. Non inventare mai nomi di stanze inesistenti. '
-            . '2) Se sono presenti animali domestici (es. cani, gatti, conigli), adatta frequenze e compiti specifici (es. aspirapolvere peli, lavaggio ciotole, igiene lettiere/gabbie/tappetini, sanificazione superfici) in base alle specie e al numero di animali. '
-            . '3) Se ci sono aree esterne o giardino, includi pulizie adeguate per spazi esterni/ingressi. '
-            . '4) NON duplicare nessuna delle attivita gia presenti in existing_cleaning_tasks.';
+            . '1) Assegna ad ogni attivita un task_type ESATTAMENTE presente nella lista household_task_types. '
+            . '2) Per le attivita di tipo "Pulizia stanza", scegli obbligatoriamente room_id e room ESATTAMENTE dalla lista house_rooms. Per faccende domestiche trasversali (es. Bucato & Lavatrice, Stendere / Asciugatrice, Raccolta differenziata), room puo essere stringa vuota "" e room_id null. '
+            . '3) Se utile (es. avviare lavatrice, stendere bucato, portare fuori la differenziata la sera), suggerisci un due_time realistico in formato HH:MM, altrimenti null. '
+            . '4) Se sono presenti animali domestici, adatta frequenze e compiti specifici. '
+            . '5) NON duplicare nessuna delle attivita gia presenti in existing_cleaning_tasks.';
 
         $prompt = "Riepilogo contesto reale rilevato da Domo: {$ctx['summary_text']}.\n"
             . "Data odierna: {$d['today']} ({$d['season']['month_name']} · {$d['season']['season_it']}).\n"
             . ($extraNotes !== '' ? "Note/preferenze extra dell'utente: \"{$extraNotes}\"\n" : "Note extra utente: nessuna (basati integralmente sui dati reali della casa qui sotto).\n")
+            . "Tipi attivita domestiche validi (household_task_types — usa ESATTAMENTE questi label): " . json_encode($householdTypes, JSON_UNESCAPED_UNICODE) . "\n"
             . "Stanze reali configurate in lookup_options (house_room — usa ESATTAMENTE questi id e label): " . json_encode($d['house_rooms'], JSON_UNESCAPED_UNICODE) . "\n"
             . "Animali domestici attivi in casa: " . json_encode($d['pets'], JSON_UNESCAPED_UNICODE) . "\n"
             . "Aree esterne/giardino rilevate: " . json_encode(['outdoor_rooms' => $d['outdoor_rooms'], 'garden_zones' => $d['garden_zones']], JSON_UNESCAPED_UNICODE) . "\n"
-            . "Attivita di pulizia GIA presenti (NON duplicare): " . json_encode($d['existing_cleaning_tasks'], JSON_UNESCAPED_UNICODE) . "\n"
-            . 'Restituisci JSON con schema esatto (max 15 attivita concrete): {"summary":"breve sintesi del piano calibrato su stanze e animali","tasks":[{"title":"Titolo attivita","room_id":1,"room":"label esatto da house_rooms","frequency_type":"daily|weekly|monthly|seasonal|custom_days","interval_days":7,"description":"breve nota operativa"}]}';
+            . "Attivita GIA presenti (NON duplicare): " . json_encode($d['existing_cleaning_tasks'], JSON_UNESCAPED_UNICODE) . "\n"
+            . 'Restituisci JSON con schema esatto (max 15 attivita concrete): {"summary":"breve sintesi del piano calibrato su stanze, faccende e animali","tasks":[{"title":"Titolo attivita","task_type":"label da household_task_types","room_id":1,"room":"label esatto da house_rooms oppure stringa vuota","frequency_type":"daily|weekly|monthly|seasonal|custom_days","interval_days":7,"due_time":"HH:MM oppure null","description":"breve nota operativa"}]}';
 
         $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
         if (!$res['ok']) {
             domo_json_error($res['error'], 502);
         }
 
-        // Validazione e normalizzazione rigorosa di room_id / room contro lookup_options (house_room)
+        // Validazione e normalizzazione rigorosa di task_type, room_id/room e due_time
         $result = $res['json'];
         $validFreqs = ['daily', 'weekly', 'monthly', 'seasonal', 'custom_days'];
         if (!empty($result['tasks']) && is_array($result['tasks'])) {
             foreach ($result['tasks'] as &$t) {
-                $matched = domo_ai_match_house_room($t['room_id'] ?? null, (string) ($t['room'] ?? ''), $d['house_rooms'], false);
+                $tType = domo_ai_match_lookup_label((string) ($t['task_type'] ?? ''), $householdTypes, 'Pulizia stanza');
+                $t['task_type'] = $tType;
+                $allowEmptyRoom = (mb_strtolower($tType) !== 'pulizia stanza');
+                $matched = domo_ai_match_house_room($t['room_id'] ?? null, (string) ($t['room'] ?? ''), $d['house_rooms'], $allowEmptyRoom);
                 $t['room_id'] = $matched['room_id'];
                 $t['room'] = $matched['room'];
+                $t['due_time'] = domo_normalize_time(isset($t['due_time']) ? (string) $t['due_time'] : null);
                 $ft = (string) ($t['frequency_type'] ?? 'weekly');
                 if (!in_array($ft, $validFreqs, true)) {
                     $ft = 'weekly';
@@ -1503,6 +1514,7 @@ if ($method === 'POST') {
             'result' => $result,
             'context_summary' => $ctx['summary_text'],
             'house_rooms' => $d['house_rooms'],
+            'household_task_types' => $householdTypes,
             'latency_ms' => $res['latency_ms'],
         ]);
     }
@@ -1519,10 +1531,10 @@ if ($method === 'POST') {
 
         $cleanStats = domo_get_task_time_stats($pdo, 'cleaning');
         $cleanRows = $pdo->query(
-            'SELECT id, title, room, frequency_type, next_due_at, description
+            'SELECT id, title, task_type, room, frequency_type, next_due_at, due_time, description
              FROM cleaning_tasks
              WHERE is_active = 1
-             ORDER BY next_due_at ASC
+             ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC
              LIMIT 40'
         )->fetchAll();
 
@@ -1537,14 +1549,19 @@ if ($method === 'POST') {
                 ? (int) $st['avg_minutes']
                 : domo_estimate_fallback_minutes('cleaning', (string) $r['title'], (string) ($r['frequency_type'] ?? ''));
             $days = domo_days_until((string) $r['next_due_at']);
+            $tType = trim((string) ($r['task_type'] ?? '')) ?: 'Pulizia stanza';
+            $tRoom = trim((string) ($r['room'] ?? ''));
+            $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
 
             $entry = [
                 'task_id' => $tid,
                 'domain' => 'cleaning',
-                'domain_label' => 'Pulizie',
+                'domain_label' => $tType !== 'Pulizia stanza' ? $tType : 'Pulizie',
+                'task_type' => $tType,
                 'title' => (string) $r['title'],
-                'room' => (string) ($r['room'] ?: 'Generale'),
+                'room' => $tRoom !== '' ? $tRoom : 'Casa',
                 'next_due_at' => (string) $r['next_due_at'],
+                'due_time' => $tTime,
                 'days_until' => $days,
                 'estimated_minutes' => $estMin,
                 'time_source' => $hasHist ? 'historical' : 'estimated',
@@ -1559,10 +1576,10 @@ if ($method === 'POST') {
         if ($includeOther && domo_can_view('maintenance', $currentUser)) {
             $maintStats = domo_get_task_time_stats($pdo, 'maintenance');
             $mStmt = $pdo->prepare(
-                "SELECT id, title, category, room, due_date, description
+                "SELECT id, title, category, room, due_date, due_time, description
                  FROM maintenance_items
                  WHERE status = 'pending' AND due_date <= :lim
-                 ORDER BY due_date ASC
+                 ORDER BY due_date ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC
                  LIMIT 15"
             );
             $mStmt->execute([':lim' => date('Y-m-d', strtotime('+14 days'))]);
@@ -1577,9 +1594,11 @@ if ($method === 'POST') {
                     'task_id' => $tid,
                     'domain' => 'maintenance',
                     'domain_label' => 'Manutenzioni',
+                    'task_type' => (string) ($r['category'] ?: 'Manutenzione'),
                     'title' => (string) $r['title'],
                     'room' => (string) ($r['room'] ?: ($r['category'] ?: 'Casa')),
                     'next_due_at' => (string) $r['due_date'],
+                    'due_time' => domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null),
                     'days_until' => domo_days_until((string) $r['due_date']),
                     'estimated_minutes' => $estMin,
                     'time_source' => $hasHist ? 'historical' : 'estimated',
@@ -1595,10 +1614,10 @@ if ($method === 'POST') {
         if ($includeOther && domo_can_view('garden', $currentUser)) {
             $gardenStats = domo_get_task_time_stats($pdo, 'garden');
             $gStmt = $pdo->prepare(
-                'SELECT id, title, zone_or_plant, activity_type, next_due_at, description
+                'SELECT id, title, zone_or_plant, activity_type, next_due_at, due_time, description
                  FROM garden_tasks
                  WHERE is_active = 1 AND next_due_at <= :lim
-                 ORDER BY next_due_at ASC
+                 ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC
                  LIMIT 15'
             );
             $gStmt->execute([':lim' => date('Y-m-d', strtotime('+7 days'))]);
@@ -1613,9 +1632,11 @@ if ($method === 'POST') {
                     'task_id' => $tid,
                     'domain' => 'garden',
                     'domain_label' => 'Giardino',
+                    'task_type' => 'Giardino',
                     'title' => (string) $r['title'],
                     'room' => (string) ($r['zone_or_plant'] ?: 'Giardino'),
                     'next_due_at' => (string) $r['next_due_at'],
+                    'due_time' => domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null),
                     'days_until' => domo_days_until((string) $r['next_due_at']),
                     'estimated_minutes' => $estMin,
                     'time_source' => $hasHist ? 'historical' : 'estimated',
@@ -1633,18 +1654,19 @@ if ($method === 'POST') {
         }
 
         $histCountTotal = count(array_filter($candidates, static fn (array $c): bool => $c['time_source'] === 'historical'));
+        $nowHm = date('H:i');
 
-        $sys = 'Sei un coach di efficienza domestica per Domo. Devi selezionare e ordinare una sequenza concreta di attivita reali dal database la cui SOMMA delle durate (campo estimated_minutes, gia calcolato dai tempi medi storici reali dell\'utente o dalla stima di fallback) rientri RIGOROSAMENTE entro i minuti disponibili dichiarati (total_estimated_minutes <= minuti disponibili). '
+        $sys = 'Sei un coach di efficienza domestica per Domo. Devi selezionare e ordinare una sequenza concreta di attivita reali dal database (pulizie stanze, bucato/lavatrice/stendere, differenziata, manutenzioni e giardino) la cui SOMMA delle durate (campo estimated_minutes, gia calcolato dai tempi medi storici reali dell\'utente o dalla stima di fallback) rientri RIGOROSAMENTE entro i minuti disponibili dichiarati (total_estimated_minutes <= minuti disponibili). '
             . 'REGOLE RIGIDE: '
             . '1) Usa ESCLUSIVAMENTE attivita presenti nell\'elenco con i loro task_id e domain reali, mantenendo il valore estimated_minutes fornito. '
-            . '2) Dai massima priorita alle attivita arretrate (days_until < 0) o di oggi (days_until = 0) e all\'igiene legata agli eventuali animali presenti. '
+            . '2) Tieni conto dell\'ora attuale e di eventuali attivita gia fissate a un orario preciso (due_time), dando priorita a quelle in scadenza ravvicinata o arretrate (days_until <= 0) e all\'igiene legata agli animali presenti. '
             . '3) Raggruppa le attivita consecutive per stanza/zona (room) per ridurre al minimo gli spostamenti in casa.';
 
-        $prompt = "Oggi e {$today}. Tempo disponibile massimo: {$minutes} minuti.\n"
+        $prompt = "Oggi e {$today}, ora attuale {$nowHm}. Tempo disponibile massimo: {$minutes} minuti.\n"
             . "Attivita con tempi medi storici reali disponibili: {$histCountTotal} su " . count($candidates) . ".\n"
             . ($pets['count'] > 0 ? "Animali in casa: {$pets['text']}.\n" : '')
-            . "Elenco attivita candidate con durata reale/stimata (JSON): " . json_encode($candidates, JSON_UNESCAPED_UNICODE) . "\n"
-            . 'Restituisci JSON con schema esatto: {"summary":"strategia rapida con raggruppamento stanze","total_estimated_minutes":25,"steps":[{"task_id":1,"domain":"cleaning","title":"Titolo","room":"Stanza","estimated_minutes":18,"time_source":"historical","reason":"perche farla subito e in questo ordine"}]}';
+            . "Elenco attivita candidate con tipo, orario fissato e durata reale/stimata (JSON): " . json_encode($candidates, JSON_UNESCAPED_UNICODE) . "\n"
+            . 'Restituisci JSON con schema esatto: {"summary":"strategia rapida con raggruppamento stanze e rispetto orari","total_estimated_minutes":25,"steps":[{"task_id":1,"domain":"cleaning","title":"Titolo","room":"Stanza","estimated_minutes":18,"time_source":"historical","reason":"perche farla subito e in questo ordine"}]}';
 
         $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
         if (!$res['ok']) {
@@ -1678,6 +1700,8 @@ if ($method === 'POST') {
                 'task_id' => $ref !== null ? $ref['task_id'] : $tid,
                 'domain' => $ref !== null ? $ref['domain'] : $dom,
                 'domain_label' => $ref !== null ? $ref['domain_label'] : domo_domain_label($dom),
+                'task_type' => $ref !== null ? ($ref['task_type'] ?? '') : '',
+                'due_time' => $ref !== null ? ($ref['due_time'] ?? null) : null,
                 'title' => $ref !== null ? $ref['title'] : (string) ($st['title'] ?? ''),
                 'room' => $ref !== null ? $ref['room'] : (string) ($st['room'] ?? ''),
                 'estimated_minutes' => $stepMin,
@@ -1894,6 +1918,7 @@ if ($method === 'POST') {
         $season = domo_ai_italian_season();
         $snapshot = [
             'today' => $today,
+            'current_time' => date('H:i'),
             'season' => $season['month_name'] . ' (' . $season['season_it'] . ')',
             'user' => $currentUser['display_name'] ?: $currentUser['username'],
         ];
@@ -1904,12 +1929,12 @@ if ($method === 'POST') {
             $snapshot['pantry_alerts'] = $s->fetchAll();
         }
         if (domo_can_view('cleaning', $currentUser)) {
-            $s = $pdo->prepare('SELECT title, room, next_due_at FROM cleaning_tasks WHERE is_active = 1 AND next_due_at <= :d ORDER BY next_due_at ASC LIMIT 15');
+            $s = $pdo->prepare('SELECT title, task_type, room, next_due_at, due_time FROM cleaning_tasks WHERE is_active = 1 AND next_due_at <= :d ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC LIMIT 15');
             $s->execute([':d' => $in5Days]);
             $snapshot['cleaning_due'] = $s->fetchAll();
         }
         if (domo_can_view('maintenance', $currentUser)) {
-            $s = $pdo->prepare("SELECT title, category, due_date FROM maintenance_items WHERE status = 'pending' AND due_date <= :d ORDER BY due_date ASC LIMIT 10");
+            $s = $pdo->prepare("SELECT title, category, due_date, due_time FROM maintenance_items WHERE status = 'pending' AND due_date <= :d ORDER BY due_date ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC LIMIT 10");
             $s->execute([':d' => date('Y-m-d', strtotime('+14 days'))]);
             $snapshot['maintenance_due'] = $s->fetchAll();
         }
@@ -1919,7 +1944,7 @@ if ($method === 'POST') {
             $snapshot['pets_due'] = $s->fetchAll();
         }
         if (domo_can_view('garden', $currentUser)) {
-            $s = $pdo->prepare('SELECT title, zone_or_plant, next_due_at FROM garden_tasks WHERE is_active = 1 AND next_due_at <= :d ORDER BY next_due_at ASC LIMIT 10');
+            $s = $pdo->prepare('SELECT title, zone_or_plant, next_due_at, due_time FROM garden_tasks WHERE is_active = 1 AND next_due_at <= :d ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC LIMIT 10');
             $s->execute([':d' => $in5Days]);
             $snapshot['garden_due'] = $s->fetchAll();
         }

@@ -21,6 +21,7 @@ if ($token === '' || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
 }
 
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 $stmtUser = $pdo->prepare(
     'SELECT id, username, display_name, role, is_active
      FROM users
@@ -57,7 +58,9 @@ function domo_ics_add_event(
     string $summary,
     string $description,
     string $dateOrDatetime,
-    bool $allDay = true
+    bool $allDay = true,
+    int $durationMinutes = 30,
+    string $tz = 'Europe/Rome'
 ): void {
     $dtStamp = gmdate('Ymd\THis\Z');
     $lines[] = 'BEGIN:VEVENT';
@@ -71,8 +74,10 @@ function domo_ics_add_event(
         $lines[] = 'DTEND;VALUE=DATE:' . $nextDay;
     } else {
         $ts = strtotime($dateOrDatetime) ?: time();
-        $lines[] = 'DTSTART:' . date('Ymd\THis', $ts);
-        $lines[] = 'DTEND:' . date('Ymd\THis', $ts + 1800);
+        $durSec = max(15, min(360, $durationMinutes)) * 60;
+        $safeTz = preg_replace('/[^A-Za-z0-9_\/+-]/', '', $tz) ?: 'Europe/Rome';
+        $lines[] = 'DTSTART;TZID=' . $safeTz . ':' . date('Ymd\THis', $ts);
+        $lines[] = 'DTEND;TZID=' . $safeTz . ':' . date('Ymd\THis', $ts + $durSec);
     }
 
     $lines[] = 'SUMMARY:' . domo_ics_escape($summary);
@@ -95,36 +100,54 @@ $lines = [
     'X-WR-TIMEZONE:' . $tz,
 ];
 
-// 1. Pulizie
+// 1. Pulizie & Attivita Casa
 if (domo_can_view('cleaning', $user)) {
-    $rows = $pdo->query('SELECT id, title, room, description, next_due_at FROM cleaning_tasks WHERE is_active = 1')->fetchAll();
+    $cleanStats = domo_get_task_time_stats($pdo, 'cleaning');
+    $rows = $pdo->query('SELECT id, title, task_type, room, description, next_due_at, due_time FROM cleaning_tasks WHERE is_active = 1')->fetchAll();
     foreach ($rows as $r) {
+        $tType = trim((string) ($r['task_type'] ?? '')) ?: 'Pulizia stanza';
+        $tRoom = trim((string) ($r['room'] ?? ''));
+        $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+        $prefix = $tType === 'Pulizia stanza' ? '[Pulizie]' : '[' . $tType . ']';
+        $summary = $prefix . ' ' . $r['title'] . ($tRoom !== '' ? ' (' . $tRoom . ')' : '');
+        $durMin = isset($cleanStats[(int) $r['id']]) ? (int) $cleanStats[(int) $r['id']]['avg_minutes'] : 30;
+        $dtVal = $tTime !== null ? ((string) $r['next_due_at'] . ' ' . $tTime . ':00') : (string) $r['next_due_at'];
+
         domo_ics_add_event(
             $lines,
-            'cleaning-' . $r['id'] . '-' . $r['next_due_at'],
-            '[Pulizie] ' . $r['title'] . ' (' . $r['room'] . ')',
+            'cleaning-' . $r['id'] . '-' . $r['next_due_at'] . ($tTime ? '-' . str_replace(':', '', $tTime) : ''),
+            $summary,
             (string) ($r['description'] ?? ''),
-            (string) $r['next_due_at'],
-            true
+            $dtVal,
+            $tTime === null,
+            $durMin,
+            $tz
         );
     }
 }
 
 // 2. Manutenzioni Casa
 if (domo_can_view('maintenance', $user)) {
-    $rows = $pdo->query("SELECT id, title, category, description, vendor_contact, due_date FROM maintenance_items WHERE status = 'pending'")->fetchAll();
+    $maintStats = domo_get_task_time_stats($pdo, 'maintenance');
+    $rows = $pdo->query("SELECT id, title, category, description, vendor_contact, due_date, due_time FROM maintenance_items WHERE status = 'pending'")->fetchAll();
     foreach ($rows as $r) {
         $desc = trim((string) ($r['description'] ?? ''));
         if (!empty($r['vendor_contact'])) {
             $desc .= ($desc !== '' ? "\n" : '') . 'Tecnico: ' . $r['vendor_contact'];
         }
+        $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+        $durMin = isset($maintStats[(int) $r['id']]) ? (int) $maintStats[(int) $r['id']]['avg_minutes'] : 45;
+        $dtVal = $tTime !== null ? ((string) $r['due_date'] . ' ' . $tTime . ':00') : (string) $r['due_date'];
+
         domo_ics_add_event(
             $lines,
-            'maintenance-' . $r['id'] . '-' . $r['due_date'],
+            'maintenance-' . $r['id'] . '-' . $r['due_date'] . ($tTime ? '-' . str_replace(':', '', $tTime) : ''),
             '[Casa] ' . $r['title'] . ' (' . $r['category'] . ')',
             $desc,
-            (string) $r['due_date'],
-            true
+            $dtVal,
+            $tTime === null,
+            $durMin,
+            $tz
         );
     }
 }
@@ -146,22 +169,31 @@ if (domo_can_view('pets', $user)) {
             '[Animali · ' . $r['pet_name'] . '] ' . $r['title'],
             (string) ($r['dosage_or_notes'] ?? ''),
             (string) $r['next_due_at'],
-            !$isTimed
+            !$isTimed,
+            30,
+            $tz
         );
     }
 }
 
 // 4. Giardino e Piante
 if (domo_can_view('garden', $user)) {
-    $rows = $pdo->query('SELECT id, title, zone_or_plant, description, next_due_at FROM garden_tasks WHERE is_active = 1')->fetchAll();
+    $gardenStats = domo_get_task_time_stats($pdo, 'garden');
+    $rows = $pdo->query('SELECT id, title, zone_or_plant, description, next_due_at, due_time FROM garden_tasks WHERE is_active = 1')->fetchAll();
     foreach ($rows as $r) {
+        $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+        $durMin = isset($gardenStats[(int) $r['id']]) ? (int) $gardenStats[(int) $r['id']]['avg_minutes'] : 30;
+        $dtVal = $tTime !== null ? ((string) $r['next_due_at'] . ' ' . $tTime . ':00') : (string) $r['next_due_at'];
+
         domo_ics_add_event(
             $lines,
-            'garden-' . $r['id'] . '-' . $r['next_due_at'],
+            'garden-' . $r['id'] . '-' . $r['next_due_at'] . ($tTime ? '-' . str_replace(':', '', $tTime) : ''),
             '[Giardino] ' . $r['title'] . ' (' . $r['zone_or_plant'] . ')',
             (string) ($r['description'] ?? ''),
-            (string) $r['next_due_at'],
-            true
+            $dtVal,
+            $tTime === null,
+            $durMin,
+            $tz
         );
     }
 }

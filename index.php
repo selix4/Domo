@@ -40,7 +40,7 @@ $allowedPages = [
     'shopping' => ['title' => 'Lista della Spesa', 'file' => __DIR__ . '/modules/shopping.php'],
     'pantry' => ['title' => 'Dispensa e Scorte', 'file' => __DIR__ . '/modules/pantry.php'],
     'products' => ['title' => 'Catalogo Prodotti', 'file' => __DIR__ . '/modules/products.php'],
-    'cleaning' => ['title' => 'Pulizie e Turni', 'file' => __DIR__ . '/modules/cleaning.php'],
+    'cleaning' => ['title' => 'Pulizie & Attivita Casa', 'file' => __DIR__ . '/modules/cleaning.php'],
     'maintenance' => ['title' => 'Manutenzioni Casa', 'file' => __DIR__ . '/modules/maintenance.php'],
     'pets' => ['title' => 'Animali Domestici', 'file' => __DIR__ . '/modules/pets.php'],
     'garden' => ['title' => 'Giardino e Piante', 'file' => __DIR__ . '/modules/garden.php'],

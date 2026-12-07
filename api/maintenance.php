@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 
 if ($method === 'GET') {
     domo_require_permission('maintenance', 'view', true);
@@ -42,7 +43,7 @@ if ($method === 'GET') {
     if (!empty($where)) {
         $sql .= ' WHERE ' . implode(' AND ', $where);
     }
-    $sql .= ' ORDER BY CASE m.status WHEN \'pending\' THEN 0 WHEN \'completed\' THEN 1 ELSE 2 END, m.due_date ASC';
+    $sql .= ' ORDER BY CASE m.status WHEN \'pending\' THEN 0 WHEN \'completed\' THEN 1 ELSE 2 END, m.due_date ASC, CASE WHEN m.due_time IS NULL OR m.due_time = \'\' THEN 1 ELSE 0 END ASC, m.due_time ASC';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -51,6 +52,7 @@ if ($method === 'GET') {
     $timeStats = domo_get_task_time_stats($pdo, 'maintenance');
     foreach ($items as &$it) {
         $tid = (int) $it['id'];
+        $it['due_time'] = domo_normalize_time($it['due_time'] !== null ? (string) $it['due_time'] : null);
         $it['time_stats'] = $timeStats[$tid] ?? null;
     }
     unset($it);
@@ -73,6 +75,8 @@ if ($method === 'POST') {
         $room = trim((string) ($data['room'] ?? ''));
         $description = trim((string) ($data['description'] ?? ''));
         $dueDate = trim((string) ($data['due_date'] ?? date('Y-m-d')));
+        $rawDueTime = trim((string) ($data['due_time'] ?? ''));
+        $dueTime = domo_normalize_time($rawDueTime);
         $remindDays = max(0, min(365, (int) ($data['remind_days_before'] ?? 14)));
         $isRecurring = (int) ($data['is_recurring'] ?? 0) === 1 ? 1 : 0;
         $recurrenceUnit = (string) ($data['recurrence_unit'] ?? 'none');
@@ -88,6 +92,9 @@ if ($method === 'POST') {
         }
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dueDate)) {
             domo_json_error('Data scadenza non valida.', 422);
+        }
+        if ($rawDueTime !== '' && $dueTime === null) {
+            domo_json_error('Orario non valido (usa formato HH:MM).', 422);
         }
         if (!in_array($recurrenceUnit, ['none', 'days', 'months', 'years'], true)) {
             $recurrenceUnit = 'none';
@@ -111,6 +118,7 @@ if ($method === 'POST') {
                      room = :room,
                      description = :description,
                      due_date = :due_date,
+                     due_time = :due_time,
                      remind_days_before = :remind,
                      is_recurring = :is_rec,
                      recurrence_unit = :rec_unit,
@@ -128,6 +136,7 @@ if ($method === 'POST') {
                 ':room' => $room !== '' ? mb_substr($room, 0, 80) : null,
                 ':description' => $description !== '' ? $description : null,
                 ':due_date' => $dueDate,
+                ':due_time' => $dueTime,
                 ':remind' => $remindDays,
                 ':is_rec' => $isRecurring,
                 ':rec_unit' => $recurrenceUnit,
@@ -143,11 +152,11 @@ if ($method === 'POST') {
         } else {
             $ins = $pdo->prepare(
                 'INSERT INTO maintenance_items
-                    (title, category, room, description, due_date, remind_days_before, is_recurring,
+                    (title, category, room, description, due_date, due_time, remind_days_before, is_recurring,
                      recurrence_unit, recurrence_value, status, assigned_user_id, vendor_contact,
                      estimated_cost, created_by, created_at, updated_at)
                  VALUES
-                    (:title, :category, :room, :description, :due_date, :remind, :is_rec,
+                    (:title, :category, :room, :description, :due_date, :due_time, :remind, :is_rec,
                      :rec_unit, :rec_val, :status, :assigned, :vendor,
                      :cost, :created_by, :created_at, :updated_at)'
             );
@@ -157,6 +166,7 @@ if ($method === 'POST') {
                 ':room' => $room !== '' ? mb_substr($room, 0, 80) : null,
                 ':description' => $description !== '' ? $description : null,
                 ':due_date' => $dueDate,
+                ':due_time' => $dueTime,
                 ':remind' => $remindDays,
                 ':is_rec' => $isRecurring,
                 ':rec_unit' => $recurrenceUnit,

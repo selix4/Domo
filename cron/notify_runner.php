@@ -326,8 +326,31 @@ if (!$isCli) {
 }
 
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 $today = date('Y-m-d');
 $nowTime = date('H:i:s');
+
+/**
+ * Verifica se un'attivita con orario specifico di oggi puo gia essere notificata.
+ * Se l'avviso e previsto per il giorno stesso (remind_days_before == 0) e la data e oggi,
+ * attende fino a 30 minuti prima dell'orario programmato per evitare alert troppo anticipati.
+ */
+function domo_is_time_ready_for_today(string $dueDate, ?string $dueTime, int $remindDays, string $today, string $nowTime): bool
+{
+    if ($dueDate !== $today || $remindDays > 0) {
+        return true;
+    }
+    $norm = domo_normalize_time($dueTime);
+    if ($norm === null) {
+        return true;
+    }
+    $targetTs = strtotime($today . ' ' . $norm . ':00');
+    $nowTs = strtotime($today . ' ' . $nowTime);
+    if ($targetTs === false || $nowTs === false) {
+        return true;
+    }
+    return $nowTs >= ($targetTs - 1800);
+}
 
 /**
  * Verifica se l'ora corrente rientra nelle quiet hours configurate.
@@ -498,7 +521,7 @@ foreach ($userRows as $row) {
         }
     }
 
-    // 2. Pulizie
+    // 2. Pulizie & Attivita Casa
     if ((int) $row['notify_cleaning'] === 1 && domo_can_view('cleaning', $userObj)) {
         foreach ($cleaningRows as $c) {
             if (!empty($c['assigned_user_id']) && (int) $c['assigned_user_id'] !== $userId && $row['role'] === 'limited') {
@@ -506,13 +529,23 @@ foreach ($userRows as $row) {
             }
             $remind = max(0, (int) $c['remind_days_before']);
             $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
-            if ((string) $c['next_due_at'] <= $thresholdDate) {
+            $dueDate = (string) $c['next_due_at'];
+            $dueTime = domo_normalize_time($c['due_time'] !== null ? (string) $c['due_time'] : null);
+            if ($dueDate <= $thresholdDate && domo_is_time_ready_for_today($dueDate, $dueTime, $remind, $today, $nowTime)) {
+                $tType = trim((string) ($c['task_type'] ?? '')) ?: 'Pulizia stanza';
+                $tRoom = trim((string) ($c['room'] ?? ''));
+                $titlePrefix = $tType === 'Pulizia stanza' ? 'Pulizia: ' : ($tType . ': ');
+                $msgParts = [];
+                if ($tRoom !== '') {
+                    $msgParts[] = 'Stanza: ' . $tRoom;
+                }
+                $msgParts[] = 'Scadenza: ' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : '');
                 $events[] = [
                     'domain' => 'cleaning',
                     'ref_id' => (int) $c['id'],
-                    'key' => 'cleaning:' . $c['id'] . ':' . $c['next_due_at'],
-                    'title' => 'Pulizia: ' . $c['title'],
-                    'message' => 'Stanza: ' . $c['room'] . ' · Scadenza: ' . domo_format_date((string) $c['next_due_at']),
+                    'key' => 'cleaning:' . $c['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
+                    'title' => $titlePrefix . $c['title'],
+                    'message' => implode(' · ', $msgParts),
                 ];
             }
         }
@@ -523,13 +556,15 @@ foreach ($userRows as $row) {
         foreach ($maintRows as $m) {
             $remind = max(0, (int) $m['remind_days_before']);
             $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
-            if ((string) $m['due_date'] <= $thresholdDate) {
+            $dueDate = (string) $m['due_date'];
+            $dueTime = domo_normalize_time($m['due_time'] !== null ? (string) $m['due_time'] : null);
+            if ($dueDate <= $thresholdDate && domo_is_time_ready_for_today($dueDate, $dueTime, $remind, $today, $nowTime)) {
                 $events[] = [
                     'domain' => 'maintenance',
                     'ref_id' => (int) $m['id'],
-                    'key' => 'maint:' . $m['id'] . ':' . $m['due_date'],
+                    'key' => 'maint:' . $m['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
                     'title' => 'Manutenzione casa: ' . $m['title'],
-                    'message' => 'Categoria: ' . $m['category'] . ' · Scadenza: ' . domo_format_date((string) $m['due_date']),
+                    'message' => 'Categoria: ' . $m['category'] . ' · Scadenza: ' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : ''),
                 ];
             }
         }
@@ -541,11 +576,12 @@ foreach ($userRows as $row) {
             $remind = max(0, (int) $p['remind_days_before']);
             $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
             $dueDay = substr((string) $p['next_due_at'], 0, 10);
-            if ($dueDay <= $thresholdDate) {
+            $dueTime = domo_normalize_time(substr((string) $p['next_due_at'], 11, 5));
+            if ($dueDay <= $thresholdDate && domo_is_time_ready_for_today($dueDay, $dueTime, $remind, $today, $nowTime)) {
                 $events[] = [
                     'domain' => 'pets',
                     'ref_id' => (int) $p['id'],
-                    'key' => 'pet:' . $p['id'] . ':' . $dueDay,
+                    'key' => 'pet:' . $p['id'] . ':' . $dueDay . ($dueTime ? ':' . $dueTime : ''),
                     'title' => 'Animali (' . $p['pet_name'] . '): ' . $p['title'],
                     'message' => 'Quando: ' . domo_format_datetime((string) $p['next_due_at']) . ($p['dosage_or_notes'] ? ' · ' . $p['dosage_or_notes'] : ''),
                 ];
@@ -558,13 +594,15 @@ foreach ($userRows as $row) {
         foreach ($gardenRows as $g) {
             $remind = max(0, (int) $g['remind_days_before']);
             $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
-            if ((string) $g['next_due_at'] <= $thresholdDate) {
+            $dueDate = (string) $g['next_due_at'];
+            $dueTime = domo_normalize_time($g['due_time'] !== null ? (string) $g['due_time'] : null);
+            if ($dueDate <= $thresholdDate && domo_is_time_ready_for_today($dueDate, $dueTime, $remind, $today, $nowTime)) {
                 $events[] = [
                     'domain' => 'garden',
                     'ref_id' => (int) $g['id'],
-                    'key' => 'garden:' . $g['id'] . ':' . $g['next_due_at'],
+                    'key' => 'garden:' . $g['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
                     'title' => 'Giardino: ' . $g['title'],
-                    'message' => 'Zona/Pianta: ' . $g['zone_or_plant'] . ' · Data: ' . domo_format_date((string) $g['next_due_at']),
+                    'message' => 'Zona/Pianta: ' . $g['zone_or_plant'] . ' · Data: ' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : ''),
                 ];
             }
         }

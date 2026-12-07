@@ -305,7 +305,13 @@ function domo_lookup_domains(): array
             'title' => 'La Mia Casa (Stanze / Zone)',
             'singular' => 'stanza',
             'placeholder' => 'es. Camera matrimoniale, Bagno servizio, Mansarda...',
-            'description' => 'Stanze e ambienti reali della tua casa, usati nelle tendine di Pulizie e Manutenzioni.',
+            'description' => 'Stanze e ambienti reali della tua casa, usati nelle tendine di Pulizie & Attivita Casa e Manutenzioni.',
+        ],
+        'household_task_type' => [
+            'title' => 'Tipi Attivita Casa',
+            'singular' => 'tipo attivita casa',
+            'placeholder' => 'es. Bucato & Lavatrice, Stendere / Asciugatrice, Differenziata...',
+            'description' => 'Categorie di pulizie e faccende domestiche ricorrenti (lavatrice, stendere, stiratura, raccolta differenziata, ecc.).',
         ],
         'shopping_category' => [
             'title' => 'Reparti / Categorie Spesa',
@@ -329,12 +335,165 @@ function domo_lookup_domains(): array
 }
 
 /**
+ * Normalizza un orario in formato HH:MM (accetta HH:MM o HH:MM:SS), restituendo null se vuoto/invalido.
+ */
+function domo_normalize_time(?string $raw): ?string
+{
+    if ($raw === null) {
+        return null;
+    }
+    $clean = trim($raw);
+    if ($clean === '') {
+        return null;
+    }
+    if (preg_match('/^([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?$/', $clean, $m)) {
+        return sprintf('%02d:%02d', (int) $m[1], (int) $m[2]);
+    }
+    return null;
+}
+
+/**
+ * Auto-verifica idempotente dello schema per Prompt 17 (MySQL + SQLite):
+ * - Aggiorna lookup_options per supportare 'household_task_type' e popola i valori iniziali se assenti.
+ * - Aggiunge task_type e due_time su cleaning_tasks (rendendo room opzionale), e due_time su maintenance_items e garden_tasks.
+ */
+function domo_ensure_schedule_schema(?PDO $pdo = null): bool
+{
+    static $checked = false;
+    static $ready = false;
+
+    if ($checked) {
+        return $ready;
+    }
+    $checked = true;
+
+    try {
+        $pdo ??= domo_db();
+        $driver = domo_db_driver();
+
+        if ($driver === 'sqlite') {
+            // 1. Verifica se lookup_options ha vecchio vincolo CHECK senza household_task_type
+            $tblSql = (string) ($pdo->query("SELECT sql FROM sqlite_master WHERE type='table' AND name='lookup_options'")->fetchColumn() ?: '');
+            if ($tblSql !== '' && stripos($tblSql, 'CHECK') !== false && stripos($tblSql, 'household_task_type') === false) {
+                $pdo->beginTransaction();
+                try {
+                    $pdo->exec('
+                        CREATE TABLE lookup_options_new (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            domain TEXT NOT NULL,
+                            label TEXT NOT NULL,
+                            icon_or_color TEXT NULL DEFAULT NULL,
+                            sort_order INTEGER NOT NULL DEFAULT 0,
+                            is_active INTEGER NOT NULL DEFAULT 1,
+                            created_at TEXT NOT NULL DEFAULT (datetime(\'now\', \'localtime\')),
+                            updated_at TEXT NOT NULL DEFAULT (datetime(\'now\', \'localtime\')),
+                            UNIQUE (domain, label)
+                        );
+                    ');
+                    $pdo->exec('
+                        INSERT INTO lookup_options_new (id, domain, label, icon_or_color, sort_order, is_active, created_at, updated_at)
+                        SELECT id, domain, label, icon_or_color, sort_order, is_active, created_at, updated_at FROM lookup_options;
+                    ');
+                    $pdo->exec('DROP TABLE lookup_options;');
+                    $pdo->exec('ALTER TABLE lookup_options_new RENAME TO lookup_options;');
+                    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_lookup_domain_active_sort ON lookup_options(domain, is_active, sort_order);');
+                    $pdo->commit();
+                } catch (Throwable $e) {
+                    if ($pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                }
+            }
+
+            // 2. Aggiungi colonne mancanti su cleaning_tasks, maintenance_items, garden_tasks
+            $addColIfMissing = static function (PDO $db, string $table, string $col, string $def): void {
+                $cols = $db->query("PRAGMA table_info({$table})")->fetchAll();
+                foreach ($cols as $c) {
+                    if (strtolower((string) ($c['name'] ?? '')) === strtolower($col)) {
+                        return;
+                    }
+                }
+                $db->exec("ALTER TABLE {$table} ADD COLUMN {$col} {$def}");
+            };
+            $addColIfMissing($pdo, 'cleaning_tasks', 'task_type', "TEXT NOT NULL DEFAULT 'Pulizia stanza'");
+            $addColIfMissing($pdo, 'cleaning_tasks', 'due_time', 'TEXT NULL DEFAULT NULL');
+            $addColIfMissing($pdo, 'maintenance_items', 'due_time', 'TEXT NULL DEFAULT NULL');
+            $addColIfMissing($pdo, 'garden_tasks', 'due_time', 'TEXT NULL DEFAULT NULL');
+        } else {
+            // MySQL: allarga lookup_options.domain a VARCHAR(40) se ancora ENUM
+            $domType = (string) ($pdo->query(
+                "SELECT DATA_TYPE FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lookup_options' AND COLUMN_NAME = 'domain'"
+            )->fetchColumn() ?: '');
+            if (strtolower($domType) === 'enum') {
+                $pdo->exec('ALTER TABLE lookup_options MODIFY COLUMN domain VARCHAR(40) NOT NULL');
+            }
+
+            $addMysqlCol = static function (PDO $db, string $table, string $col, string $def): void {
+                $s = $db->prepare(
+                    'SELECT COUNT(*) FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c'
+                );
+                $s->execute([':t' => $table, ':c' => $col]);
+                if ((int) $s->fetchColumn() === 0) {
+                    $db->exec("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
+                }
+            };
+            $addMysqlCol($pdo, 'cleaning_tasks', 'task_type', "VARCHAR(80) NOT NULL DEFAULT 'Pulizia stanza'");
+            $addMysqlCol($pdo, 'cleaning_tasks', 'due_time', 'TIME NULL DEFAULT NULL');
+            $addMysqlCol($pdo, 'maintenance_items', 'due_time', 'TIME NULL DEFAULT NULL');
+            $addMysqlCol($pdo, 'garden_tasks', 'due_time', 'TIME NULL DEFAULT NULL');
+            // Rendi room nullable su cleaning_tasks
+            try {
+                $pdo->exec("ALTER TABLE `cleaning_tasks` MODIFY COLUMN `room` VARCHAR(80) NULL DEFAULT ''");
+            } catch (Throwable $e) {
+                // ignore
+            }
+        }
+
+        // 3. Seed iniziale idempotente dei tipi attivita domestiche
+        $cnt = (int) $pdo->query("SELECT COUNT(*) FROM lookup_options WHERE domain = 'household_task_type'")->fetchColumn();
+        if ($cnt === 0) {
+            $defaults = [
+                ['Pulizia stanza', '#d97706', 10],
+                ['Bucato & Lavatrice', '#0284c7', 20],
+                ['Stendere / Asciugatrice', '#0891b2', 30],
+                ['Stiratura', '#7c3aed', 40],
+                ['Raccolta differenziata / Rifiuti', '#15803d', 50],
+                ['Gestione casa generica', '#475569', 60],
+            ];
+            $now = domo_now();
+            $ins = $pdo->prepare(
+                'INSERT INTO lookup_options (domain, label, icon_or_color, sort_order, is_active, created_at, updated_at)
+                 VALUES (\'household_task_type\', :lbl, :col, :so, 1, :c, :u)'
+            );
+            foreach ($defaults as [$lbl, $col, $so]) {
+                try {
+                    $ins->execute([':lbl' => $lbl, ':col' => $col, ':so' => $so, ':c' => $now, ':u' => $now]);
+                } catch (Throwable $e) {
+                    // Gia presente
+                }
+            }
+        }
+
+        $ready = true;
+    } catch (Throwable $e) {
+        $ready = false;
+    }
+
+    return $ready;
+}
+
+/**
  * Carica le voci configurabili dalla tabella centralizzata lookup_options.
  *
  * @return list<array<string, mixed>>
  */
 function domo_get_lookups(string $domain, bool $onlyActive = true): array
 {
+    if ($domain === 'household_task_type') {
+        domo_ensure_schedule_schema();
+    }
     $sql = 'SELECT id, domain, label, icon_or_color, sort_order, is_active
             FROM lookup_options
             WHERE domain = :domain';
@@ -413,6 +572,16 @@ function domo_house_rooms(): array
 function domo_pet_care_types(): array
 {
     return domo_lookup_labels('pet_care_type', true);
+}
+
+/**
+ * Tipi dinamici di attivita domestiche / pulizie (da lookup_options: household_task_type).
+ *
+ * @return list<string>
+ */
+function domo_household_task_types(): array
+{
+    return domo_lookup_labels('household_task_type', true);
 }
 
 /**

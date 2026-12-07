@@ -20,6 +20,7 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $currentUser = domo_require_auth(true);
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 
 $validDomains = array_keys(domo_lookup_domains());
 
@@ -52,6 +53,10 @@ function domo_lookup_usage_count(PDO $pdo, string $domain, string $label): int
         $s1 = $pdo->prepare('SELECT COUNT(*) FROM pet_care_schedules WHERE care_type = :lbl');
         $s1->execute([':lbl' => $label]);
         $count = (int) $s1->fetchColumn();
+    } elseif ($domain === 'household_task_type') {
+        $s1 = $pdo->prepare('SELECT COUNT(*) FROM cleaning_tasks WHERE task_type = :lbl');
+        $s1->execute([':lbl' => $label]);
+        $count = (int) $s1->fetchColumn();
     }
 
     return $count;
@@ -77,6 +82,8 @@ function domo_lookup_propagate_rename(PDO $pdo, string $domain, string $oldLabel
         $pdo->prepare('UPDATE maintenance_items SET room = :n WHERE room = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
     } elseif ($domain === 'pet_care_type') {
         $pdo->prepare('UPDATE pet_care_schedules SET care_type = :n WHERE care_type = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
+    } elseif ($domain === 'household_task_type') {
+        $pdo->prepare('UPDATE cleaning_tasks SET task_type = :n WHERE task_type = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
     }
 }
 

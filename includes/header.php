@@ -42,7 +42,7 @@ $mobileSlots = [
     'dashboard' => ['label' => 'Oggi', 'icon' => 'home', 'scan' => false],
     'shopping' => ['label' => 'Spesa', 'icon' => 'cart', 'scan' => false],
     'products' => ['label' => 'Barcode', 'icon' => 'barcode', 'scan' => true],
-    'cleaning' => ['label' => 'Pulizie', 'icon' => 'sparkles', 'scan' => false],
+    'cleaning' => ['label' => 'Casa', 'icon' => 'sparkles', 'scan' => false],
 ];
 $mobileQuickNav = [];
 foreach ($mobileSlots as $key => $meta) {

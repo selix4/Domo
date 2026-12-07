@@ -13,7 +13,7 @@ $lookupDomains = domo_lookup_domains();
         <div>
             <h3>La Mia Casa e Categorie</h3>
             <p class="muted" style="font-size:0.86rem;">
-                Personalizza stanze dell'abitazione, reparti spesa, ubicazioni dispensa e tipi di cura animali. Le rinomine aggiornano automaticamente i record collegati; le voci gia usate vengono disattivate in sicurezza senza perdere dati.
+                Personalizza stanze dell'abitazione, tipi di attivita domestiche (pulizie, lavatrice, stendere, differenziata), reparti spesa, ubicazioni dispensa e tipi di cura animali. Le rinomine aggiornano automaticamente i record collegati; le voci gia usate vengono disattivate in sicurezza senza perdere dati.
             </p>
             <a class="help-link-inline" href="<?= domo_e(domo_url('index.php?page=help#casa-temi')) ?>" target="_blank" rel="noopener noreferrer" style="margin-top:0.25rem;">
                 <?= domo_icon('help') ?> Come funziona la configurazione de "La Mia Casa" &#8599;

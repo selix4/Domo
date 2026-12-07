@@ -252,7 +252,8 @@ CREATE TABLE IF NOT EXISTS `shopping_items` (
 CREATE TABLE IF NOT EXISTS `cleaning_tasks` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `title` VARCHAR(191) NOT NULL,
-    `room` VARCHAR(80) NOT NULL DEFAULT 'Generale',
+    `task_type` VARCHAR(80) NOT NULL DEFAULT 'Pulizia stanza',
+    `room` VARCHAR(80) NULL DEFAULT '',
     `description` TEXT NULL DEFAULT NULL,
     `frequency_type` ENUM('daily', 'weekly', 'monthly', 'seasonal', 'custom_days') NOT NULL DEFAULT 'weekly',
     `interval_days` SMALLINT UNSIGNED NOT NULL DEFAULT 7,
@@ -260,6 +261,7 @@ CREATE TABLE IF NOT EXISTS `cleaning_tasks` (
     `last_completed_at` DATETIME NULL DEFAULT NULL,
     `last_completed_by` INT UNSIGNED NULL DEFAULT NULL,
     `next_due_at` DATE NOT NULL,
+    `due_time` TIME NULL DEFAULT NULL,
     `remind_days_before` TINYINT UNSIGNED NOT NULL DEFAULT 0,
     `is_active` TINYINT(1) NOT NULL DEFAULT 1,
     `is_demo` TINYINT(1) NOT NULL DEFAULT 0,
@@ -291,6 +293,7 @@ CREATE TABLE IF NOT EXISTS `maintenance_items` (
     `room` VARCHAR(80) NULL DEFAULT NULL,
     `description` TEXT NULL DEFAULT NULL,
     `due_date` DATE NOT NULL,
+    `due_time` TIME NULL DEFAULT NULL,
     `remind_days_before` SMALLINT UNSIGNED NOT NULL DEFAULT 14,
     `is_recurring` TINYINT(1) NOT NULL DEFAULT 0,
     `recurrence_unit` ENUM('none', 'days', 'months', 'years') NOT NULL DEFAULT 'none',
@@ -406,6 +409,7 @@ CREATE TABLE IF NOT EXISTS `garden_tasks` (
     `last_completed_at` DATETIME NULL DEFAULT NULL,
     `last_completed_by` INT UNSIGNED NULL DEFAULT NULL,
     `next_due_at` DATE NOT NULL,
+    `due_time` TIME NULL DEFAULT NULL,
     `remind_days_before` TINYINT UNSIGNED NOT NULL DEFAULT 0,
     `is_active` TINYINT(1) NOT NULL DEFAULT 1,
     `is_demo` TINYINT(1) NOT NULL DEFAULT 0,
@@ -460,7 +464,7 @@ CREATE TABLE IF NOT EXISTS `operational_history` (
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS `lookup_options` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-    `domain` ENUM('shopping_category', 'pantry_location', 'house_room', 'pet_care_type') NOT NULL,
+    `domain` VARCHAR(40) NOT NULL,
     `label` VARCHAR(100) NOT NULL,
     `icon_or_color` VARCHAR(40) NULL DEFAULT NULL,
     `sort_order` INT NOT NULL DEFAULT 0,
@@ -615,7 +619,14 @@ INSERT IGNORE INTO `lookup_options` (`domain`, `label`, `icon_or_color`, `sort_o
 ('pet_care_type', 'Toelettatura', '#9333ea', 60, 1),
 ('pet_care_type', 'Pesatura', '#0891b2', 70, 1),
 ('pet_care_type', 'Scorte dedicate', '#15803d', 80, 1),
-('pet_care_type', 'Altro', '#64748b', 90, 1);
+('pet_care_type', 'Altro', '#64748b', 90, 1),
+
+('household_task_type', 'Pulizia stanza', '#d97706', 10, 1),
+('household_task_type', 'Bucato & Lavatrice', '#0284c7', 20, 1),
+('household_task_type', 'Stendere / Asciugatrice', '#0891b2', 30, 1),
+('household_task_type', 'Stiratura', '#7c3aed', 40, 1),
+('household_task_type', 'Raccolta differenziata / Rifiuti', '#15803d', 50, 1),
+('household_task_type', 'Gestione casa generica', '#475569', 60, 1);
 
 -- ----------------------------------------------------------------------------
 -- 16. TIMER ATTIVI ESECUZIONE ATTIVITA (Pulizie, Manutenzioni, Giardino)

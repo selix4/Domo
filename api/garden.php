@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
+domo_ensure_schedule_schema($pdo);
 
 /**
  * Restituisce la stagione astronomica/meteorologica approssimata di un mese (1..12).
@@ -88,7 +89,7 @@ if ($method === 'GET') {
             LEFT JOIN users ua ON ua.id = g.assigned_user_id
             LEFT JOIN users ul ON ul.id = g.last_completed_by
             WHERE ' . implode(' AND ', $where) . '
-            ORDER BY g.next_due_at ASC, g.zone_or_plant ASC';
+            ORDER BY g.next_due_at ASC, CASE WHEN g.due_time IS NULL OR g.due_time = \'\' THEN 1 ELSE 0 END ASC, g.due_time ASC, g.zone_or_plant ASC';
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
@@ -97,6 +98,7 @@ if ($method === 'GET') {
     $timeStats = domo_get_task_time_stats($pdo, 'garden');
     foreach ($items as &$it) {
         $tid = (int) $it['id'];
+        $it['due_time'] = domo_normalize_time($it['due_time'] !== null ? (string) $it['due_time'] : null);
         $it['time_stats'] = $timeStats[$tid] ?? null;
     }
     unset($it);
@@ -136,10 +138,15 @@ if ($method === 'POST') {
         $activeMonths = trim((string) ($data['active_months'] ?? ''));
         $assignedUserId = !empty($data['assigned_user_id']) ? (int) $data['assigned_user_id'] : null;
         $nextDueAt = trim((string) ($data['next_due_at'] ?? date('Y-m-d')));
+        $rawDueTime = trim((string) ($data['due_time'] ?? ''));
+        $dueTime = domo_normalize_time($rawDueTime);
         $remindDays = max(0, min(30, (int) ($data['remind_days_before'] ?? 0)));
 
         if ($title === '') {
             domo_json_error('Il titolo dell\'attivita di giardino e obbligatorio.', 422);
+        }
+        if ($rawDueTime !== '' && $dueTime === null) {
+            domo_json_error('Orario non valido (usa formato HH:MM).', 422);
         }
         if (!in_array($activityType, ['watering', 'pruning', 'fertilizing', 'treatment', 'seeding', 'general'], true)) {
             $activityType = 'general';
@@ -159,7 +166,7 @@ if ($method === 'POST') {
                  SET title = :title, zone_or_plant = :zone, activity_type = :type,
                      description = :description, schedule_mode = :mode, interval_days = :days,
                      active_seasons = :seasons, active_months = :months, assigned_user_id = :assigned,
-                     next_due_at = :next_due, remind_days_before = :remind, updated_at = :now
+                     next_due_at = :next_due, due_time = :due_time, remind_days_before = :remind, updated_at = :now
                  WHERE id = :id'
             );
             $upd->execute([
@@ -173,6 +180,7 @@ if ($method === 'POST') {
                 ':months' => $activeMonths !== '' ? mb_substr($activeMonths, 0, 40) : null,
                 ':assigned' => $assignedUserId,
                 ':next_due' => $nextDueAt,
+                ':due_time' => $dueTime,
                 ':remind' => $remindDays,
                 ':now' => $now,
                 ':id' => $id,
@@ -182,11 +190,11 @@ if ($method === 'POST') {
             $ins = $pdo->prepare(
                 'INSERT INTO garden_tasks
                     (title, zone_or_plant, activity_type, description, schedule_mode, interval_days,
-                     active_seasons, active_months, assigned_user_id, next_due_at, remind_days_before,
+                     active_seasons, active_months, assigned_user_id, next_due_at, due_time, remind_days_before,
                      is_active, created_by, created_at, updated_at)
                  VALUES
                     (:title, :zone, :type, :description, :mode, :days,
-                     :seasons, :months, :assigned, :next_due, :remind,
+                     :seasons, :months, :assigned, :next_due, :due_time, :remind,
                      1, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
@@ -200,6 +208,7 @@ if ($method === 'POST') {
                 ':months' => $activeMonths !== '' ? mb_substr($activeMonths, 0, 40) : null,
                 ':assigned' => $assignedUserId,
                 ':next_due' => $nextDueAt,
+                ':due_time' => $dueTime,
                 ':remind' => $remindDays,
                 ':created_by' => (int) $currentUser['id'],
                 ':created_at' => $now,
