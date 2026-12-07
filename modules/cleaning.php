@@ -63,7 +63,27 @@ if ($aiEnabled && $canOperate) {
 ?>
 
 <section class="card">
-    <div class="toolbar">
+    <div class="toolbar" style="margin-bottom:0.75rem;padding-bottom:0.65rem;border-bottom:1px solid var(--domo-border-color);">
+        <div class="dcal-mode-switch" id="cleanViewToggle" role="tablist" aria-label="Modalita visualizzazione attivita">
+            <button type="button" class="dcal-mode-btn is-active" data-mode="list" role="tab" aria-selected="true">&#9776; Vista Elenco</button>
+            <button type="button" class="dcal-mode-btn" data-mode="calendar" role="tab" aria-selected="false">&#128197; Vista Calendario</button>
+        </div>
+        <div class="toolbar-group">
+            <?php if ($canOperate): ?>
+                <button type="button" class="btn btn-primary btn-sm" id="btnNewCleaning">
+                    <?= domo_icon('plus') ?> Nuova attivita
+                </button>
+            <?php endif; ?>
+            <?php if ($aiEnabled): ?>
+                <button type="button" class="btn btn-ai btn-sm" id="btnAiTimeOpt">&#10024; Ho N minuti</button>
+                <?php if ($canOperate): ?>
+                    <button type="button" class="btn btn-ai btn-sm" id="btnAiCleanPlan">&#10024; Genera piano pulizie con AI</button>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+    </div>
+
+    <div class="toolbar" id="cleaningListFilters">
         <div class="pill-bar" id="cleanFilterPills">
             <button type="button" class="pill is-active" data-filter="all">Tutte</button>
             <button type="button" class="pill" data-filter="due_today">Oggi / Arretrate</button>
@@ -95,17 +115,6 @@ if ($aiEnabled && $canOperate) {
                     <option value="<?= (int) $u['id'] ?>"><?= domo_e($u['display_name'] ?: $u['username']) ?></option>
                 <?php endforeach; ?>
             </select>
-            <?php if ($canOperate): ?>
-                <button type="button" class="btn btn-primary btn-sm" id="btnNewCleaning">
-                    <?= domo_icon('plus') ?> Nuova attivita
-                </button>
-            <?php endif; ?>
-            <?php if ($aiEnabled): ?>
-                <button type="button" class="btn btn-ai btn-sm" id="btnAiTimeOpt">&#10024; Ho N minuti</button>
-                <?php if ($canOperate): ?>
-                    <button type="button" class="btn btn-ai btn-sm" id="btnAiCleanPlan">&#10024; Genera piano pulizie con AI</button>
-                <?php endif; ?>
-            <?php endif; ?>
         </div>
     </div>
     <?php if ($aiContextPreview !== ''): ?>
@@ -116,6 +125,10 @@ if ($aiEnabled && $canOperate) {
             </div>
         </div>
     <?php endif; ?>
+</section>
+
+<section class="card" id="cleaningCalendarCard" hidden>
+    <div id="cleaningCalendarMount"></div>
 </section>
 
 <section class="card" id="cleaningStatsCard" hidden>
@@ -129,7 +142,7 @@ if ($aiEnabled && $canOperate) {
     <div id="cleaningStatsBody" class="stack-sm"></div>
 </section>
 
-<section class="card">
+<section class="card" id="cleaningListCard">
     <div id="cleaningList" class="stack-sm">
         <p class="muted">Caricamento attivita di pulizia...</p>
     </div>
@@ -389,7 +402,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function openForm(item = null) {
+    function openForm(item = null, prefill = null) {
         if (!canOperate) return;
         document.getElementById('cleaningModalTitle').textContent = item ? 'Modifica attivita casa' : 'Nuova pulizia / attivita casa';
         document.getElementById('cf_id').value = item ? item.id : 0;
@@ -416,8 +429,12 @@ document.addEventListener('DOMContentLoaded', () => {
         roomSelect.value = roomVal;
         document.getElementById('cf_freq').value = item ? item.frequency_type : 'weekly';
         document.getElementById('cf_days').value = item ? item.interval_days : 7;
-        document.getElementById('cf_next_due').value = item ? item.next_due_at : new Date().toISOString().slice(0, 10);
-        document.getElementById('cf_due_time').value = item && item.due_time ? item.due_time : '';
+        document.getElementById('cf_next_due').value = item
+            ? item.next_due_at
+            : (prefill && prefill.next_due_at ? prefill.next_due_at : new Date().toISOString().slice(0, 10));
+        document.getElementById('cf_due_time').value = item
+            ? (item.due_time || '')
+            : (prefill && prefill.due_time ? prefill.due_time : '');
         document.getElementById('cf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('cf_remind').value = item ? item.remind_days_before : 0;
         document.getElementById('cf_desc').value = item ? (item.description || '') : '';
@@ -470,7 +487,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 await Domo.api('api/cleaning.php', { method: 'POST', body: payload });
                 Domo.closeModal('cleaningModal');
                 Domo.toast('Attivita salvata.', 'success');
-                load();
+                refreshAllViews();
             } catch (err) {
                 Domo.toast(err.message, 'danger');
             }
@@ -513,21 +530,98 @@ document.addEventListener('DOMContentLoaded', () => {
     const btnAiPlan = document.getElementById('btnAiCleanPlan');
     if (btnAiPlan) {
         btnAiPlan.addEventListener('click', () => {
-            if (window.DomoAI) window.DomoAI.openCleaningPlanGenerator(() => load());
+            if (window.DomoAI) window.DomoAI.openCleaningPlanGenerator(() => refreshAllViews());
         });
     }
     const btnAiOpt = document.getElementById('btnAiTimeOpt');
     if (btnAiOpt) {
         btnAiOpt.addEventListener('click', () => {
-            if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => load());
+            if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => refreshAllViews());
+        });
+    }
+
+    // Commutazione Vista Elenco / Vista Calendario Interattivo
+    const MODE_STORAGE_KEY = 'domo_cleaning_mode_v1';
+    const viewToggle = document.getElementById('cleanViewToggle');
+    const listFilters = document.getElementById('cleaningListFilters');
+    const listCard = document.getElementById('cleaningListCard');
+    const calCard = document.getElementById('cleaningCalendarCard');
+    const calMount = document.getElementById('cleaningCalendarMount');
+    let calendarInstance = null;
+    let currentMode = 'list';
+
+    function refreshAllViews() {
+        load();
+        if (calendarInstance) {
+            calendarInstance.reload();
+        }
+    }
+
+    function setDisplayMode(mode, persist = true) {
+        currentMode = mode === 'calendar' ? 'calendar' : 'list';
+        if (persist) {
+            try { localStorage.setItem(MODE_STORAGE_KEY, currentMode); } catch (e) {}
+        }
+
+        if (viewToggle) {
+            viewToggle.querySelectorAll('[data-mode]').forEach((btn) => {
+                const active = btn.getAttribute('data-mode') === currentMode;
+                btn.classList.toggle('is-active', active);
+                btn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+        }
+
+        const isCal = currentMode === 'calendar';
+        if (listFilters) listFilters.hidden = isCal;
+        if (listCard) listCard.hidden = isCal;
+        if (calCard) calCard.hidden = !isCal;
+
+        if (isCal && calMount && window.DomoCalendar) {
+            if (!calendarInstance) {
+                calendarInstance = window.DomoCalendar.mount(calMount, {
+                    defaultDomains: ['cleaning'],
+                    onCreateSlot: ({ date, time }) => {
+                        if (!canOperate) {
+                            Domo.toast('Non disponi dei permessi per creare attivita.', 'info');
+                            return;
+                        }
+                        openForm(null, { next_due_at: date, due_time: time || '' });
+                    },
+                    onEditEvent: (evObj) => {
+                        if (evObj.domain === 'cleaning' && evObj.raw) {
+                            openForm(evObj.raw);
+                        } else if (evObj.page_url) {
+                            window.location.href = evObj.page_url;
+                        }
+                    },
+                    onDataChanged: () => load(),
+                });
+            } else {
+                calendarInstance.reload();
+            }
+        }
+    }
+
+    if (viewToggle) {
+        viewToggle.addEventListener('click', (ev) => {
+            const btn = ev.target.closest('[data-mode]');
+            if (!btn) return;
+            setDisplayMode(btn.getAttribute('data-mode'), true);
         });
     }
 
     window.addEventListener('domo:timer-updated', () => render());
     window.addEventListener('domo:timer-completed', (ev) => {
-        if (!ev.detail || ev.detail.domain === 'cleaning') load();
+        if (!ev.detail || ev.detail.domain === 'cleaning') refreshAllViews();
     });
 
+    const urlView = new URLSearchParams(window.location.search).get('view');
+    const savedMode = localStorage.getItem(MODE_STORAGE_KEY);
+    const initialMode = (urlView === 'calendar' || urlView === 'list')
+        ? urlView
+        : (savedMode === 'calendar' ? 'calendar' : 'list');
+
     load();
+    setDisplayMode(initialMode, false);
 });
 </script>

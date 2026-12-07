@@ -1,0 +1,1000 @@
+/* ============================================================================
+ * Domo - Vista Calendario Interattiva (stile Google Calendar)
+ * 5 viste: Giorno, 3 Giorni, Settimana, Settimana Feriale, Mese
+ * Zero dipendenze esterne, CSP 'self', pieno supporto tema chiaro/scuro e PWA touch.
+ * ============================================================================ */
+
+/* Commutatore vista Elenco / Calendario nell'intestazione modulo */
+.dcal-mode-switch {
+    display: inline-flex;
+    align-items: center;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    border-radius: 11px;
+    padding: 3px;
+    gap: 3px;
+}
+
+.dcal-mode-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-text-muted);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    padding: 6px 13px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+    white-space: nowrap;
+}
+
+.dcal-mode-btn:hover {
+    color: var(--domo-text-primary);
+}
+
+.dcal-mode-btn.is-active {
+    background: var(--domo-bg-surface);
+    color: var(--domo-accent-primary);
+    box-shadow: 0 1px 4px rgba(15, 33, 45, 0.10);
+}
+
+/* Container principale Calendario */
+.dcal-shell {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    --dcal-hour-height: 56px;
+    --dcal-gutter-w: 58px;
+    --dcal-line: var(--domo-border-color);
+    --dcal-line-soft: rgba(127, 145, 158, 0.16);
+    --dcal-today-bg: rgba(11, 110, 124, 0.06);
+}
+
+[data-theme="dark"] .dcal-shell {
+    --dcal-line-soft: rgba(255, 255, 255, 0.07);
+    --dcal-today-bg: rgba(56, 189, 248, 0.08);
+}
+
+/* Barra controlli superiore */
+.dcal-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--dcal-line);
+}
+
+.dcal-nav-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.dcal-nav-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.dcal-nav-btn:hover {
+    background: var(--domo-bg-subtle);
+    border-color: var(--domo-border-strong);
+}
+
+.dcal-nav-btn.is-icon {
+    width: 36px;
+    padding: 0;
+    font-size: 1.05rem;
+}
+
+.dcal-period-title {
+    margin: 0 0 0 6px;
+    font-family: var(--domo-font-heading);
+    font-size: 1.12rem;
+    font-weight: 700;
+    color: var(--domo-text-primary);
+    letter-spacing: -0.01em;
+}
+
+/* Selettore 5 viste */
+.dcal-view-pills {
+    display: inline-flex;
+    align-items: center;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+    flex-wrap: wrap;
+}
+
+.dcal-view-pill {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-text-muted);
+    font-family: inherit;
+    font-size: 0.83rem;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+}
+
+.dcal-view-pill:hover {
+    color: var(--domo-text-primary);
+}
+
+.dcal-view-pill.is-active {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+    box-shadow: 0 2px 6px rgba(15, 33, 45, 0.14);
+}
+
+/* Barra filtri domini + legenda rapida */
+.dcal-filterbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 12px;
+}
+
+.dcal-domain-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.dcal-domain-chip {
+    appearance: none;
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-muted);
+    font-family: inherit;
+    font-size: 0.81rem;
+    font-weight: 600;
+    padding: 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.16s ease;
+    opacity: 0.65;
+}
+
+.dcal-domain-chip:hover {
+    opacity: 0.92;
+}
+
+.dcal-domain-chip.is-active {
+    opacity: 1;
+    color: var(--domo-text-primary);
+    border-color: var(--chip-color, var(--domo-accent-primary));
+    background: var(--chip-soft, var(--domo-accent-primary-soft));
+}
+
+.dcal-chip-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--chip-color, var(--domo-accent-primary));
+    flex-shrink: 0;
+}
+
+.dcal-domain-chip[data-domain="cleaning"] {
+    --chip-color: var(--mod-cleaning);
+    --chip-soft: var(--mod-cleaning-soft);
+}
+.dcal-domain-chip[data-domain="maintenance"] {
+    --chip-color: var(--mod-maintenance);
+    --chip-soft: var(--mod-maintenance-soft);
+}
+.dcal-domain-chip[data-domain="garden"] {
+    --chip-color: var(--mod-garden);
+    --chip-soft: var(--mod-garden-soft);
+}
+.dcal-domain-chip[data-domain="pets"] {
+    --chip-color: var(--mod-pets);
+    --chip-soft: var(--mod-pets-soft);
+}
+
+.dcal-hint {
+    font-size: 0.78rem;
+    color: var(--domo-text-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* Stato caricamento */
+.dcal-stage {
+    position: relative;
+    border: 1px solid var(--dcal-line);
+    border-radius: var(--domo-radius-card);
+    background: var(--domo-bg-surface);
+    overflow: hidden;
+}
+
+.dcal-stage.is-loading::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, transparent, var(--domo-accent-primary), transparent);
+    animation: dcal-pulse-bar 1.1s ease-in-out infinite;
+    z-index: 30;
+}
+
+@keyframes dcal-pulse-bar {
+    0% { transform: translateX(-60%); }
+    100% { transform: translateX(60%); }
+}
+
+/* ============================================================================
+ * VISTE ORARIE (day, 3days, week, workweek)
+ * ============================================================================ */
+.dcal-time-wrap {
+    overflow-x: auto;
+    overflow-y: auto;
+    max-height: 74vh;
+    min-height: 480px;
+    position: relative;
+    -webkit-overflow-scrolling: touch;
+}
+
+.dcal-time-inner {
+    min-width: 100%;
+    position: relative;
+}
+
+.dcal-time-inner[data-cols="7"] {
+    min-width: 760px;
+}
+
+.dcal-time-inner[data-cols="5"] {
+    min-width: 600px;
+}
+
+.dcal-time-inner[data-cols="3"] {
+    min-width: 360px;
+}
+
+/* Intestazione giorni sticky */
+.dcal-sticky-top {
+    position: sticky;
+    top: 0;
+    z-index: 15;
+    background: var(--domo-bg-surface);
+    box-shadow: 0 2px 6px rgba(15, 33, 45, 0.05);
+}
+
+.dcal-day-headers {
+    display: grid;
+    grid-template-columns: var(--dcal-gutter-w) repeat(var(--dcal-cols, 7), minmax(0, 1fr));
+    border-bottom: 1px solid var(--dcal-line);
+}
+
+.dcal-corner-cell {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    padding: 8px 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--domo-text-muted);
+    border-right: 1px solid var(--dcal-line);
+}
+
+.dcal-day-head {
+    padding: 8px 6px;
+    text-align: center;
+    border-right: 1px solid var(--dcal-line);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    cursor: pointer;
+    transition: background 0.14s ease;
+}
+
+.dcal-day-head:last-child {
+    border-right: none;
+}
+
+.dcal-day-head:hover {
+    background: var(--domo-bg-subtle);
+}
+
+.dcal-day-head.is-today {
+    background: var(--dcal-today-bg);
+}
+
+.dcal-day-dow {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--domo-text-muted);
+}
+
+.dcal-day-head.is-today .dcal-day-dow {
+    color: var(--domo-accent-primary);
+}
+
+.dcal-day-num {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--domo-text-primary);
+}
+
+.dcal-day-head.is-today .dcal-day-num {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+}
+
+/* Fascia "Tutto il giorno" */
+.dcal-allday-row {
+    display: grid;
+    grid-template-columns: var(--dcal-gutter-w) repeat(var(--dcal-cols, 7), minmax(0, 1fr));
+    border-bottom: 2px solid var(--dcal-line);
+    background: var(--domo-bg-subtle);
+}
+
+.dcal-allday-label {
+    padding: 6px 4px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    line-height: 1.15;
+    text-align: center;
+    color: var(--domo-text-muted);
+    border-right: 1px solid var(--dcal-line);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dcal-allday-cell {
+    min-height: 40px;
+    padding: 4px;
+    border-right: 1px solid var(--dcal-line);
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    cursor: pointer;
+    transition: background 0.14s ease, outline-color 0.14s ease;
+}
+
+.dcal-allday-cell:last-child {
+    border-right: none;
+}
+
+.dcal-allday-cell.is-today {
+    background: var(--dcal-today-bg);
+}
+
+.dcal-allday-cell.is-drop-target {
+    background: var(--domo-accent-primary-soft);
+    outline: 2px dashed var(--domo-accent-primary);
+    outline-offset: -2px;
+}
+
+/* Corpo griglia oraria 06:00 - 23:00 (17 ore) */
+.dcal-time-body {
+    display: grid;
+    grid-template-columns: var(--dcal-gutter-w) repeat(var(--dcal-cols, 7), minmax(0, 1fr));
+    position: relative;
+}
+
+.dcal-time-gutter {
+    border-right: 1px solid var(--dcal-line);
+    background: var(--domo-bg-surface);
+}
+
+.dcal-hour-label {
+    height: var(--dcal-hour-height);
+    padding: 0 7px 0 0;
+    text-align: right;
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--domo-text-muted);
+    position: relative;
+}
+
+.dcal-hour-label span {
+    position: relative;
+    top: -7px;
+    display: inline-block;
+}
+
+.dcal-hour-label:first-child span {
+    top: 2px;
+}
+
+.dcal-day-col {
+    position: relative;
+    border-right: 1px solid var(--dcal-line);
+    background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0,
+        transparent calc(var(--dcal-hour-height) / 2 - 1px),
+        var(--dcal-line-soft) calc(var(--dcal-hour-height) / 2 - 1px),
+        var(--dcal-line-soft) calc(var(--dcal-hour-height) / 2),
+        transparent calc(var(--dcal-hour-height) / 2),
+        transparent calc(var(--dcal-hour-height) - 1px),
+        var(--dcal-line) calc(var(--dcal-hour-height) - 1px),
+        var(--dcal-line) var(--dcal-hour-height)
+    );
+    cursor: crosshair;
+}
+
+.dcal-day-col:last-child {
+    border-right: none;
+}
+
+.dcal-day-col.is-today {
+    background-color: var(--dcal-today-bg);
+}
+
+.dcal-day-col.is-drop-active {
+    background-color: rgba(11, 110, 124, 0.08);
+}
+
+/* Linea ora corrente */
+.dcal-now-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #ef4444;
+    z-index: 12;
+    pointer-events: none;
+}
+
+.dcal-now-line::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ef4444;
+}
+
+/* ============================================================================
+ * EVENTI (blocchi orari, pillole tutto-il-giorno e mese)
+ * ============================================================================ */
+.dcal-event {
+    --ev-color: var(--mod-cleaning, #d97706);
+    position: absolute;
+    z-index: 5;
+    border-radius: 8px;
+    border: 1px solid var(--ev-color);
+    border-left-width: 4px;
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    padding: 3px 6px 6px;
+    font-size: 0.78rem;
+    line-height: 1.25;
+    overflow: hidden;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-y;
+    box-shadow: 0 2px 6px rgba(15, 33, 45, 0.09);
+    transition: box-shadow 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
+}
+
+.dcal-event::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--ev-color);
+    opacity: 0.12;
+    pointer-events: none;
+}
+
+[data-theme="dark"] .dcal-event::before {
+    opacity: 0.22;
+}
+
+.dcal-event:hover {
+    z-index: 9;
+    box-shadow: 0 6px 16px rgba(15, 33, 45, 0.18);
+}
+
+.dcal-event.is-dragging {
+    opacity: 0.28;
+    cursor: grabbing;
+}
+
+.dcal-event.is-short {
+    padding: 2px 6px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+}
+
+.dcal-ev-time {
+    position: relative;
+    font-size: 0.70rem;
+    font-weight: 700;
+    color: var(--ev-color);
+    white-space: nowrap;
+}
+
+.dcal-ev-title {
+    position: relative;
+    font-weight: 700;
+    color: var(--domo-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+}
+
+.dcal-event.is-short .dcal-ev-title {
+    display: block;
+    white-space: nowrap;
+}
+
+.dcal-ev-sub {
+    position: relative;
+    font-size: 0.70rem;
+    color: var(--domo-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+}
+
+/* Maniglia ridimensionamento durata in basso */
+.dcal-resize-handle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 9px;
+    cursor: ns-resize;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.dcal-resize-handle::after {
+    content: "";
+    width: 24px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--ev-color);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+}
+
+.dcal-event:hover .dcal-resize-handle::after {
+    opacity: 0.65;
+}
+
+/* Pillola compatta per fascia "Tutto il giorno" e vista Mese */
+.dcal-pill {
+    --ev-color: var(--mod-cleaning, #d97706);
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    border-left: 3px solid var(--ev-color);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1.25;
+    cursor: grab;
+    user-select: none;
+    touch-action: pan-y;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(15, 33, 45, 0.06);
+    transition: transform 0.12s ease, box-shadow 0.12s ease, opacity 0.14s ease;
+}
+
+.dcal-pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--ev-color);
+    opacity: 0.12;
+    pointer-events: none;
+}
+
+[data-theme="dark"] .dcal-pill::before {
+    opacity: 0.22;
+}
+
+.dcal-pill:hover {
+    box-shadow: 0 3px 8px rgba(15, 33, 45, 0.13);
+}
+
+.dcal-pill.is-dragging {
+    opacity: 0.28;
+}
+
+.dcal-pill-time {
+    position: relative;
+    font-size: 0.69rem;
+    font-weight: 700;
+    color: var(--ev-color);
+    flex-shrink: 0;
+}
+
+.dcal-pill-title {
+    position: relative;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ============================================================================
+ * VISTA MESE
+ * ============================================================================ */
+.dcal-month-weekdays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--dcal-line);
+    background: var(--domo-bg-subtle);
+}
+
+.dcal-month-wd {
+    padding: 8px 6px;
+    text-align: center;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--domo-text-muted);
+    border-right: 1px solid var(--dcal-line);
+}
+
+.dcal-month-wd:last-child {
+    border-right: none;
+}
+
+.dcal-month-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.dcal-month-cell {
+    min-height: 112px;
+    padding: 6px;
+    border-right: 1px solid var(--dcal-line);
+    border-bottom: 1px solid var(--dcal-line);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    cursor: pointer;
+    transition: background 0.14s ease;
+    min-width: 0;
+}
+
+.dcal-month-cell:nth-child(7n) {
+    border-right: none;
+}
+
+.dcal-month-cell:hover {
+    background: var(--domo-bg-subtle);
+}
+
+.dcal-month-cell.is-outside {
+    opacity: 0.52;
+    background: rgba(127, 145, 158, 0.05);
+}
+
+.dcal-month-cell.is-today {
+    background: var(--dcal-today-bg);
+}
+
+.dcal-month-cell.is-drop-target {
+    background: var(--domo-accent-primary-soft);
+    outline: 2px dashed var(--domo-accent-primary);
+    outline-offset: -2px;
+}
+
+.dcal-month-daytop {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+
+.dcal-month-daynum {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--domo-text-primary);
+}
+
+.dcal-month-cell.is-today .dcal-month-daynum {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+}
+
+.dcal-month-events {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.dcal-more-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-accent-primary);
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    text-align: left;
+    padding: 2px 5px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.dcal-more-btn:hover {
+    background: var(--domo-accent-primary-soft);
+}
+
+/* ============================================================================
+ * DRAG & DROP: Ghost di posizionamento e clone fluttuante
+ * ============================================================================ */
+.dcal-drop-ghost {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    z-index: 20;
+    border-radius: 8px;
+    border: 2px dashed var(--domo-accent-primary);
+    background: var(--domo-accent-primary-soft);
+    pointer-events: none;
+    padding: 3px 7px;
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--domo-accent-primary);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+.dcal-drag-clone {
+    position: fixed;
+    z-index: 1200;
+    pointer-events: none;
+    min-width: 140px;
+    max-width: 240px;
+    padding: 6px 10px;
+    border-radius: 9px;
+    border: 1.5px solid var(--ev-color, var(--domo-accent-primary));
+    border-left-width: 5px;
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    box-shadow: 0 14px 32px rgba(15, 33, 45, 0.28);
+    font-size: 0.80rem;
+    font-weight: 700;
+    transform: translate(-50%, -50%) scale(1.03);
+}
+
+.dcal-drag-clone-sub {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--domo-accent-primary);
+    margin-top: 2px;
+}
+
+body.dcal-is-dragging,
+body.dcal-is-dragging * {
+    user-select: none !important;
+    cursor: grabbing !important;
+}
+
+body.dcal-is-resizing,
+body.dcal-is-resizing * {
+    user-select: none !important;
+    cursor: ns-resize !important;
+}
+
+/* ============================================================================
+ * TOAST CON PULSANTE "ANNULLA" (UNDO)
+ * ============================================================================ */
+.dcal-undo-bar {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    z-index: 1100;
+    background: var(--domo-text-primary);
+    color: var(--domo-bg-surface);
+    padding: 10px 14px 10px 18px;
+    border-radius: 12px;
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.28);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    max-width: min(92vw, 520px);
+    font-size: 0.90rem;
+    font-weight: 500;
+    animation: dcal-toast-in 0.2s ease-out;
+}
+
+@keyframes dcal-toast-in {
+    from { opacity: 0; transform: translate(-50%, 12px); }
+    to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.dcal-undo-btn {
+    appearance: none;
+    border: 1px solid rgba(255, 255, 255, 0.32);
+    background: rgba(255, 255, 255, 0.14);
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    padding: 5px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.dcal-undo-btn:hover {
+    background: rgba(255, 255, 255, 0.24);
+}
+
+/* ============================================================================
+ * DETTAGLIO EVENTO (POPOVER / MODALE RAPIDA)
+ * ============================================================================ */
+.dcal-detail-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: #ffffff;
+    background: var(--ev-color, var(--domo-accent-primary));
+}
+
+.dcal-detail-meta {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--domo-bg-subtle);
+    font-size: 0.86rem;
+}
+
+.dcal-detail-meta strong {
+    display: block;
+    font-size: 0.72rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--domo-text-muted);
+    margin-bottom: 2px;
+}
+
+.dcal-detail-desc {
+    margin: 8px 0 14px;
+    font-size: 0.90rem;
+    color: var(--domo-text-secondary, var(--domo-text-primary));
+    white-space: pre-wrap;
+}
+
+.dcal-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: flex-end;
+    padding-top: 10px;
+    border-top: 1px solid var(--domo-border-color);
+}
+
+.dcal-overflow-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 55vh;
+    overflow-y: auto;
+}
+
+/* ============================================================================
+ * RESPONSIVE MOBILE / TABLET PWA
+ * ============================================================================ */
+@media (max-width: 767px) {
+    .dcal-shell {
+        --dcal-hour-height: 52px;
+        --dcal-gutter-w: 46px;
+    }
+
+    .dcal-toolbar {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .dcal-nav-group {
+        justify-content: space-between;
+    }
+
+    .dcal-period-title {
+        font-size: 1.0rem;
+        margin-left: 0;
+        width: 100%;
+        order: 3;
+    }
+
+    .dcal-view-pills {
+        width: 100%;
+        justify-content: space-between;
+    }
+
+    .dcal-view-pill {
+        flex: 1 1 auto;
+        text-align: center;
+        padding: 6px 6px;
+        font-size: 0.78rem;
+    }
+
+    .dcal-month-cell {
+        min-height: 78px;
+        padding: 4px 3px;
+    }
+
+    .dcal-pill {
+        padding: 2px 4px;
+        font-size: 0.70rem;
+    }
+
+    .dcal-undo-bar {
+        bottom: 78px; /* sopra la bottom navigation PWA */
+    }
+}

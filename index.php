@@ -148,8 +148,17 @@ document.getElementById('btnCloseHelpTab').addEventListener('click', () => {
     exit;
 }
 
+$extraStyles = [];
 $extraScripts = [];
 
+if ($currentPage === 'cleaning') {
+    if (is_file(__DIR__ . '/assets/css/calendar-view.css')) {
+        $extraStyles[] = 'assets/css/calendar-view.css';
+    }
+    if (is_file(__DIR__ . '/assets/js/calendar-view.js')) {
+        $extraScripts[] = 'assets/js/calendar-view.js';
+    }
+}
 if ($currentPage === 'products' || $currentPage === 'shopping' || $currentPage === 'pantry') {
     if (is_file(__DIR__ . '/assets/js/barcode-scanner.js')) {
         $extraScripts[] = 'assets/js/barcode-scanner.js';

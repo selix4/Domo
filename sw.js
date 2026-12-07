@@ -1,10 +1,12 @@
-/* Domo - Service Worker PWA v19 (Asset 100% locali + Orari & Attivita Casa + Timer + Dashboard Bento + 5 Temi + Avatar + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v19';
-const DOMO_DATA_CACHE = 'domo-data-v19';
+/* Domo - Service Worker PWA v20 (Asset 100% locali + Calendario Interattivo Drag&Drop + Orari & Attivita Casa + Timer + Dashboard Bento + 5 Temi + Avatar + Web Push) */
+const DOMO_STATIC_CACHE = 'domo-static-v20';
+const DOMO_DATA_CACHE = 'domo-data-v20';
 
 const STATIC_ASSETS = [
     './assets/css/app.css',
+    './assets/css/calendar-view.css',
     './assets/js/app.js',
+    './assets/js/calendar-view.js',
     './assets/js/timers.js',
     './assets/js/avatars.js',
     './assets/js/offline-queue.js',
@@ -51,7 +53,9 @@ function isCacheableOfflinePage(url) {
 }
 
 function isCacheableOfflineApi(url) {
-    return url.pathname.endsWith('/api/shopping.php') || url.pathname.endsWith('/api/cleaning.php');
+    return url.pathname.endsWith('/api/shopping.php')
+        || url.pathname.endsWith('/api/cleaning.php')
+        || url.pathname.endsWith('/api/calendar_move.php');
 }
 
 self.addEventListener('fetch', (event) => {

@@ -86,6 +86,10 @@ if (count($mobileQuickNav) < 4) {
     <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/css/app.css') ?: '12'))) ?>">
     <link rel="stylesheet" id="domoThemeCss" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
     <link rel="stylesheet" id="domoCustomCss" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">
+    <?php foreach (($extraStyles ?? []) as $cssPath): ?>
+        <?php $cssVer = (string) (@filemtime(DOMO_ROOT . '/' . ltrim((string) $cssPath, '/')) ?: '1'); ?>
+        <link rel="stylesheet" href="<?= domo_e(domo_url(ltrim((string) $cssPath, '/') . '?v=' . $cssVer)) ?>">
+    <?php endforeach; ?>
 </head>
 <body class="app-body" data-module="<?= domo_e($currentPage) ?>">
 <?php

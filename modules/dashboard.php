@@ -630,6 +630,11 @@ $chevronSvg = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" strok
             </div>
             <div class="bento-cal-days" id="bentoCalDays"></div>
             <div class="bento-cal-detail" id="bentoCalDetail"></div>
+            <?php if ($canCleaning): ?>
+                <div class="bento-card-footer-row">
+                    <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=cleaning&view=calendar&domains=all')) ?>">Apri Calendario interattivo &rarr;</a>
+                </div>
+            <?php endif; ?>
         </div>
     </details>
 
