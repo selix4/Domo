@@ -348,26 +348,33 @@ function domo_visible_nav_modules(?array $user = null): array
     $perms = domo_user_module_permissions((int) $user['id'], (string) $user['role']);
     $visible = [];
 
+    $canAnySchedule = domo_can_view('cleaning', $user)
+        || domo_can_view('maintenance', $user)
+        || domo_can_view('garden', $user)
+        || domo_can_view('pets', $user);
+    $calendarInserted = false;
+    $calendarNavItem = [
+        'label' => 'Calendario',
+        'icon' => 'calendar',
+        'description' => 'Agenda centrale stile Google Calendar con Drag & Drop',
+        'page' => 'calendar',
+        'level' => 'view',
+    ];
+
     foreach (domo_assignable_modules() as $key => $meta) {
+        // Se l'utente non vede la Dashboard, inserisci Calendario come prima voce operativa
+        if ($canAnySchedule && !$calendarInserted && $key !== 'dashboard') {
+            $visible['calendar'] = $calendarNavItem;
+            $calendarInserted = true;
+        }
         $level = $perms[$key] ?? 'none';
         if (domo_permission_rank($level) >= 1) {
             $visible[$key] = $meta + ['level' => $level];
         }
-        // Inserisci la voce Calendario interattivo subito dopo Pulizie & Casa se l'utente puo vedere almeno un modulo pianificabile
-        if ($key === 'cleaning') {
-            $canAnySchedule = domo_can_view('cleaning', $user)
-                || domo_can_view('maintenance', $user)
-                || domo_can_view('garden', $user)
-                || domo_can_view('pets', $user);
-            if ($canAnySchedule) {
-                $visible['calendar'] = [
-                    'label' => 'Calendario',
-                    'icon' => 'calendar',
-                    'description' => 'Agenda interattiva stile Google Calendar con Drag & Drop',
-                    'page' => 'calendar',
-                    'level' => 'view',
-                ];
-            }
+        // Voce Calendario subito sotto Dashboard e prima di Lista Spesa, Dispensa e Pulizie & Casa
+        if ($key === 'dashboard' && $canAnySchedule && !$calendarInserted) {
+            $visible['calendar'] = $calendarNavItem;
+            $calendarInserted = true;
         }
     }
 

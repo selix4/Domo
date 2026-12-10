@@ -37,12 +37,12 @@ $roleLabel = match ((string) ($currentUser['role'] ?? 'limited')) {
 };
 
 // Costruisce le 4 voci rapide (+ "Altro" = 5 voci) per la bottom-bar mobile (< 992px):
-// Oggi, Spesa, Scansiona Barcode, Pulizie, Menu/Altro (filtrate sui permessi reali dell'utente)
+// Oggi, Calendario, Spesa, Scansiona Barcode, Menu/Altro (filtrate sui permessi reali dell'utente)
 $mobileSlots = [
     'dashboard' => ['label' => 'Oggi', 'icon' => 'home', 'scan' => false],
+    'calendar' => ['label' => 'Calendario', 'icon' => 'calendar', 'scan' => false],
     'shopping' => ['label' => 'Spesa', 'icon' => 'cart', 'scan' => false],
     'products' => ['label' => 'Barcode', 'icon' => 'barcode', 'scan' => true],
-    'cleaning' => ['label' => 'Casa', 'icon' => 'sparkles', 'scan' => false],
 ];
 $mobileQuickNav = [];
 foreach ($mobileSlots as $key => $meta) {

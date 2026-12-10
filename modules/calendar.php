@@ -14,26 +14,26 @@ $taskTypes = domo_get_lookups('household_task_type', true);
 $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia stanza');
 ?>
 
-<section class="card">
-    <div class="toolbar" style="margin-bottom:0.75rem;padding-bottom:0.65rem;border-bottom:1px solid var(--domo-border-color);">
-        <div>
-            <h2 style="font-size:1.08rem;margin:0;">Calendario Attivita di Casa</h2>
-            <small class="muted">Visualizza, crea e riprogramma con Drag &amp; Drop tutte le attivita pianificate (Pulizie, Bucato, Manutenzioni, Giardino e Animali).</small>
+<section class="card mod-shell-card">
+    <div class="mod-header">
+        <div class="mod-header-title">
+            <span class="ops-card-icon mod-maintenance"><?= domo_icon('calendar') ?></span>
+            <h2>Calendario</h2>
         </div>
-        <div class="toolbar-group">
+        <div class="mod-header-actions">
+            <?php if (domo_can_view('cleaning', $currentUser)): ?>
+                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=cleaning')) ?>">Vista Elenco Pulizie &rarr;</a>
+            <?php endif; ?>
             <?php if ($canOperateCleaning): ?>
                 <button type="button" class="btn btn-primary btn-sm" id="btnCalNewTask">
-                    <?= domo_icon('plus') ?> Nuova attivita casa
+                    <?= domo_icon('plus') ?> Nuova attivita
                 </button>
-            <?php endif; ?>
-            <?php if (domo_can_view('cleaning', $currentUser)): ?>
-                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=cleaning&view=list')) ?>">Vista Elenco Pulizie &rarr;</a>
             <?php endif; ?>
         </div>
     </div>
 
     <div id="unifiedCalendarMount">
-        <p class="muted">Caricamento calendario interattivo...</p>
+        <p class="muted">Caricamento calendario...</p>
     </div>
 </section>
 

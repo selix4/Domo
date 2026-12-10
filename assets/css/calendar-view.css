@@ -47,9 +47,11 @@
 .dcal-shell {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    --dcal-hour-height: 56px;
-    --dcal-gutter-w: 58px;
+    gap: 10px;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--domo-border-color);
+    --dcal-hour-height: 54px;
+    --dcal-gutter-w: 56px;
     --dcal-line: var(--domo-border-color);
     --dcal-line-soft: rgba(127, 145, 158, 0.16);
     --dcal-today-bg: rgba(11, 110, 124, 0.06);
@@ -228,6 +230,13 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+}
+
+.dcal-footer-hint {
+    font-size: 0.76rem;
+    color: var(--domo-text-muted);
+    text-align: center;
+    padding: 2px 4px 0;
 }
 
 /* Stato caricamento */

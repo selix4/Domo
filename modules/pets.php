@@ -14,51 +14,79 @@ $defaultCareType = domo_lookup_default_label('pet_care_type', 'Farmaci');
 $productsList = domo_db()->query('SELECT id, name, brand, category FROM products WHERE is_archived = 0 ORDER BY CASE WHEN category = \'Animali\' THEN 0 ELSE 1 END, name ASC LIMIT 500')->fetchAll();
 ?>
 
-<section class="card" id="anagrafica-animali">
-    <div class="card-header">
-        <h3>I nostri animali</h3>
-        <div class="toolbar-group">
-            <?php if (domo_is_admin($currentUser)): ?>
-                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=settings&tab=system&bulk=pets#import-massa')) ?>">
-                    Importa CSV
-                </a>
-            <?php endif; ?>
+<section class="card mod-shell-card" id="anagrafica-animali">
+    <div class="mod-header">
+        <div class="mod-header-title">
+            <span class="ops-card-icon mod-pets"><?= domo_icon('paw') ?></span>
+            <h2>I nostri animali</h2>
+        </div>
+        <div class="mod-header-actions">
             <?php if ($canOperate): ?>
                 <button type="button" class="btn btn-soft btn-sm" id="btnNewPet">
                     <?= domo_icon('plus') ?> Aggiungi animale
                 </button>
                 <button type="button" class="btn btn-primary btn-sm" id="btnNewCare">
-                    <?= domo_icon('paw') ?> Nuova cura / promemoria
+                    <?= domo_icon('plus') ?> Nuova cura / promemoria
                 </button>
             <?php endif; ?>
             <?php if ($aiEnabled): ?>
                 <button type="button" class="btn btn-ai btn-sm" id="btnAiPetStock">&#10024; Autonomia scorte</button>
                 <button type="button" class="btn btn-ai btn-sm" id="btnAiPetVet">&#10024; Scheda pre-visita</button>
             <?php endif; ?>
+            <?php if (domo_is_admin($currentUser)): ?>
+                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=settings&tab=system&bulk=pets#import-massa')) ?>">
+                    Importa CSV
+                </a>
+            <?php endif; ?>
         </div>
     </div>
-    <div id="petsCardsGrid" class="grid-3">
+
+    <div id="petsCardsGrid" class="pet-grid-uniform">
         <p class="muted">Caricamento anagrafica animali...</p>
     </div>
 </section>
 
-<section class="card" id="calendario-cure">
-    <div class="card-header">
-        <h3>Vaccini, visite, terapie e scorte</h3>
-        <div class="toolbar-group">
+<section class="card mod-shell-card" id="calendario-cure">
+    <div class="mod-header">
+        <div class="mod-header-title">
+            <span class="ops-card-icon mod-pets"><?= domo_icon('calendar') ?></span>
+            <h3>Vaccini, visite, terapie e scorte</h3>
+        </div>
+        <div class="mod-header-actions">
+            <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=calendar&domains=pets')) ?>">
+                <?= domo_icon('calendar') ?> Apri Calendario &rarr;
+            </a>
+        </div>
+    </div>
+
+    <div class="mod-filterbar">
+        <div class="mod-filter-left">
             <button type="button" class="pill" id="btnOnlyDueFilter" aria-pressed="false">Solo da fare / in scadenza</button>
-            <select id="petFilterSelect" class="select-inline">
+        </div>
+
+        <div class="mod-filter-center">
+            <select id="petFilterSelect" class="select-inline" aria-label="Filtra per animale">
                 <option value="0">Tutti gli animali</option>
             </select>
-            <select id="careTypeFilter" class="select-inline">
+            <select id="careTypeFilter" class="select-inline" aria-label="Filtra per tipo cura">
                 <option value="">Tutti i tipi</option>
                 <?php foreach ($petCareTypes as $ct): ?>
                     <option value="<?= domo_e($ct['label']) ?>"><?= domo_e($ct['label']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
+
+        <div class="mod-filter-right">
+            <label class="mod-filter-search">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
+                <input type="search" id="careSearchInput" placeholder="Cerca..." aria-label="Cerca terapie e scorte">
+            </label>
+        </div>
     </div>
-    <div id="petCareList" class="stack-sm">
+
+    <div id="petCareList" class="mod-compact-list">
         <p class="muted">Caricamento calendario cure...</p>
     </div>
 </section>
@@ -227,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const careList = document.getElementById('petCareList');
     const petFilterSel = document.getElementById('petFilterSelect');
     const typeFilterSel = document.getElementById('careTypeFilter');
+    const careSearchInp = document.getElementById('careSearchInput');
     const btnOnlyDue = document.getElementById('btnOnlyDueFilter');
     const petAvatarPicker = (canOperate && window.DomoAvatar)
         ? window.DomoAvatar.createPicker(document.getElementById('petAvatarPicker'), { type: 'pet' })
@@ -324,82 +353,81 @@ document.addEventListener('DOMContentLoaded', () => {
             const avHtml = window.DomoAvatar
                 ? window.DomoAvatar.renderAvatar(p, {
                     type: 'pet',
-                    size: 'lg',
+                    size: 'md',
                     badge_count: actCount,
                     badge_title: actHint,
                 })
                 : '';
+
+            const bioParts = [];
+            if (p.breed) bioParts.push(p.breed);
+            if (age) bioParts.push(age);
+            if (p.weight_kg) bioParts.push(`${p.weight_kg} kg`);
+            if (p.vet_info) bioParts.push(`Vet: ${p.vet_info}`);
+            const bioLine = bioParts.length ? bioParts.join(' · ') : 'Anagrafica base';
+
             return `
-                <div class="card${isHi ? ' pet-card-highlight' : ''}" style="padding:0.95rem;">
-                    <div style="display:flex;align-items:center;gap:0.85rem;margin-bottom:0.55rem;">
-                        <button type="button" data-filter-pet="${p.id}" style="background:none;border:none;padding:0;cursor:pointer;line-height:0;" title="Filtra attivita di ${esc(p.name)}">
+                <article class="pet-card-compact${isHi ? ' is-highlighted' : ''}">
+                    <div class="pet-card-top">
+                        <button type="button" class="pet-card-avatar-btn" data-filter-pet="${p.id}" title="Filtra attivita di ${esc(p.name)}">
                             ${avHtml}
                         </button>
-                        <div style="min-width:0;flex:1;">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.4rem;flex-wrap:wrap;">
-                                <strong style="font-size:1.02rem;">${esc(p.name)}</strong>
+                        <div class="pet-card-identity">
+                            <div class="pet-card-name-row">
+                                <strong>${esc(p.name)}</strong>
                                 <span class="badge badge-mod-pets">${esc(p.species)}</span>
                             </div>
-                            <div class="muted" style="font-size:0.82rem;margin-top:0.15rem;">
-                                ${actCount > 0
-                                    ? `<span style="color:var(--mod-pets);font-weight:600;">${esc(actHint)}</span>`
-                                    : 'Tutto in ordine'}
-                            </div>
+                            <div class="pet-card-status${actCount > 0 ? ' has-due' : ''}">${esc(actCount > 0 ? actHint : 'Tutto in ordine')}</div>
+                            <div class="pet-card-bio" title="${esc(bioLine)}${p.notes ? ' · ' + esc(p.notes) : ''}">${esc(bioLine)}</div>
                         </div>
                     </div>
-                    <div class="stack-sm" style="font-size:0.85rem;">
-                        <span class="muted">
-                            ${p.breed ? esc(p.breed) : 'Razza n.d.'}
-                            ${age ? ' · ' + esc(age) : ''}
-                            ${p.weight_kg ? ' · ' + esc(p.weight_kg) + ' kg' : ''}
-                        </span>
-                        ${p.vet_info ? `<span class="muted">Vet: ${esc(p.vet_info)}</span>` : ''}
-                        ${p.microchip ? `<span class="muted">Chip: <code>${esc(p.microchip)}</code></span>` : ''}
-                        ${p.notes ? `<span class="muted">${esc(p.notes)}</span>` : ''}
-                    </div>
-                    <div class="toolbar-group" style="margin-top:0.75rem;">
+                    <div class="pet-card-actions">
                         <button type="button" class="btn btn-soft btn-sm" data-filter-pet="${p.id}">${actCount > 0 ? `Attivita (${actCount})` : 'Attivita'}</button>
-                        <button type="button" class="btn btn-soft btn-sm" data-att-pet="${p.id}" title="Referti, libretto vaccini, ricette">Allegati</button>
-                        ${canOperate ? `<button type="button" class="btn btn-ghost btn-sm" data-edit-pet="${p.id}">Modifica</button>` : ''}
-                        ${canOperate ? `<button type="button" class="btn btn-danger btn-sm" data-del-pet="${p.id}">Elimina</button>` : ''}
+                        <button type="button" class="btn btn-ghost btn-sm" data-att-pet="${p.id}" title="Referti, libretto vaccini, ricette">Allegati</button>
+                        ${canOperate ? `<button type="button" class="mod-icon-act" data-edit-pet="${p.id}" title="Modifica">Modifica</button>` : ''}
+                        ${canOperate ? `<button type="button" class="mod-icon-act is-danger" data-del-pet="${p.id}" title="Elimina">&times;</button>` : ''}
                     </div>
-                </div>
+                </article>
             `;
         }).join('');
     }
 
     function renderSchedules() {
-        if (!schedulesCache.length) {
-            careList.innerHTML = '<div class="empty-inline">Nessuna terapia, vaccino o promemoria attivo.</div>';
+        const q = careSearchInp ? careSearchInp.value.trim().toLowerCase() : '';
+        const list = q
+            ? schedulesCache.filter((s) => `${s.pet_name || ''} ${s.title || ''} ${s.care_type || ''} ${s.dosage_or_notes || ''} ${s.product_name || ''}`.toLowerCase().includes(q))
+            : schedulesCache;
+
+        if (!list.length) {
+            careList.innerHTML = '<div class="empty-inline">Nessuna terapia, vaccino o promemoria per i filtri selezionati.</div>';
             return;
         }
 
         const nowMs = Date.now();
-        careList.innerHTML = schedulesCache.map((s) => {
+        careList.innerHTML = list.map((s) => {
             const typeColor = careTypeColors[s.care_type] || '#0f766e';
             const isSupply = String(s.care_type || '').toLowerCase().includes('scort') || Boolean(s.product_id);
             const dueMs = new Date(s.next_due_at.replace(' ', 'T')).getTime();
             const isOverdue = dueMs <= nowMs;
+            const noteParts = [];
+            if (s.dosage_or_notes) noteParts.push(s.dosage_or_notes);
+            if (s.product_name) noteParts.push(s.product_name);
+            const noteLine = noteParts.join(' · ');
+
             return `
-                <div class="pantry-row${isOverdue ? ' is-low' : ''}">
-                    <div class="item-main">
-                        <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                            <strong>${esc(s.pet_name)}: ${esc(s.title)}</strong>
-                            <span class="badge" style="background:${esc(typeColor)}22;color:${esc(typeColor)};">${esc(s.care_type)}</span>
-                            <span class="badge ${isOverdue ? 'badge-danger' : 'badge-info'}">${fmtDt(s.next_due_at)}</span>
-                        </div>
-                        <small class="muted">
-                            ${s.dosage_or_notes ? esc(s.dosage_or_notes) : ''}
-                            ${s.product_name ? ' · Prodotto: ' + esc(s.product_name) : ''}
-                            ${s.last_done_at ? ' · Ultimo: ' + fmtDt(s.last_done_at) + (s.last_done_by_name ? ' (' + esc(s.last_done_by_name) + ')' : '') : ''}
-                        </small>
+                <div class="mod-row${isOverdue ? ' is-urgent' : ''}">
+                    <div class="mod-row-main">
+                        <span class="badge" style="background:${esc(typeColor)}1f;color:${esc(typeColor)};border-color:${esc(typeColor)}44;">${esc(s.care_type)}</span>
+                        <span class="badge ${isOverdue ? 'badge-danger' : 'badge-info'}">${fmtDt(s.next_due_at)}</span>
+                        <span class="mod-row-title" title="${esc(s.pet_name)}: ${esc(s.title)}">${esc(s.pet_name)}: ${esc(s.title)}</span>
+                        ${noteLine ? `<span class="mod-row-note" title="${esc(noteLine)}">${esc(noteLine)}</span>` : ''}
                     </div>
                     ${canOperate ? `
-                        <div class="toolbar-group">
+                        <div class="mod-row-actions">
                             <button type="button" class="btn btn-primary btn-sm" data-done-care="${s.id}">&#10003; Registrato</button>
                             ${canOrderShop && isSupply ? `<button type="button" class="btn btn-soft btn-sm" data-order-care="${s.id}">+ Spesa</button>` : ''}
-                            <button type="button" class="btn btn-ghost btn-sm" data-edit-care="${s.id}">Modifica</button>
-                            <button type="button" class="btn btn-danger btn-sm" data-del-care="${s.id}">Elimina</button>
+                            <button type="button" class="mod-icon-act" data-edit-care="${s.id}" title="Modifica">Modifica</button>
+                            <button type="button" class="mod-icon-act is-danger" data-del-care="${s.id}" title="Elimina">&times;</button>
                         </div>
                     ` : ''}
                 </div>
@@ -468,6 +496,7 @@ document.addEventListener('DOMContentLoaded', () => {
         load();
     });
     typeFilterSel.addEventListener('change', load);
+    careSearchInp?.addEventListener('input', renderSchedules);
     if (btnOnlyDue) {
         btnOnlyDue.addEventListener('click', () => {
             onlyDueActive = !onlyDueActive;

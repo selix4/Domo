@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Domo - Modulo C: Pulizie e Turni Ricorrenti.
+ * Domo - Modulo C: Pulizie & Attivita Casa (design unificato 2 fasce, stats collassabili, righe sottili).
  */
 
 $canOperate = domo_can_operate('cleaning', $currentUser);
@@ -13,138 +13,85 @@ $houseRooms = domo_house_rooms();
 $defaultRoom = domo_lookup_default_label('house_room', 'Generale');
 $taskTypes = domo_get_lookups('household_task_type', true);
 $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia stanza');
-
-// Riepilogo automatico del contesto reale della casa (stanze, animali, aree esterne) per l'AI
-$aiContextPreview = '';
-if ($aiEnabled && $canOperate) {
-    $pdoCtx = domo_db();
-    $roomCount = count($houseRooms);
-    $ctxParts = [$roomCount === 1 ? '1 stanza configurata' : "{$roomCount} stanze configurate"];
-
-    $petRows = $pdoCtx->query('SELECT species FROM pets WHERE is_active = 1')->fetchAll();
-    if (!empty($petRows)) {
-        $spCounts = [];
-        foreach ($petRows as $pr) {
-            $sp = mb_strtolower(trim((string) ($pr['species'] ?? 'animale')));
-            if ($sp === '') {
-                $sp = 'animale';
-            }
-            $spCounts[$sp] = ($spCounts[$sp] ?? 0) + 1;
-        }
-        $plMap = [
-            'cane' => 'cani', 'gatto' => 'gatti', 'gatta' => 'gatte', 'coniglio' => 'conigli',
-            'criceto' => 'criceti', 'pappagallo' => 'pappagalli', 'canarino' => 'canarini',
-            'tartaruga' => 'tartarughe', 'pesce' => 'pesci', 'furetto' => 'furetti', 'cavia' => 'cavie',
-        ];
-        $petLabels = [];
-        foreach ($spCounts as $sp => $cnt) {
-            if ($cnt === 1) {
-                $petLabels[] = "1 {$sp}";
-            } elseif (isset($plMap[$sp])) {
-                $petLabels[] = "{$cnt} {$plMap[$sp]}";
-            } elseif (str_ends_with($sp, 'o') || str_ends_with($sp, 'e')) {
-                $petLabels[] = "{$cnt} " . mb_substr($sp, 0, -1) . 'i';
-            } elseif (str_ends_with($sp, 'a')) {
-                $petLabels[] = "{$cnt} " . mb_substr($sp, 0, -1) . 'e';
-            } else {
-                $petLabels[] = "{$cnt} {$sp}";
-            }
-        }
-        $lastPet = array_pop($petLabels);
-        $ctxParts[] = empty($petLabels) ? $lastPet : (implode(', ', $petLabels) . ' e ' . $lastPet);
-    }
-
-    $gardenZonesCount = (int) $pdoCtx->query('SELECT COUNT(DISTINCT zone_or_plant) FROM garden_tasks WHERE is_active = 1')->fetchColumn();
-    $aiContextPreview = 'Rilevate ' . implode(', ', $ctxParts);
-    if ($gardenZonesCount > 0) {
-        $aiContextPreview .= $gardenZonesCount === 1 ? ' · 1 area giardino' : " · {$gardenZonesCount} aree giardino";
-    }
-}
 ?>
 
-<section class="card">
-    <div class="toolbar" style="margin-bottom:0.75rem;padding-bottom:0.65rem;border-bottom:1px solid var(--domo-border-color);">
-        <div class="dcal-mode-switch" id="cleanViewToggle" role="tablist" aria-label="Modalita visualizzazione attivita">
-            <button type="button" class="dcal-mode-btn is-active" data-mode="list" role="tab" aria-selected="true">&#9776; Vista Elenco</button>
-            <button type="button" class="dcal-mode-btn" data-mode="calendar" role="tab" aria-selected="false">&#128197; Vista Calendario</button>
+<!-- Fascia 1 (Header Modulo) + Fascia 2 (Barra Filtri Unificata a 1 riga) -->
+<section class="card mod-shell-card">
+    <div class="mod-header">
+        <div class="mod-header-title">
+            <span class="ops-card-icon mod-cleaning"><?= domo_icon('sparkles') ?></span>
+            <h2>Pulizie &amp; Attivita Casa</h2>
         </div>
-        <div class="toolbar-group">
+        <div class="mod-header-actions">
+            <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=calendar')) ?>">
+                <?= domo_icon('calendar') ?> Apri Calendario &rarr;
+            </a>
+            <?php if ($aiEnabled): ?>
+                <button type="button" class="btn btn-ai btn-sm" id="btnAiTimeOpt">&#10024; Ho N minuti</button>
+                <?php if ($canOperate): ?>
+                    <button type="button" class="btn btn-ai btn-sm" id="btnAiCleanPlan">&#10024; Genera piano AI</button>
+                <?php endif; ?>
+            <?php endif; ?>
             <?php if ($canOperate): ?>
                 <button type="button" class="btn btn-primary btn-sm" id="btnNewCleaning">
                     <?= domo_icon('plus') ?> Nuova attivita
                 </button>
             <?php endif; ?>
-            <?php if ($aiEnabled): ?>
-                <button type="button" class="btn btn-ai btn-sm" id="btnAiTimeOpt">&#10024; Ho N minuti</button>
-                <?php if ($canOperate): ?>
-                    <button type="button" class="btn btn-ai btn-sm" id="btnAiCleanPlan">&#10024; Genera piano pulizie con AI</button>
-                <?php endif; ?>
-            <?php endif; ?>
         </div>
     </div>
 
-    <div class="toolbar" id="cleaningListFilters">
-        <div class="pill-bar" id="cleanFilterPills">
+    <div class="mod-filterbar">
+        <div class="mod-filter-left pill-bar" id="cleanFilterPills">
             <button type="button" class="pill is-active" data-filter="all">Tutte</button>
-            <button type="button" class="pill" data-filter="due_today">Oggi / Arretrate</button>
+            <button type="button" class="pill" data-filter="due_today">Oggi e arretrate</button>
             <button type="button" class="pill" data-filter="next_7">Prossimi 7 gg</button>
         </div>
 
-        <div class="pill-bar" id="cleanScopePills">
-            <button type="button" class="pill is-active" data-scope="all">Tutte le categorie</button>
-            <button type="button" class="pill" data-scope="rooms">Pulizie stanze</button>
-            <button type="button" class="pill" data-scope="chores">Bucato &amp; Attivita casa</button>
-        </div>
-
-        <div class="toolbar-group">
-            <select id="cleanTypeFilter" class="select-inline">
-                <option value="">Tutti i tipi attivita</option>
+        <div class="mod-filter-center">
+            <select id="cleanTypeFilter" class="select-inline" aria-label="Filtra per categoria">
+                <option value="">Tutte le categorie</option>
                 <?php foreach ($taskTypes as $tt): ?>
                     <option value="<?= domo_e($tt['label']) ?>"><?= domo_e($tt['label']) ?></option>
                 <?php endforeach; ?>
             </select>
-            <select id="cleanRoomFilter" class="select-inline">
+            <select id="cleanRoomFilter" class="select-inline" aria-label="Filtra per stanza">
                 <option value="">Tutte le stanze</option>
                 <?php foreach ($houseRooms as $r): ?>
                     <option value="<?= domo_e($r) ?>"><?= domo_e($r) ?></option>
                 <?php endforeach; ?>
             </select>
-            <select id="cleanUserFilter" class="select-inline">
+            <select id="cleanUserFilter" class="select-inline" aria-label="Filtra per assegnatario">
                 <option value="0">Tutti gli assegnatari</option>
                 <?php foreach ($usersList as $u): ?>
                     <option value="<?= (int) $u['id'] ?>"><?= domo_e($u['display_name'] ?: $u['username']) ?></option>
                 <?php endforeach; ?>
             </select>
         </div>
-    </div>
-    <?php if ($aiContextPreview !== ''): ?>
-        <div class="alert alert-info" style="margin-top:0.75rem;padding:0.55rem 0.85rem;font-size:0.84rem;">
-            <div>
-                <strong>Contesto AI rilevato automaticamente:</strong> <?= domo_e($aiContextPreview) ?>.
-                <a href="<?= domo_e(domo_url('index.php?page=settings&tab=house')) ?>" style="margin-left:0.35rem;font-weight:600;">Gestisci stanze &rarr;</a>
-            </div>
+
+        <div class="mod-filter-right">
+            <label class="mod-filter-search">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                </svg>
+                <input type="search" id="cleanSearchInput" placeholder="Cerca..." aria-label="Cerca attivita">
+            </label>
         </div>
-    <?php endif; ?>
-</section>
-
-<section class="card" id="cleaningCalendarCard" hidden>
-    <div id="cleaningCalendarMount"></div>
-</section>
-
-<section class="card" id="cleaningStatsCard" hidden>
-    <div class="card-header" style="margin-bottom:0.65rem;">
-        <div>
-            <h3>Statistiche tempi pulizie</h3>
-            <small class="muted">Durate reali misurate col cronometro (settimana, mese e media per stanza)</small>
-        </div>
-        <span class="badge badge-mod-cleaning">Tempi reali</span>
     </div>
-    <div id="cleaningStatsBody" class="stack-sm"></div>
+
+    <!-- Striscia Statistiche Collassabile (1 riga sottile) -->
+    <details class="mod-stats-strip" id="cleaningStatsStrip" hidden>
+        <summary>
+            <span id="cleaningStatsSummaryText"></span>
+            <span class="mod-stats-toggle-lbl">Mostra dettaglio &#9662;</span>
+        </summary>
+        <div class="mod-stats-detail" id="cleaningStatsDetail"></div>
+    </details>
 </section>
 
-<section class="card" id="cleaningListCard">
-    <div id="cleaningList" class="stack-sm">
-        <p class="muted">Caricamento attivita di pulizia...</p>
+<!-- Elenco compatto su singola linea -->
+<section class="card" style="padding:0.8rem 0.9rem;">
+    <div id="cleaningList" class="mod-compact-list">
+        <p class="muted">Caricamento attivita...</p>
     </div>
 </section>
 
@@ -152,7 +99,7 @@ if ($aiEnabled && $canOperate) {
 <div class="modal-backdrop" id="cleaningModal" hidden>
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cleaningModalTitle">
         <div class="modal-header">
-            <h3 id="cleaningModalTitle">Attivita di pulizia</h3>
+            <h3 id="cleaningModalTitle">Attivita casa</h3>
             <button type="button" class="icon-btn" data-modal-close aria-label="Chiudi">&times;</button>
         </div>
         <form id="cleaningForm" class="stack-md">
@@ -160,12 +107,12 @@ if ($aiEnabled && $canOperate) {
 
             <div class="field">
                 <label for="cf_title">Attivita *</label>
-                <input type="text" id="cf_title" name="title" placeholder="es. Lavare pavimenti, Fare lavatrice colorati, Stendere bucato, Differenziata plastica" required maxlength="191">
+                <input type="text" id="cf_title" name="title" placeholder="es. Lavare pavimenti, Lavatrice colorati, Stendere bucato, Differenziata" required maxlength="191">
             </div>
 
             <div class="form-grid">
                 <div class="field">
-                    <label for="cf_task_type">Tipo attivita domestica</label>
+                    <label for="cf_task_type">Categoria attivita</label>
                     <div class="select-with-add">
                         <select id="cf_task_type" name="task_type">
                             <?php foreach ($taskTypes as $tt): ?>
@@ -173,7 +120,7 @@ if ($aiEnabled && $canOperate) {
                             <?php endforeach; ?>
                         </select>
                         <?php if ($canManageLookups): ?>
-                            <button type="button" class="btn-quick-add" data-quick-lookup="household_task_type" data-target-select="#cf_task_type" data-sync-selects="#cleanTypeFilter" title="Nuovo tipo attivita casa">+</button>
+                            <button type="button" class="btn-quick-add" data-quick-lookup="household_task_type" data-target-select="#cf_task_type" data-sync-selects="#cleanTypeFilter" title="Nuova categoria casa">+</button>
                         <?php endif; ?>
                     </div>
                 </div>
@@ -204,7 +151,7 @@ if ($aiEnabled && $canOperate) {
                         <option value="custom_days">Personalizzata (ogni N giorni)</option>
                     </select>
                 </div>
-                <div class="field" id="cf_days_wrap">
+                <div class="field" id="cf_days_wrap" hidden>
                     <label for="cf_days">Ogni quanti giorni</label>
                     <input type="number" id="cf_days" name="interval_days" min="1" max="365" value="7">
                 </div>
@@ -276,12 +223,13 @@ document.addEventListener('DOMContentLoaded', () => {
     <?= json_encode($taskTypes, JSON_UNESCAPED_UNICODE) ?>.forEach((t) => {
         taskTypeColors[t.label] = t.icon_or_color || '#d97706';
     });
+
     const listEl = document.getElementById('cleaningList');
     const typeSel = document.getElementById('cleanTypeFilter');
     const roomSel = document.getElementById('cleanRoomFilter');
     const userSel = document.getElementById('cleanUserFilter');
+    const searchInp = document.getElementById('cleanSearchInput');
     let currentFilter = 'all';
-    let currentScope = 'all';
     let cache = [];
 
     function esc(s) {
@@ -301,111 +249,94 @@ document.addEventListener('DOMContentLoaded', () => {
         return map[type] || `Ogni ${days} gg`;
     }
 
-    function dueBadge(dateStr) {
+    function dueInfo(dateStr) {
         const today = new Date();
         today.setHours(0, 0, 0, 0);
         const t = new Date(dateStr + 'T00:00:00');
         const diff = Math.round((t - today) / 86400000);
         const it = dateStr.split('-').reverse().join('/');
-        if (diff < 0) return `<span class="badge badge-danger">Arretrata (${it})</span>`;
-        if (diff === 0) return `<span class="badge badge-warning">Oggi</span>`;
-        if (diff === 1) return `<span class="badge badge-warning">Domani</span>`;
-        if (diff <= 7) return `<span class="badge badge-info">Tra ${diff} gg (${it})</span>`;
-        return `<span class="badge badge-neutral">${it}</span>`;
+        if (diff < 0) return { urgent: true, html: `<span class="badge badge-danger">Arretrata</span>` };
+        if (diff === 0) return { urgent: false, html: `<span class="badge badge-warning">Oggi</span>` };
+        if (diff === 1) return { urgent: false, html: `<span class="badge badge-warning">Domani</span>` };
+        if (diff <= 7) return { urgent: false, html: `<span class="badge badge-info">Tra ${diff} gg</span>` };
+        return { urgent: false, html: `<span class="badge badge-neutral">${it}</span>` };
     }
 
     async function load() {
         const params = new URLSearchParams();
         if (currentFilter !== 'all') params.set('filter', currentFilter);
-        if (typeSel && typeSel.value) {
-            params.set('task_type', typeSel.value);
-        } else if (currentScope !== 'all') {
-            params.set('scope', currentScope);
-        }
-        if (roomSel.value) params.set('room', roomSel.value);
-        if (userSel.value !== '0') params.set('assigned_user_id', userSel.value);
+        if (typeSel && typeSel.value) params.set('task_type', typeSel.value);
+        if (roomSel && roomSel.value) params.set('room', roomSel.value);
+        if (userSel && userSel.value !== '0') params.set('assigned_user_id', userSel.value);
 
         try {
             const res = await Domo.api('api/cleaning.php?' + params.toString());
             cache = res.items || [];
-            renderCleaningStats(res.cleaning_stats || null);
+            renderStatsStrip(res.cleaning_stats || null);
             render();
         } catch (err) {
             Domo.toast(err.message, 'danger');
         }
     }
 
-    function renderCleaningStats(st) {
-        const card = document.getElementById('cleaningStatsCard');
-        const body = document.getElementById('cleaningStatsBody');
-        if (!card || !body) return;
-        if (!st || (Number(st.month_runs || 0) === 0 && (!st.by_room || !st.by_room.length))) {
-            card.hidden = true;
+    function renderStatsStrip(st) {
+        const strip = document.getElementById('cleaningStatsStrip');
+        const sumEl = document.getElementById('cleaningStatsSummaryText');
+        const detEl = document.getElementById('cleaningStatsDetail');
+        if (!strip || !sumEl || !detEl) return;
+
+        const mRuns = Number((st && st.month_runs) || 0);
+        if (!st || (mRuns === 0 && (!st.by_room || !st.by_room.length))) {
+            strip.hidden = true;
             return;
         }
         const fmtM = (m) => window.DomoTimer ? window.DomoTimer.formatMinutes(m) : `${m} min`;
-        const roomsHtml = (st.by_room || []).length
-            ? `<div style="display:flex;gap:0.45rem;flex-wrap:wrap;align-items:center;">
-                   <small class="muted" style="font-weight:700;">Media per stanza:</small>
-                   ${st.by_room.map((r) => `<span class="timer-stats-pill">${esc(r.room)}: ~${esc(r.avg_minutes)} min (${r.runs})</span>`).join('')}
-               </div>`
-            : '';
+        sumEl.innerHTML = `&#128202; Statistiche: Ultimi 7 gg: <strong>${esc(fmtM(st.week_minutes || 0))}</strong> &bull; Ultimi 30 gg: <strong>${esc(fmtM(st.month_minutes || 0))}</strong> &bull; ${mRuns} ${mRuns === 1 ? 'attivita cronometrata' : 'attivita cronometrate'}`;
 
-        body.innerHTML = `
-            <div class="cleaning-stats-grid">
-                <div class="cleaning-stat-box">
-                    <small class="muted">Ultimi 7 giorni</small>
-                    <strong>${esc(fmtM(st.week_minutes || 0))}</strong>
-                    <small class="muted">${Number(st.week_runs || 0)} ${Number(st.week_runs || 0) === 1 ? 'attivita cronometrata' : 'attivita cronometrate'}</small>
-                </div>
-                <div class="cleaning-stat-box">
-                    <small class="muted">Ultimi 30 giorni</small>
-                    <strong>${esc(fmtM(st.month_minutes || 0))}</strong>
-                    <small class="muted">${Number(st.month_runs || 0)} ${Number(st.month_runs || 0) === 1 ? 'attivita cronometrata' : 'attivita cronometrate'}</small>
-                </div>
-            </div>
-            ${roomsHtml}
-        `;
-        card.hidden = false;
+        detEl.innerHTML = (st.by_room && st.by_room.length)
+            ? `<small class="muted" style="font-weight:700;">Media per stanza:</small>` +
+              st.by_room.map((r) => `<span class="timer-stats-pill">${esc(r.room)}: ~${esc(r.avg_minutes)} min (${r.runs})</span>`).join('')
+            : '<small class="muted">Nessun dettaglio per stanza disponibile.</small>';
+
+        strip.hidden = false;
     }
 
     function render() {
-        if (!cache.length) {
-            listEl.innerHTML = '<div class="empty-inline">Nessuna attivita di pulizia per i filtri selezionati.</div>';
+        const q = (searchInp ? searchInp.value.trim().toLowerCase() : '');
+        const items = q
+            ? cache.filter((it) => `${it.title || ''} ${it.task_type || ''} ${it.room || ''} ${it.assigned_name || ''} ${it.description || ''}`.toLowerCase().includes(q))
+            : cache;
+
+        if (!items.length) {
+            listEl.innerHTML = '<div class="empty-inline">Nessuna attivita trovata per i filtri selezionati.</div>';
             return;
         }
 
-        listEl.innerHTML = cache.map((it) => {
-            const statsPill = window.DomoTimer ? window.DomoTimer.renderStatsPill(it.time_stats) : '';
-            const timerBtn = (canOperate && window.DomoTimer) ? window.DomoTimer.renderStartButton('cleaning', it.id, it.title) : '';
+        listEl.innerHTML = items.map((it) => {
             const tType = it.task_type || 'Pulizia stanza';
             const tColor = taskTypeColors[tType] || '#d97706';
-            const roomBadge = it.room ? `<span class="badge badge-neutral">${esc(it.room)}</span>` : '';
-            const timeBadge = it.due_time ? `<span class="badge badge-info">&#128339; ${esc(it.due_time)}</span>` : '';
+            const catLabel = it.room ? it.room : (tType !== 'Pulizia stanza' ? tType : 'Casa');
+            const due = dueInfo(it.next_due_at);
+            const timerBtn = (canOperate && window.DomoTimer) ? window.DomoTimer.renderStartButton('cleaning', it.id, it.title) : '';
+            const avgMin = it.time_stats && it.time_stats.avg_minutes ? ` (~${it.time_stats.avg_minutes}m)` : '';
+
             return `
-            <div class="pantry-row">
-                <div class="item-main">
-                    <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
-                        <strong>${esc(it.title)}</strong>
-                        <span class="badge" style="background:${esc(tColor)}22;color:${esc(tColor)};border-color:${esc(tColor)}44;">${esc(tType)}</span>
-                        ${roomBadge}
-                        ${timeBadge}
-                        <span class="badge badge-primary">${esc(freqLabel(it.frequency_type, it.interval_days))}</span>
-                        ${dueBadge(it.next_due_at)}
-                        ${statsPill}
+            <div class="mod-row${due.urgent ? ' is-urgent' : ''}">
+                <div class="mod-row-main">
+                    <span class="badge" style="background:${esc(tColor)}1f;color:${esc(tColor)};border-color:${esc(tColor)}44;">${esc(catLabel)}</span>
+                    ${it.due_time ? `<span class="ops-time-pill">${esc(it.due_time)}</span>` : ''}
+                    <span class="mod-row-title" title="${esc(it.title)}${it.description ? ' · ' + esc(it.description) : ''}">${esc(it.title)}</span>
+                    <div class="mod-row-meta">
+                        <span class="badge badge-neutral">${esc(freqLabel(it.frequency_type, it.interval_days))}${esc(avgMin)}</span>
+                        ${due.html}
                     </div>
-                    <small class="muted">
-                        ${it.assigned_name ? 'Assegnata a: ' + esc(it.assigned_name) : 'Turno libero'}
-                        ${it.last_completed_at ? ' · Ultima volta: ' + esc(it.last_completed_at.slice(0, 16).replace('T', ' ')) + (it.last_completed_by_name ? ' (' + esc(it.last_completed_by_name) + ')' : '') : ''}
-                    </small>
-                    ${it.description ? `<small class="muted">${esc(it.description)}</small>` : ''}
                 </div>
                 ${canOperate ? `
-                    <div class="toolbar-group">
+                    <div class="mod-row-actions">
                         ${timerBtn}
                         <button type="button" class="btn btn-primary btn-sm" data-complete="${it.id}">&#10003; Fatto</button>
-                        <button type="button" class="btn btn-ghost btn-sm" data-edit="${it.id}">Modifica</button>
-                        <button type="button" class="btn btn-danger btn-sm" data-del="${it.id}">Elimina</button>
+                        <button type="button" class="mod-icon-act" data-edit="${it.id}" title="Modifica">Modifica</button>
+                        <button type="button" class="mod-icon-act is-danger" data-del="${it.id}" title="Elimina">&times;</button>
                     </div>
                 ` : ''}
             </div>
@@ -416,9 +347,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function syncFreqVisibility() {
         const freq = document.getElementById('cf_freq');
         const wrap = document.getElementById('cf_days_wrap');
-        if (freq && wrap) {
-            wrap.hidden = freq.value !== 'custom_days';
-        }
+        if (freq && wrap) wrap.hidden = freq.value !== 'custom_days';
+
         const endMode = document.getElementById('cf_end_mode');
         const cWrap = document.getElementById('cf_end_count_wrap');
         const dWrap = document.getElementById('cf_end_date_wrap');
@@ -428,9 +358,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function openForm(item = null, prefill = null) {
+    function openForm(item = null) {
         if (!canOperate) return;
-        document.getElementById('cleaningModalTitle').textContent = item ? 'Modifica attivita casa' : 'Nuova pulizia / attivita casa';
+        document.getElementById('cleaningModalTitle').textContent = item ? 'Modifica attivita casa' : 'Nuova attivita casa';
         document.getElementById('cf_id').value = item ? item.id : 0;
         document.getElementById('cf_title').value = item ? item.title : '';
 
@@ -452,15 +382,12 @@ document.addEventListener('DOMContentLoaded', () => {
             opt.textContent = roomVal;
             roomSelect.appendChild(opt);
         }
-        roomSelect.value = roomVal;
+        if (roomSelect) roomSelect.value = roomVal;
+
         document.getElementById('cf_freq').value = item ? item.frequency_type : 'weekly';
         document.getElementById('cf_days').value = item ? item.interval_days : 7;
-        document.getElementById('cf_next_due').value = item
-            ? item.next_due_at
-            : (prefill && prefill.next_due_at ? prefill.next_due_at : new Date().toISOString().slice(0, 10));
-        document.getElementById('cf_due_time').value = item
-            ? (item.due_time || '')
-            : (prefill && prefill.due_time ? prefill.due_time : '');
+        document.getElementById('cf_next_due').value = item ? item.next_due_at : new Date().toISOString().slice(0, 10);
+        document.getElementById('cf_due_time').value = item && item.due_time ? item.due_time : '';
         document.getElementById('cf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('cf_remind').value = item ? item.remind_days_before : 0;
         document.getElementById('cf_end_mode').value = item && item.recurrence_end_mode ? item.recurrence_end_mode : 'never';
@@ -471,7 +398,7 @@ document.addEventListener('DOMContentLoaded', () => {
         Domo.openModal('cleaningModal');
     }
 
-    document.getElementById('cleanFilterPills').addEventListener('click', (ev) => {
+    document.getElementById('cleanFilterPills')?.addEventListener('click', (ev) => {
         const pill = ev.target.closest('[data-filter]');
         if (!pill) return;
         currentFilter = pill.getAttribute('data-filter');
@@ -480,50 +407,28 @@ document.addEventListener('DOMContentLoaded', () => {
         load();
     });
 
-    document.getElementById('cleanScopePills')?.addEventListener('click', (ev) => {
-        const pill = ev.target.closest('[data-scope]');
-        if (!pill) return;
-        currentScope = pill.getAttribute('data-scope') || 'all';
-        if (typeSel) typeSel.value = '';
-        document.querySelectorAll('#cleanScopePills .pill').forEach((p) => p.classList.remove('is-active'));
-        pill.classList.add('is-active');
-        load();
-    });
+    typeSel?.addEventListener('change', load);
+    roomSel?.addEventListener('change', load);
+    userSel?.addEventListener('change', load);
+    searchInp?.addEventListener('input', render);
 
-    typeSel?.addEventListener('change', () => {
-        if (typeSel.value) {
-            currentScope = 'all';
-            document.querySelectorAll('#cleanScopePills .pill').forEach((p) => p.classList.toggle('is-active', p.getAttribute('data-scope') === 'all'));
+    document.getElementById('btnNewCleaning')?.addEventListener('click', () => openForm());
+    document.getElementById('cf_freq')?.addEventListener('change', syncFreqVisibility);
+    document.getElementById('cf_end_mode')?.addEventListener('change', syncFreqVisibility);
+
+    document.getElementById('cleaningForm')?.addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const payload = Object.fromEntries(new FormData(ev.currentTarget).entries());
+        payload.action = 'save';
+        try {
+            await Domo.api('api/cleaning.php', { method: 'POST', body: payload });
+            Domo.closeModal('cleaningModal');
+            Domo.toast('Attivita salvata.', 'success');
+            load();
+        } catch (err) {
+            Domo.toast(err.message, 'danger');
         }
-        load();
     });
-    roomSel.addEventListener('change', load);
-    userSel.addEventListener('change', load);
-
-    const btnNew = document.getElementById('btnNewCleaning');
-    if (btnNew) btnNew.addEventListener('click', () => openForm());
-
-    const freqSel = document.getElementById('cf_freq');
-    if (freqSel) freqSel.addEventListener('change', syncFreqVisibility);
-    const endModeSel = document.getElementById('cf_end_mode');
-    if (endModeSel) endModeSel.addEventListener('change', syncFreqVisibility);
-
-    const form = document.getElementById('cleaningForm');
-    if (form) {
-        form.addEventListener('submit', async (ev) => {
-            ev.preventDefault();
-            const payload = Object.fromEntries(new FormData(form).entries());
-            payload.action = 'save';
-            try {
-                await Domo.api('api/cleaning.php', { method: 'POST', body: payload });
-                Domo.closeModal('cleaningModal');
-                Domo.toast('Attivita salvata.', 'success');
-                refreshAllViews();
-            } catch (err) {
-                Domo.toast(err.message, 'danger');
-            }
-        });
-    }
 
     listEl.addEventListener('click', async (ev) => {
         const btnDone = ev.target.closest('[data-complete]');
@@ -531,7 +436,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const id = Number(btnDone.getAttribute('data-complete'));
             try {
                 const res = await Domo.api('api/cleaning.php', { method: 'POST', body: { action: 'complete', id } });
-                Domo.toast(`Completata! Prossima scadenza: ${res.next_due_at.split('-').reverse().join('/')}`, 'success');
+                Domo.toast(`Completata! Prossima: ${res.next_due_at.split('-').reverse().join('/')}`, 'success');
                 load();
             } catch (err) {
                 Domo.toast(err.message, 'danger');
@@ -547,7 +452,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnDel = ev.target.closest('[data-del]');
         if (btnDel) {
             const id = Number(btnDel.getAttribute('data-del'));
-            if (!window.confirm('Eliminare questa attivita di pulizia?')) return;
+            if (!window.confirm('Eliminare questa attivita casa?')) return;
             try {
                 await Domo.api('api/cleaning.php', { method: 'POST', body: { action: 'delete', id } });
                 Domo.toast('Attivita eliminata.', 'success');
@@ -558,110 +463,18 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    const btnAiPlan = document.getElementById('btnAiCleanPlan');
-    if (btnAiPlan) {
-        btnAiPlan.addEventListener('click', () => {
-            if (window.DomoAI) window.DomoAI.openCleaningPlanGenerator(() => refreshAllViews());
-        });
-    }
-    const btnAiOpt = document.getElementById('btnAiTimeOpt');
-    if (btnAiOpt) {
-        btnAiOpt.addEventListener('click', () => {
-            if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => refreshAllViews());
-        });
-    }
-
-    // Commutazione Vista Elenco / Vista Calendario Interattivo
-    const MODE_STORAGE_KEY = 'domo_cleaning_mode_v1';
-    const viewToggle = document.getElementById('cleanViewToggle');
-    const listFilters = document.getElementById('cleaningListFilters');
-    const listCard = document.getElementById('cleaningListCard');
-    const calCard = document.getElementById('cleaningCalendarCard');
-    const calMount = document.getElementById('cleaningCalendarMount');
-    let calendarInstance = null;
-    let currentMode = 'list';
-
-    function refreshAllViews() {
-        load();
-        if (calendarInstance) {
-            calendarInstance.reload();
-        }
-    }
-
-    function setDisplayMode(mode, persist = true) {
-        currentMode = mode === 'calendar' ? 'calendar' : 'list';
-        if (persist) {
-            try { localStorage.setItem(MODE_STORAGE_KEY, currentMode); } catch (e) {}
-        }
-
-        if (viewToggle) {
-            viewToggle.querySelectorAll('[data-mode]').forEach((btn) => {
-                const active = btn.getAttribute('data-mode') === currentMode;
-                btn.classList.toggle('is-active', active);
-                btn.setAttribute('aria-selected', active ? 'true' : 'false');
-            });
-        }
-
-        const isCal = currentMode === 'calendar';
-        if (listFilters) listFilters.hidden = isCal;
-        if (listCard) listCard.hidden = isCal;
-        if (calCard) calCard.hidden = !isCal;
-
-        if (isCal && calMount) {
-            const mountNow = () => {
-                if (!window.DomoCalendar) return false;
-                if (!calendarInstance) {
-                    calendarInstance = window.DomoCalendar.mount(calMount, {
-                        defaultDomains: ['cleaning'],
-                        onCreateSlot: ({ date, time }) => {
-                            if (!canOperate) {
-                                Domo.toast('Non disponi dei permessi per creare attivita.', 'info');
-                                return;
-                            }
-                            openForm(null, { next_due_at: date, due_time: time || '' });
-                        },
-                        onEditEvent: (evObj) => {
-                            if (evObj.domain === 'cleaning' && evObj.raw) {
-                                openForm(evObj.raw);
-                            } else if (evObj.page_url) {
-                                window.location.href = evObj.page_url;
-                            }
-                        },
-                        onDataChanged: () => load(),
-                    });
-                } else {
-                    calendarInstance.reload();
-                }
-                return true;
-            };
-            if (!mountNow()) {
-                window.addEventListener('load', () => {
-                    if (currentMode === 'calendar') mountNow();
-                }, { once: true });
-            }
-        }
-    }
-
-    if (viewToggle) {
-        viewToggle.addEventListener('click', (ev) => {
-            const btn = ev.target.closest('[data-mode]');
-            if (!btn) return;
-            setDisplayMode(btn.getAttribute('data-mode'), true);
-        });
-    }
+    document.getElementById('btnAiCleanPlan')?.addEventListener('click', () => {
+        if (window.DomoAI) window.DomoAI.openCleaningPlanGenerator(() => load());
+    });
+    document.getElementById('btnAiTimeOpt')?.addEventListener('click', () => {
+        if (window.DomoAI) window.DomoAI.openCleaningTimeOptimizer(() => load());
+    });
 
     window.addEventListener('domo:timer-updated', () => render());
     window.addEventListener('domo:timer-completed', (ev) => {
-        if (!ev.detail || ev.detail.domain === 'cleaning') refreshAllViews();
+        if (!ev.detail || ev.detail.domain === 'cleaning') load();
     });
 
-    const urlView = new URLSearchParams(window.location.search).get('view');
-    const savedMode = localStorage.getItem(MODE_STORAGE_KEY);
-    const initialMode = (urlView === 'calendar' || urlView === 'list')
-        ? urlView
-        : (savedMode === 'calendar' ? 'calendar' : 'list');
-
     load();
-    setDisplayMode(initialMode, false);
 });
 </script>

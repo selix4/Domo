@@ -4051,3 +4051,380 @@ body.has-active-timer .content-wrap {
         grid-template-columns: 1fr;
     }
 }
+
+/* ============================================================================
+ * Design System Standard Moduli Operativi (Header 1 riga, Filtri 1 riga,
+ * Striscia Statistiche Collassabile, Righe Compatte e Card Animali Uniformi)
+ * ============================================================================ */
+.mod-shell-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.72rem;
+    padding: 0.9rem 1.05rem;
+}
+
+/* Fascia 1: Header Modulo (titolo + icona a sinistra, azioni rapide a destra su 1 riga) */
+.mod-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.mod-header-title {
+    display: flex;
+    align-items: center;
+    gap: 0.62rem;
+    min-width: 0;
+}
+
+.mod-header-title h2,
+.mod-header-title h3 {
+    margin: 0;
+    font-size: 1.08rem;
+    font-weight: 800;
+    line-height: 1.2;
+}
+
+.mod-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+/* Fascia 2: Barra Filtri Unificata su 1 riga (pillole stato | tendine | ricerca) */
+.mod-filterbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem 0.7rem;
+    flex-wrap: wrap;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--domo-border-color);
+}
+
+.mod-filter-left,
+.mod-filter-center,
+.mod-filter-right {
+    display: flex;
+    align-items: center;
+    gap: 0.42rem;
+    flex-wrap: wrap;
+}
+
+.mod-filter-center {
+    flex: 1 1 auto;
+}
+
+.mod-filter-search {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.28rem 0.68rem;
+    min-height: 36px;
+    min-width: 175px;
+    border-radius: 999px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    color: var(--domo-text-muted);
+}
+
+.mod-filter-search:focus-within {
+    border-color: var(--domo-accent-primary);
+    background: var(--domo-bg-surface);
+}
+
+.mod-filter-search input {
+    border: none;
+    background: transparent;
+    color: var(--domo-text-primary);
+    font: inherit;
+    font-size: 0.84rem;
+    width: 100%;
+    min-width: 110px;
+    outline: none;
+}
+
+/* Striscia Statistiche Collassabile (1 riga sottile) */
+.mod-stats-strip {
+    border: 1px solid var(--domo-border-color);
+    border-radius: 11px;
+    background: var(--domo-bg-subtle);
+    padding: 0.48rem 0.82rem;
+    font-size: 0.83rem;
+}
+
+.mod-stats-strip summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    font-weight: 600;
+    color: var(--domo-text-primary);
+}
+
+.mod-stats-strip summary::-webkit-details-marker {
+    display: none;
+}
+
+.mod-stats-toggle-lbl {
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: var(--domo-accent-primary);
+    white-space: nowrap;
+}
+
+.mod-stats-detail {
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid var(--domo-border-color);
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+/* Righe operative compatte su singola linea (46-52px) */
+.mod-compact-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.36rem;
+}
+
+.mod-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    min-height: 46px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    transition: background 0.14s ease, border-color 0.14s ease;
+}
+
+.mod-row:hover {
+    background: var(--domo-bg-surface);
+    border-color: var(--domo-border-strong);
+}
+
+.mod-row.is-urgent {
+    border-color: rgba(220, 38, 38, 0.34);
+    background: linear-gradient(90deg, var(--domo-danger-soft) 0%, var(--domo-bg-subtle) 24%);
+}
+
+.mod-row-main {
+    display: flex;
+    align-items: center;
+    gap: 0.48rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.mod-row-title {
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: var(--domo-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.mod-row-note {
+    font-size: 0.78rem;
+    color: var(--domo-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 240px;
+}
+
+.mod-row-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+}
+
+.mod-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-shrink: 0;
+}
+
+.mod-row-actions .btn {
+    min-height: 30px;
+    padding: 0.2rem 0.56rem;
+    font-size: 0.76rem;
+}
+
+.mod-icon-act {
+    appearance: none;
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-muted);
+    min-width: 30px;
+    min-height: 30px;
+    padding: 0 0.45rem;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 0.75rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.mod-icon-act:hover {
+    color: var(--domo-text-primary);
+    border-color: var(--domo-border-strong);
+    background: var(--domo-bg-subtle);
+}
+
+.mod-icon-act.is-danger:hover {
+    color: var(--domo-danger);
+    border-color: var(--domo-danger);
+    background: var(--domo-danger-soft);
+}
+
+/* Griglia uniforme compatta schede Animali */
+.pet-grid-uniform {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+    gap: 0.8rem;
+}
+
+.pet-card-compact {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.62rem;
+    padding: 0.85rem 0.92rem;
+    border-radius: var(--domo-radius-card);
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    border-top: 3px solid var(--mod-pets-border);
+    box-shadow: var(--domo-shadow-card);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pet-card-compact:hover {
+    border-color: var(--mod-pets);
+}
+
+.pet-card-compact.is-highlighted {
+    border-color: var(--mod-pets);
+    box-shadow: 0 0 0 2px var(--mod-pets-soft);
+}
+
+.pet-card-top {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.pet-card-avatar-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    line-height: 0;
+    flex-shrink: 0;
+}
+
+.pet-card-identity {
+    min-width: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+
+.pet-card-name-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.pet-card-name-row strong {
+    font-size: 0.98rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pet-card-status {
+    font-size: 0.79rem;
+    color: var(--domo-text-muted);
+    font-weight: 600;
+}
+
+.pet-card-status.has-due {
+    color: var(--mod-pets);
+    font-weight: 700;
+}
+
+.pet-card-bio {
+    font-size: 0.79rem;
+    color: var(--domo-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pet-card-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding-top: 0.55rem;
+    border-top: 1px solid var(--domo-border-color);
+    flex-wrap: nowrap;
+}
+
+.pet-card-actions .btn,
+.pet-card-actions .mod-icon-act {
+    min-height: 30px;
+    padding: 0.18rem 0.52rem;
+    font-size: 0.75rem;
+    white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+    .mod-row {
+        flex-wrap: wrap;
+        padding: 8px 10px;
+    }
+
+    .mod-row-main {
+        flex: 1 1 100%;
+        flex-wrap: wrap;
+    }
+
+    .mod-row-note {
+        max-width: 100%;
+    }
+
+    .mod-row-actions {
+        width: 100%;
+        justify-content: flex-end;
+    }
+
+    .mod-filter-search {
+        flex: 1 1 100%;
+    }
+
+    .pet-card-actions {
+        flex-wrap: wrap;
+    }
+}

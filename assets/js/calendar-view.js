@@ -427,7 +427,7 @@
             nowTimerId: null,
         };
 
-        // Struttura base DOM
+        // Struttura base DOM: Barra Navigazione+Viste (1 riga) -> Filtri Dominio (1 riga) -> Griglia -> Suggerimento discreto a pie di griglia
         containerEl.innerHTML = `
             <div class="dcal-shell">
                 <div class="dcal-toolbar">
@@ -441,9 +441,9 @@
                 </div>
                 <div class="dcal-filterbar">
                     <div class="dcal-domain-chips" data-cal-domains></div>
-                    <div class="dcal-hint">Trascina un'attività per cambiare giorno/ora · Clicca uno spazio vuoto per crearne una</div>
                 </div>
                 <div class="dcal-stage" data-cal-stage></div>
+                <div class="dcal-footer-hint">Trascina un'attività per cambiare giorno o ora (con scelta Solo questa / Successive / Serie) · Clicca uno spazio vuoto per crearne una nuova</div>
             </div>
         `;
 
