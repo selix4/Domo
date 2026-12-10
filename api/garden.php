@@ -159,6 +159,8 @@ if ($method === 'POST') {
         }
 
         $now = domo_now();
+        domo_ensure_recurrence_schema($pdo);
+        $recEnd = domo_parse_recurrence_end($data);
 
         if ($id > 0) {
             $upd = $pdo->prepare(
@@ -166,7 +168,9 @@ if ($method === 'POST') {
                  SET title = :title, zone_or_plant = :zone, activity_type = :type,
                      description = :description, schedule_mode = :mode, interval_days = :days,
                      active_seasons = :seasons, active_months = :months, assigned_user_id = :assigned,
-                     next_due_at = :next_due, due_time = :due_time, remind_days_before = :remind, updated_at = :now
+                     next_due_at = :next_due, due_time = :due_time, remind_days_before = :remind,
+                     recurrence_end_mode = :rec_end_mode, end_after_count = :end_after_count, end_until_date = :end_until_date,
+                     updated_at = :now
                  WHERE id = :id'
             );
             $upd->execute([
@@ -182,19 +186,25 @@ if ($method === 'POST') {
                 ':next_due' => $nextDueAt,
                 ':due_time' => $dueTime,
                 ':remind' => $remindDays,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':now' => $now,
                 ':id' => $id,
             ]);
+            domo_recurrence_rebuild_pending_for_series($pdo, 'garden', $id, false);
             domo_json_ok(['id' => $id]);
         } else {
             $ins = $pdo->prepare(
                 'INSERT INTO garden_tasks
                     (title, zone_or_plant, activity_type, description, schedule_mode, interval_days,
                      active_seasons, active_months, assigned_user_id, next_due_at, due_time, remind_days_before,
+                     recurrence_end_mode, end_after_count, end_until_date,
                      is_active, created_by, created_at, updated_at)
                  VALUES
                     (:title, :zone, :type, :description, :mode, :days,
                      :seasons, :months, :assigned, :next_due, :due_time, :remind,
+                     :rec_end_mode, :end_after_count, :end_until_date,
                      1, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
@@ -210,11 +220,16 @@ if ($method === 'POST') {
                 ':next_due' => $nextDueAt,
                 ':due_time' => $dueTime,
                 ':remind' => $remindDays,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':created_by' => (int) $currentUser['id'],
                 ':created_at' => $now,
                 ':updated_at' => $now,
             ]);
-            domo_json_ok(['id' => (int) $pdo->lastInsertId()]);
+            $newId = (int) $pdo->lastInsertId();
+            domo_recurrence_rebuild_pending_for_series($pdo, 'garden', $newId, true);
+            domo_json_ok(['id' => $newId]);
         }
     }
 

@@ -212,6 +212,25 @@ if ($aiEnabled && $canOperate) {
 
             <div class="form-grid">
                 <div class="field">
+                    <label for="cf_end_mode">Fine ricorrenza</label>
+                    <select id="cf_end_mode" name="recurrence_end_mode">
+                        <option value="never">Nessuna fine (finestra 90 gg)</option>
+                        <option value="after_count">Dopo N occorrenze</option>
+                        <option value="until_date">Fino a una data</option>
+                    </select>
+                </div>
+                <div class="field" id="cf_end_count_wrap" hidden>
+                    <label for="cf_end_count">Numero occorrenze</label>
+                    <input type="number" id="cf_end_count" name="end_after_count" min="1" max="365" value="8">
+                </div>
+                <div class="field" id="cf_end_date_wrap" hidden>
+                    <label for="cf_end_date">Fino al (incluso)</label>
+                    <input type="date" id="cf_end_date" name="end_until_date">
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="field">
                     <label for="cf_next_due">Prossima scadenza *</label>
                     <input type="date" id="cf_next_due" name="next_due_at" value="<?= domo_e(date('Y-m-d')) ?>" required>
                 </div>
@@ -400,6 +419,13 @@ document.addEventListener('DOMContentLoaded', () => {
         if (freq && wrap) {
             wrap.hidden = freq.value !== 'custom_days';
         }
+        const endMode = document.getElementById('cf_end_mode');
+        const cWrap = document.getElementById('cf_end_count_wrap');
+        const dWrap = document.getElementById('cf_end_date_wrap');
+        if (endMode && cWrap && dWrap) {
+            cWrap.hidden = endMode.value !== 'after_count';
+            dWrap.hidden = endMode.value !== 'until_date';
+        }
     }
 
     function openForm(item = null, prefill = null) {
@@ -437,6 +463,9 @@ document.addEventListener('DOMContentLoaded', () => {
             : (prefill && prefill.due_time ? prefill.due_time : '');
         document.getElementById('cf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('cf_remind').value = item ? item.remind_days_before : 0;
+        document.getElementById('cf_end_mode').value = item && item.recurrence_end_mode ? item.recurrence_end_mode : 'never';
+        document.getElementById('cf_end_count').value = item && item.end_after_count ? item.end_after_count : 8;
+        document.getElementById('cf_end_date').value = item && item.end_until_date ? item.end_until_date : '';
         document.getElementById('cf_desc').value = item ? (item.description || '') : '';
         syncFreqVisibility();
         Domo.openModal('cleaningModal');
@@ -476,6 +505,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const freqSel = document.getElementById('cf_freq');
     if (freqSel) freqSel.addEventListener('change', syncFreqVisibility);
+    const endModeSel = document.getElementById('cf_end_mode');
+    if (endModeSel) endModeSel.addEventListener('change', syncFreqVisibility);
 
     const form = document.getElementById('cleaningForm');
     if (form) {

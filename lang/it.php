@@ -72,4 +72,22 @@ return [
         'card_pantry_low' => 'Sotto soglia',
         'card_pantry_open' => 'Apri Dispensa',
     ],
+    'recurrence' => [
+        'end_label' => 'Fine ricorrenza',
+        'end_never' => 'Nessuna fine (finestra 90 gg)',
+        'end_after_count' => 'Dopo N occorrenze',
+        'end_until_date' => 'Fino a una data',
+        'scope_title' => 'Sposta attivita ricorrente',
+        'scope_single' => 'Solo questa occorrenza',
+        'scope_following' => 'Questa e le successive',
+        'scope_all' => 'Tutta la serie',
+    ],
+    'timer' => [
+        'mode_countdown' => 'Countdown',
+        'mode_overtime' => 'Tempo extra',
+        'ref_last' => 'Ultima',
+        'ref_avg' => 'Media',
+        'alert_on' => 'Avvisa allo scadere',
+        'alert_off' => 'Avviso off',
+    ],
 ];

@@ -123,6 +123,9 @@ if ($method === 'POST') {
                      is_recurring = :is_rec,
                      recurrence_unit = :rec_unit,
                      recurrence_value = :rec_val,
+                     recurrence_end_mode = :rec_end_mode,
+                     end_after_count = :end_after_count,
+                     end_until_date = :end_until_date,
                      status = :status,
                      assigned_user_id = :assigned,
                      vendor_contact = :vendor,
@@ -130,6 +133,8 @@ if ($method === 'POST') {
                      updated_at = :now
                  WHERE id = :id'
             );
+            domo_ensure_recurrence_schema($pdo);
+            $recEnd = domo_parse_recurrence_end($data);
             $upd->execute([
                 ':title' => mb_substr($title, 0, 191),
                 ':category' => mb_substr($category, 0, 80),
@@ -141,6 +146,9 @@ if ($method === 'POST') {
                 ':is_rec' => $isRecurring,
                 ':rec_unit' => $recurrenceUnit,
                 ':rec_val' => $recurrenceValue,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':status' => $status,
                 ':assigned' => $assignedUserId,
                 ':vendor' => $vendor !== '' ? mb_substr($vendor, 0, 191) : null,
@@ -148,16 +156,21 @@ if ($method === 'POST') {
                 ':now' => $now,
                 ':id' => $id,
             ]);
+            domo_recurrence_rebuild_pending_for_series($pdo, 'maintenance', $id, false);
             domo_json_ok(['id' => $id]);
         } else {
+            domo_ensure_recurrence_schema($pdo);
+            $recEnd = domo_parse_recurrence_end($data);
             $ins = $pdo->prepare(
                 'INSERT INTO maintenance_items
                     (title, category, room, description, due_date, due_time, remind_days_before, is_recurring,
-                     recurrence_unit, recurrence_value, status, assigned_user_id, vendor_contact,
+                     recurrence_unit, recurrence_value, recurrence_end_mode, end_after_count, end_until_date,
+                     status, assigned_user_id, vendor_contact,
                      estimated_cost, created_by, created_at, updated_at)
                  VALUES
                     (:title, :category, :room, :description, :due_date, :due_time, :remind, :is_rec,
-                     :rec_unit, :rec_val, :status, :assigned, :vendor,
+                     :rec_unit, :rec_val, :rec_end_mode, :end_after_count, :end_until_date,
+                     :status, :assigned, :vendor,
                      :cost, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
@@ -171,6 +184,9 @@ if ($method === 'POST') {
                 ':is_rec' => $isRecurring,
                 ':rec_unit' => $recurrenceUnit,
                 ':rec_val' => $recurrenceValue,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':status' => $status,
                 ':assigned' => $assignedUserId,
                 ':vendor' => $vendor !== '' ? mb_substr($vendor, 0, 191) : null,
@@ -179,7 +195,9 @@ if ($method === 'POST') {
                 ':created_at' => $now,
                 ':updated_at' => $now,
             ]);
-            domo_json_ok(['id' => (int) $pdo->lastInsertId()]);
+            $newId = (int) $pdo->lastInsertId();
+            domo_recurrence_rebuild_pending_for_series($pdo, 'maintenance', $newId, true);
+            domo_json_ok(['id' => $newId]);
         }
     }
 

@@ -137,6 +137,7 @@ if ($method === 'GET') {
 
     $resp = [
         'active_timer' => domo_get_active_timer($pdo, $userId),
+        'timer_prefs' => domo_get_user_timer_prefs($pdo, $userId),
     ];
     if (trim((string) ($_GET['stats'] ?? '')) === 'cleaning' && domo_can_view('cleaning', $currentUser)) {
         $resp['cleaning_stats'] = domo_get_cleaning_stats_summary($pdo);
@@ -170,12 +171,35 @@ if ($method === 'POST') {
         // Sostituisce eventuale timer precedente dello stesso utente (1 timer attivo per utente)
         $pdo->prepare('DELETE FROM active_timers WHERE user_id = :uid')->execute([':uid' => $userId]);
 
+        // Smart Countdown: se esiste storico cronometrato, preimposta conto alla rovescia (ultimo tempo o media storica)
+        $prefs = domo_get_user_timer_prefs($pdo, $userId);
+        $allStats = domo_get_task_time_stats($pdo, $domain);
+        $taskStats = $allStats[$taskId] ?? null;
+
+        $reqMode = trim((string) ($data['countdown_mode'] ?? ''));
+        if ($taskStats !== null && (int) ($taskStats['runs_count'] ?? 0) > 0) {
+            $cdMode = in_array($reqMode, ['last', 'avg', 'stopwatch'], true)
+                ? $reqMode
+                : $prefs['countdown_ref'];
+            $targetSeconds = match ($cdMode) {
+                'avg' => max(60, (int) ($taskStats['avg_seconds'] ?? ((int) $taskStats['avg_minutes'] * 60))),
+                'last' => max(60, (int) ($taskStats['last_seconds'] ?? ((int) $taskStats['last_minutes'] * 60))),
+                default => null,
+            };
+        } else {
+            $cdMode = 'stopwatch';
+            $targetSeconds = null;
+        }
+        $alertOnZero = array_key_exists('alert_on_zero', $data)
+            ? ((int) $data['alert_on_zero'] === 1 ? 1 : 0)
+            : ($prefs['alert_on_zero'] ? 1 : 0);
+
         $ins = $pdo->prepare(
             'INSERT INTO active_timers
                 (user_id, domain, task_id, task_title, room_or_zone, started_at, paused_at,
-                 elapsed_seconds, paused_seconds, status, updated_at)
+                 elapsed_seconds, paused_seconds, status, countdown_mode, target_seconds, alert_on_zero, updated_at)
              VALUES
-                (:uid, :dom, :tid, :title, :rz, :started, NULL, 0, 0, \'running\', :upd)'
+                (:uid, :dom, :tid, :title, :rz, :started, NULL, 0, 0, \'running\', :cdm, :tsec, :aoz, :upd)'
         );
         $ins->execute([
             ':uid' => $userId,
@@ -184,11 +208,75 @@ if ($method === 'POST') {
             ':title' => mb_substr($taskMeta['title'], 0, 191),
             ':rz' => $taskMeta['room_or_zone'] !== '' ? mb_substr($taskMeta['room_or_zone'], 0, 120) : null,
             ':started' => $now,
+            ':cdm' => $cdMode,
+            ':tsec' => $targetSeconds,
+            ':aoz' => $alertOnZero,
             ':upd' => $now,
         ]);
 
         domo_json_ok([
             'active_timer' => domo_get_active_timer($pdo, $userId),
+            'timer_prefs' => domo_get_user_timer_prefs($pdo, $userId),
+        ]);
+    }
+
+    if ($action === 'update_prefs') {
+        $prefs = domo_get_user_timer_prefs($pdo, $userId);
+        $reqMode = isset($data['countdown_mode']) ? trim((string) $data['countdown_mode']) : null;
+        $reqAlert = array_key_exists('alert_on_zero', $data) ? ((int) $data['alert_on_zero'] === 1 ? 1 : 0) : null;
+
+        $newUserRef = ($reqMode === 'last' || $reqMode === 'avg') ? $reqMode : $prefs['countdown_ref'];
+        $newUserAlert = $reqAlert !== null ? $reqAlert : ($prefs['alert_on_zero'] ? 1 : 0);
+
+        $pdo->prepare(
+            'UPDATE users SET timer_countdown_ref = :ref, timer_alert_on_zero = :aoz, updated_at = :upd WHERE id = :id'
+        )->execute([
+            ':ref' => $newUserRef,
+            ':aoz' => $newUserAlert,
+            ':upd' => $now,
+            ':id' => $userId,
+        ]);
+
+        // Aggiorna anche l'eventuale timer attivo dell'utente in tempo reale
+        $st = $pdo->prepare('SELECT * FROM active_timers WHERE user_id = :uid LIMIT 1');
+        $st->execute([':uid' => $userId]);
+        $tRow = $st->fetch();
+        if ($tRow) {
+            $tDom = (string) $tRow['domain'];
+            $tId = (int) $tRow['task_id'];
+            $statsMap = domo_get_task_time_stats($pdo, $tDom);
+            $hSt = $statsMap[$tId] ?? null;
+
+            $effMode = ($reqMode !== null && in_array($reqMode, ['last', 'avg', 'stopwatch'], true))
+                ? $reqMode
+                : (string) ($tRow['countdown_mode'] ?? 'stopwatch');
+            $effTarget = null;
+            if ($hSt && (int) ($hSt['runs_count'] ?? 0) > 0) {
+                if ($effMode === 'avg') {
+                    $effTarget = max(60, (int) ($hSt['avg_seconds'] ?? ((int) $hSt['avg_minutes'] * 60)));
+                } elseif ($effMode === 'last') {
+                    $effTarget = max(60, (int) ($hSt['last_seconds'] ?? ((int) $hSt['last_minutes'] * 60)));
+                }
+            } else {
+                $effMode = 'stopwatch';
+            }
+
+            $pdo->prepare(
+                'UPDATE active_timers
+                 SET countdown_mode = :cdm, target_seconds = :tsec, alert_on_zero = :aoz, updated_at = :upd
+                 WHERE id = :id'
+            )->execute([
+                ':cdm' => $effMode,
+                ':tsec' => $effTarget,
+                ':aoz' => $newUserAlert,
+                ':upd' => $now,
+                ':id' => (int) $tRow['id'],
+            ]);
+        }
+
+        domo_json_ok([
+            'active_timer' => domo_get_active_timer($pdo, $userId),
+            'timer_prefs' => domo_get_user_timer_prefs($pdo, $userId),
         ]);
     }
 
@@ -388,6 +476,10 @@ if ($method === 'POST') {
 
             $pdo->prepare('DELETE FROM active_timers WHERE id = :id')->execute([':id' => (int) $timerRow['id']]);
             $pdo->commit();
+            try {
+                domo_recurrence_rebuild_pending_for_series($pdo, $domain, $taskId, false);
+            } catch (Throwable $e) {
+            }
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();

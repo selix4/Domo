@@ -129,6 +129,8 @@ if ($method === 'POST') {
         };
 
         $now = domo_now();
+        domo_ensure_recurrence_schema($pdo);
+        $recEnd = domo_parse_recurrence_end($data);
 
         if ($id > 0) {
             $upd = $pdo->prepare(
@@ -143,6 +145,9 @@ if ($method === 'POST') {
                      next_due_at = :next_due,
                      due_time = :due_time,
                      remind_days_before = :remind,
+                     recurrence_end_mode = :rec_end_mode,
+                     end_after_count = :end_after_count,
+                     end_until_date = :end_until_date,
                      is_active = :active,
                      updated_at = :now
                  WHERE id = :id'
@@ -158,19 +163,25 @@ if ($method === 'POST') {
                 ':next_due' => $nextDueAt,
                 ':due_time' => $dueTime,
                 ':remind' => $remindDays,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':active' => $isActive,
                 ':now' => $now,
                 ':id' => $id,
             ]);
+            domo_recurrence_rebuild_pending_for_series($pdo, 'cleaning', $id, false);
             domo_json_ok(['id' => $id]);
         } else {
             $ins = $pdo->prepare(
                 'INSERT INTO cleaning_tasks
                     (title, task_type, room, description, frequency_type, interval_days, assigned_user_id,
-                     next_due_at, due_time, remind_days_before, is_active, created_by, created_at, updated_at)
+                     next_due_at, due_time, remind_days_before, recurrence_end_mode, end_after_count, end_until_date,
+                     is_active, created_by, created_at, updated_at)
                  VALUES
                     (:title, :task_type, :room, :description, :freq, :days, :assigned,
-                     :next_due, :due_time, :remind, :active, :created_by, :created_at, :updated_at)'
+                     :next_due, :due_time, :remind, :rec_end_mode, :end_after_count, :end_until_date,
+                     :active, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
                 ':title' => mb_substr($title, 0, 191),
@@ -183,12 +194,17 @@ if ($method === 'POST') {
                 ':next_due' => $nextDueAt,
                 ':due_time' => $dueTime,
                 ':remind' => $remindDays,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':active' => $isActive,
                 ':created_by' => (int) $currentUser['id'],
                 ':created_at' => $now,
                 ':updated_at' => $now,
             ]);
-            domo_json_ok(['id' => (int) $pdo->lastInsertId()]);
+            $newId = (int) $pdo->lastInsertId();
+            domo_recurrence_rebuild_pending_for_series($pdo, 'cleaning', $newId, true);
+            domo_json_ok(['id' => $newId]);
         }
     }
 

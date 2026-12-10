@@ -222,7 +222,95 @@
             });
         }
 
-        return { detailBackdrop, overflowBackdrop };
+        let scopeBackdrop = document.getElementById('dcalScopeBackdrop');
+        if (!scopeBackdrop) {
+            scopeBackdrop = document.createElement('div');
+            scopeBackdrop.className = 'modal-backdrop';
+            scopeBackdrop.id = 'dcalScopeBackdrop';
+            scopeBackdrop.hidden = true;
+            scopeBackdrop.innerHTML = `
+                <div class="modal" style="max-width:440px;" role="dialog" aria-modal="true" aria-labelledby="dcalScopeTitle">
+                    <div class="modal-header">
+                        <h3 class="modal-title" id="dcalScopeTitle">Sposta attivita ricorrente</h3>
+                        <button type="button" class="icon-btn" id="dcalScopeCloseBtn" aria-label="Chiudi">✕</button>
+                    </div>
+                    <p class="muted" id="dcalScopeSub" style="font-size:0.86rem;margin-bottom:0.75rem;"></p>
+                    <form id="dcalScopeForm" class="stack-sm">
+                        <label class="dcal-scope-opt">
+                            <input type="radio" name="dcal_scope" value="single" checked>
+                            <div>
+                                <strong>Solo questa occorrenza</strong>
+                                <small class="muted">Modifica solo questa data/ora come eccezione, lasciando invariate le altre.</small>
+                            </div>
+                        </label>
+                        <label class="dcal-scope-opt">
+                            <input type="radio" name="dcal_scope" value="following">
+                            <div>
+                                <strong>Questa e le successive</strong>
+                                <small class="muted">Aggiorna questa data/ora e ricalcola tutte le future non ancora completate.</small>
+                            </div>
+                        </label>
+                        <label class="dcal-scope-opt">
+                            <input type="radio" name="dcal_scope" value="all">
+                            <div>
+                                <strong>Tutta la serie</strong>
+                                <small class="muted">Applica il nuovo giorno/orario a tutte le occorrenze attive della serie.</small>
+                            </div>
+                        </label>
+                        <div class="dcal-detail-actions" style="margin-top:0.4rem;">
+                            <button type="button" class="btn btn-ghost" id="dcalScopeCancelBtn">Annulla</button>
+                            <button type="submit" class="btn btn-primary">Conferma spostamento</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+            document.body.appendChild(scopeBackdrop);
+        }
+
+        return { detailBackdrop, overflowBackdrop, scopeBackdrop };
+    }
+
+    function askRecurrenceScope(ev, target) {
+        const { scopeBackdrop } = ensureSharedModals();
+        const subEl = scopeBackdrop.querySelector('#dcalScopeSub');
+        const formEl = scopeBackdrop.querySelector('#dcalScopeForm');
+        const closeBtn = scopeBackdrop.querySelector('#dcalScopeCloseBtn');
+        const cancelBtn = scopeBackdrop.querySelector('#dcalScopeCancelBtn');
+
+        const destTime = target.preserveTime
+            ? (ev.time ? `ore ${ev.time}` : 'Tutto il giorno')
+            : (target.allDay ? 'Tutto il giorno' : `ore ${target.time}`);
+        subEl.textContent = `"${ev.title}" → ${formatShortDate(target.date)} · ${destTime}`;
+
+        const singleRadio = formEl.querySelector('input[value="single"]');
+        if (singleRadio) singleRadio.checked = true;
+        scopeBackdrop.hidden = false;
+
+        return new Promise((resolve) => {
+            function finish(val) {
+                scopeBackdrop.hidden = true;
+                formEl.removeEventListener('submit', onSubmit);
+                closeBtn.removeEventListener('click', onCancel);
+                cancelBtn.removeEventListener('click', onCancel);
+                scopeBackdrop.removeEventListener('click', onBackdrop);
+                resolve(val);
+            }
+            function onSubmit(e) {
+                e.preventDefault();
+                const checked = formEl.querySelector('input[name="dcal_scope"]:checked');
+                finish(checked ? checked.value : 'single');
+            }
+            function onCancel() {
+                finish(null);
+            }
+            function onBackdrop(e) {
+                if (e.target === scopeBackdrop) finish(null);
+            }
+            formEl.addEventListener('submit', onSubmit);
+            closeBtn.addEventListener('click', onCancel);
+            cancelBtn.addEventListener('click', onCancel);
+            scopeBackdrop.addEventListener('click', onBackdrop);
+        });
     }
 
     // ------------------------------------------------------------------------
@@ -724,20 +812,36 @@
         }
 
         // --------------------------------------------------------------------
-        // Persistenza spostamento / ridimensionamento + Undo
+        // Persistenza spostamento / ridimensionamento + Dialogo Ricorrenze + Undo
         // --------------------------------------------------------------------
         async function commitMove(ev, target) {
+            let scope = 'single';
+            const useRecurrenceApi = Number(ev.occurrence_id || 0) > 0;
+
+            if (useRecurrenceApi && ev.is_recurring) {
+                const chosen = await askRecurrenceScope(ev, target);
+                if (!chosen) {
+                    renderStage();
+                    return;
+                }
+                scope = chosen;
+            }
+
+            const endpoint = useRecurrenceApi ? 'api/recurrence.php' : 'api/calendar_move.php';
             const payload = {
                 action: 'move',
                 domain: ev.domain,
                 id: ev.id,
+                series_id: ev.series_id || ev.id,
+                occurrence_id: ev.occurrence_id || 0,
+                scope,
                 due_date: target.date,
                 due_time: target.preserveTime ? null : (target.allDay ? null : target.time),
                 preserve_time: !!target.preserveTime,
             };
 
             try {
-                const res = await Domo.api('api/calendar_move.php', {
+                const res = await Domo.api(endpoint, {
                     method: 'POST',
                     body: payload,
                 });
@@ -748,12 +852,15 @@
 
                 const prev = res.previous || {};
                 showUndoToast(res.message || 'Attività spostata.', async () => {
-                    await Domo.api('api/calendar_move.php', {
+                    await Domo.api(endpoint, {
                         method: 'POST',
                         body: {
                             action: 'move',
                             domain: ev.domain,
                             id: ev.id,
+                            series_id: ev.series_id || ev.id,
+                            occurrence_id: res.occurrence_id || ev.occurrence_id || 0,
+                            scope,
                             due_date: prev.due_date || ev.date,
                             due_time: prev.due_time !== undefined ? prev.due_time : (ev.time || null),
                             preserve_time: false,
@@ -837,10 +944,15 @@
                 ? `${ev.duration_minutes} min (media reale: ${stats.avg_minutes} min su ${statsRuns} esec.)`
                 : `${ev.duration_minutes} min`;
 
+            const recInfo = ev.is_recurring
+                ? (ev.is_exception ? 'Serie ricorrente (eccezione spostata)' : 'Serie ricorrente')
+                : 'Occorrenza singola';
+
             bodyEl.innerHTML = `
                 <div class="dcal-detail-meta">
                     <div><strong>Quando</strong>${escapeHtml(whenStr)}</div>
                     <div><strong>Durata</strong>${escapeHtml(durLabel)}</div>
+                    <div><strong>Pianificazione</strong>${escapeHtml(recInfo)}${ev.end_until_date ? ' · fino al ' + escapeHtml(formatShortDate(ev.end_until_date)) : (ev.end_after_count ? ' · ' + escapeHtml(ev.end_after_count) + ' volte' : '')}</div>
                     ${ev.room ? `<div><strong>Stanza / Zona</strong>${escapeHtml(ev.room)}</div>` : ''}
                     ${ev.assigned_name ? `<div><strong>Assegnata a</strong>${escapeHtml(ev.assigned_name)}</div>` : ''}
                 </div>
@@ -853,6 +965,9 @@
             }
             if (ev.can_operate) {
                 btns.push(`<button type="button" class="btn btn-primary" data-ev-act="complete">✓ Segna completata</button>`);
+                if (ev.is_recurring && Number(ev.occurrence_id || 0) > 0) {
+                    btns.push(`<button type="button" class="btn btn-ghost" data-ev-act="skip">Salta questa volta</button>`);
+                }
                 btns.push(`<button type="button" class="btn btn-secondary" data-ev-act="edit">Modifica</button>`);
             }
             if (ev.page_url && ev.domain !== 'cleaning') {
@@ -873,20 +988,34 @@
                 completeBtn.addEventListener('click', async () => {
                     completeBtn.disabled = true;
                     try {
-                        let endpoint = 'api/cleaning.php';
-                        let actionName = 'complete';
-                        if (ev.domain === 'maintenance') endpoint = 'api/maintenance.php';
-                        else if (ev.domain === 'garden') endpoint = 'api/garden.php';
-                        else if (ev.domain === 'pets') {
-                            endpoint = 'api/pets.php';
-                            actionName = 'complete_care';
+                        if (Number(ev.occurrence_id || 0) > 0) {
+                            const res = await Domo.api('api/recurrence.php', {
+                                method: 'POST',
+                                body: {
+                                    action: 'complete_occurrence',
+                                    domain: ev.domain,
+                                    series_id: ev.series_id || ev.id,
+                                    occurrence_id: ev.occurrence_id,
+                                },
+                            });
+                            detailBackdrop.hidden = true;
+                            Domo.toast(res.message || 'Attività completata!', 'success');
+                        } else {
+                            let endpoint = 'api/cleaning.php';
+                            let actionName = 'complete';
+                            if (ev.domain === 'maintenance') endpoint = 'api/maintenance.php';
+                            else if (ev.domain === 'garden') endpoint = 'api/garden.php';
+                            else if (ev.domain === 'pets') {
+                                endpoint = 'api/pets.php';
+                                actionName = 'complete_care';
+                            }
+                            await Domo.api(endpoint, {
+                                method: 'POST',
+                                body: { action: actionName, id: ev.id },
+                            });
+                            detailBackdrop.hidden = true;
+                            Domo.toast('Attività completata!', 'success');
                         }
-                        await Domo.api(endpoint, {
-                            method: 'POST',
-                            body: { action: actionName, id: ev.id },
-                        });
-                        detailBackdrop.hidden = true;
-                        Domo.toast('Attività completata!', 'success');
                         await loadEvents();
                         if (typeof options.onDataChanged === 'function') {
                             options.onDataChanged();
@@ -894,6 +1023,33 @@
                     } catch (err) {
                         completeBtn.disabled = false;
                         Domo.toast(err.message || 'Errore completamento', 'error');
+                    }
+                });
+            }
+
+            const skipBtn = actionsEl.querySelector('[data-ev-act="skip"]');
+            if (skipBtn) {
+                skipBtn.addEventListener('click', async () => {
+                    skipBtn.disabled = true;
+                    try {
+                        const res = await Domo.api('api/recurrence.php', {
+                            method: 'POST',
+                            body: {
+                                action: 'skip_occurrence',
+                                domain: ev.domain,
+                                series_id: ev.series_id || ev.id,
+                                occurrence_id: ev.occurrence_id,
+                            },
+                        });
+                        detailBackdrop.hidden = true;
+                        Domo.toast(res.message || 'Occorrenza saltata.', 'info');
+                        await loadEvents();
+                        if (typeof options.onDataChanged === 'function') {
+                            options.onDataChanged();
+                        }
+                    } catch (err) {
+                        skipBtn.disabled = false;
+                        Domo.toast(err.message || 'Impossibile saltare occorrenza', 'error');
                     }
                 });
             }

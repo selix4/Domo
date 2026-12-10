@@ -2937,18 +2937,131 @@ code {
     right: 1rem;
     bottom: 1rem;
     z-index: 55;
-    max-width: 760px;
+    max-width: 860px;
     margin: 0 auto;
-    padding: 0.78rem 1rem;
+    padding: 0.78rem 1rem 0.68rem;
     border-radius: 16px;
     background: var(--domo-bg-surface);
     border: 2px solid var(--domo-accent-primary);
     box-shadow: 0 14px 36px rgba(8, 22, 34, 0.24);
     display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.domo-timer-bar.is-overtime {
+    border-color: var(--mod-cleaning, #d97706);
+    background: linear-gradient(135deg, var(--domo-warning-soft) 0%, var(--domo-bg-surface) 45%);
+}
+
+.domo-timer-top {
+    display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.85rem;
+    gap: 0.75rem;
     flex-wrap: wrap;
+}
+
+.domo-timer-title-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+
+.domo-timer-badge {
+    font-size: 0.68rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    background: var(--domo-accent-primary-soft);
+    color: var(--domo-accent-primary);
+    flex-shrink: 0;
+}
+
+.domo-timer-badge.is-overtime {
+    background: var(--domo-warning-soft);
+    color: var(--domo-warning);
+}
+
+.domo-timer-ref {
+    display: block;
+    font-size: 0.74rem;
+    color: var(--domo-text-muted);
+    margin-top: 0.1rem;
+}
+
+.domo-timer-dot.is-overtime {
+    background: var(--mod-cleaning, #d97706);
+    box-shadow: 0 0 0 4px var(--domo-warning-soft);
+}
+
+.domo-timer-bar.is-overtime .domo-timer-clock {
+    background: var(--domo-warning-soft);
+    color: var(--domo-warning);
+}
+
+.domo-timer-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--domo-bg-subtle);
+    overflow: hidden;
+}
+
+.domo-timer-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--domo-accent-primary), var(--domo-accent-secondary));
+    transition: width 0.8s linear, background 0.25s ease;
+}
+
+.domo-timer-bar.is-overtime .domo-timer-progress-fill {
+    background: linear-gradient(90deg, #d97706, #f59e0b);
+}
+
+.domo-timer-ref-switch {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: 9px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    gap: 2px;
+}
+
+.domo-ref-chip {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-text-muted);
+    font: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    padding: 0.24rem 0.55rem;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+.domo-ref-chip.is-active {
+    background: var(--domo-bg-surface);
+    color: var(--domo-accent-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.domo-timer-alert-btn {
+    font-size: 0.76rem;
+    padding: 0.28rem 0.58rem;
+}
+
+.domo-timer-alert-btn.is-on {
+    background: var(--domo-accent-primary-soft);
+    color: var(--domo-accent-primary);
+    border-color: var(--domo-accent-primary);
+    font-weight: 700;
 }
 
 .domo-timer-info {

@@ -947,6 +947,46 @@ body.dcal-is-resizing * {
     overflow-y: auto;
 }
 
+/* Dialogo scelta ricorrenza (stile Google Calendar) */
+.dcal-scope-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-subtle);
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.dcal-scope-opt:hover {
+    border-color: var(--domo-accent-primary);
+}
+
+.dcal-scope-opt:has(input:checked) {
+    border-color: var(--domo-accent-primary);
+    background: var(--domo-accent-primary-soft);
+}
+
+.dcal-scope-opt input[type="radio"] {
+    margin-top: 3px;
+    accent-color: var(--domo-accent-primary);
+}
+
+.dcal-scope-opt strong {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--domo-text-primary);
+}
+
+.dcal-scope-opt small {
+    display: block;
+    font-size: 0.78rem;
+    line-height: 1.3;
+    margin-top: 2px;
+}
+
 /* ============================================================================
  * RESPONSIVE MOBILE / TABLET PWA
  * ============================================================================ */

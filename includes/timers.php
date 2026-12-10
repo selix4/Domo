@@ -60,6 +60,32 @@ function domo_ensure_timer_schema(?PDO $pdo = null): bool
             if (!isset($existingCols['room_or_zone'])) {
                 $pdo->exec('ALTER TABLE operational_history ADD COLUMN room_or_zone TEXT NULL DEFAULT NULL');
             }
+
+            // Smart Countdown columns su active_timers e users (SQLite)
+            $atCols = [];
+            foreach ($pdo->query('PRAGMA table_info(active_timers)')->fetchAll() as $c) {
+                $atCols[strtolower((string) ($c['name'] ?? ''))] = true;
+            }
+            if (!isset($atCols['countdown_mode'])) {
+                $pdo->exec("ALTER TABLE active_timers ADD COLUMN countdown_mode TEXT NOT NULL DEFAULT 'last'");
+            }
+            if (!isset($atCols['target_seconds'])) {
+                $pdo->exec('ALTER TABLE active_timers ADD COLUMN target_seconds INTEGER NULL DEFAULT NULL');
+            }
+            if (!isset($atCols['alert_on_zero'])) {
+                $pdo->exec('ALTER TABLE active_timers ADD COLUMN alert_on_zero INTEGER NOT NULL DEFAULT 0');
+            }
+
+            $uCols = [];
+            foreach ($pdo->query('PRAGMA table_info(users)')->fetchAll() as $c) {
+                $uCols[strtolower((string) ($c['name'] ?? ''))] = true;
+            }
+            if (!isset($uCols['timer_countdown_ref'])) {
+                $pdo->exec("ALTER TABLE users ADD COLUMN timer_countdown_ref TEXT NOT NULL DEFAULT 'last'");
+            }
+            if (!isset($uCols['timer_alert_on_zero'])) {
+                $pdo->exec('ALTER TABLE users ADD COLUMN timer_alert_on_zero INTEGER NOT NULL DEFAULT 0');
+            }
         } else {
             $pdo->exec('
                 CREATE TABLE IF NOT EXISTS `active_timers` (
@@ -99,6 +125,23 @@ function domo_ensure_timer_schema(?PDO $pdo = null): bool
             if (!isset($existingCols['room_or_zone'])) {
                 $pdo->exec('ALTER TABLE operational_history ADD COLUMN room_or_zone VARCHAR(120) NULL DEFAULT NULL');
             }
+
+            // Smart Countdown columns su active_timers e users (MySQL)
+            $addMyCol = static function (PDO $db, string $table, string $col, string $def): void {
+                $s = $db->prepare(
+                    'SELECT COUNT(*) FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t AND COLUMN_NAME = :c'
+                );
+                $s->execute([':t' => $table, ':c' => $col]);
+                if ((int) $s->fetchColumn() === 0) {
+                    $db->exec("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
+                }
+            };
+            $addMyCol($pdo, 'active_timers', 'countdown_mode', "VARCHAR(20) NOT NULL DEFAULT 'last'");
+            $addMyCol($pdo, 'active_timers', 'target_seconds', 'INT UNSIGNED NULL DEFAULT NULL');
+            $addMyCol($pdo, 'active_timers', 'alert_on_zero', 'TINYINT(1) NOT NULL DEFAULT 0');
+            $addMyCol($pdo, 'users', 'timer_countdown_ref', "VARCHAR(16) NOT NULL DEFAULT 'last'");
+            $addMyCol($pdo, 'users', 'timer_alert_on_zero', 'TINYINT(1) NOT NULL DEFAULT 0');
         }
 
         $ready = true;
@@ -139,7 +182,39 @@ function domo_timer_compute_elapsed(array $row, ?int $nowTs = null): int
 }
 
 /**
+ * Restituisce le preferenze Smart Countdown salvate per l'utente ('last' | 'avg', alert_on_zero).
+ *
+ * @return array{countdown_ref: string, alert_on_zero: bool}
+ */
+function domo_get_user_timer_prefs(PDO $pdo, int $userId): array
+{
+    $default = ['countdown_ref' => 'last', 'alert_on_zero' => false];
+    if ($userId <= 0 || !domo_ensure_timer_schema($pdo)) {
+        return $default;
+    }
+    try {
+        $st = $pdo->prepare('SELECT timer_countdown_ref, timer_alert_on_zero FROM users WHERE id = :id LIMIT 1');
+        $st->execute([':id' => $userId]);
+        $r = $st->fetch();
+        if (!$r) {
+            return $default;
+        }
+        $ref = (string) ($r['timer_countdown_ref'] ?? 'last');
+        if (!in_array($ref, ['last', 'avg'], true)) {
+            $ref = 'last';
+        }
+        return [
+            'countdown_ref' => $ref,
+            'alert_on_zero' => (int) ($r['timer_alert_on_zero'] ?? 0) === 1,
+        ];
+    } catch (Throwable $e) {
+        return $default;
+    }
+}
+
+/**
  * Restituisce il timer attivo dell'utente formattato per l'API/frontend, oppure null.
+ * Include i dati Smart Countdown (countdown_mode, target_seconds, alert_on_zero, history_stats).
  *
  * @return array<string, mixed>|null
  */
@@ -158,13 +233,25 @@ function domo_get_active_timer(PDO $pdo, int $userId): ?array
 
     $nowTs = time();
     $elapsed = domo_timer_compute_elapsed($row, $nowTs);
+    $dom = (string) $row['domain'];
+    $tid = (int) $row['task_id'];
+    $allStats = domo_get_task_time_stats($pdo, $dom);
+    $histStats = $allStats[$tid] ?? null;
+
+    $cdMode = (string) ($row['countdown_mode'] ?? 'stopwatch');
+    if (!in_array($cdMode, ['last', 'avg', 'stopwatch'], true)) {
+        $cdMode = $histStats ? 'last' : 'stopwatch';
+    }
+    $targetSec = isset($row['target_seconds']) && (int) $row['target_seconds'] > 0
+        ? (int) $row['target_seconds']
+        : null;
 
     return [
         'id' => (int) $row['id'],
         'user_id' => (int) $row['user_id'],
-        'domain' => (string) $row['domain'],
-        'domain_label' => domo_domain_label((string) $row['domain']),
-        'task_id' => (int) $row['task_id'],
+        'domain' => $dom,
+        'domain_label' => domo_domain_label($dom),
+        'task_id' => $tid,
         'task_title' => (string) $row['task_title'],
         'room_or_zone' => $row['room_or_zone'] !== null ? (string) $row['room_or_zone'] : '',
         'started_at' => (string) $row['started_at'],
@@ -173,6 +260,10 @@ function domo_get_active_timer(PDO $pdo, int $userId): ?array
         'paused_seconds' => (int) $row['paused_seconds'],
         'current_elapsed_seconds' => $elapsed,
         'status' => (string) $row['status'],
+        'countdown_mode' => $cdMode,
+        'target_seconds' => $targetSec,
+        'alert_on_zero' => (int) ($row['alert_on_zero'] ?? 0) === 1,
+        'history_stats' => $histStats,
         'server_now_ms' => $nowTs * 1000,
     ];
 }

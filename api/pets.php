@@ -230,6 +230,8 @@ if ($method === 'POST') {
         }
 
         $now = domo_now();
+        domo_ensure_recurrence_schema($pdo);
+        $recEnd = domo_parse_recurrence_end($data);
 
         if ($id > 0) {
             $upd = $pdo->prepare(
@@ -237,6 +239,7 @@ if ($method === 'POST') {
                  SET pet_id = :pet_id, care_type = :care_type, title = :title,
                      dosage_or_notes = :dosage, product_id = :product_id,
                      is_recurring = :is_rec, recurrence_unit = :rec_unit, recurrence_value = :rec_val,
+                     recurrence_end_mode = :rec_end_mode, end_after_count = :end_after_count, end_until_date = :end_until_date,
                      next_due_at = :next_due, remind_days_before = :remind, updated_at = :now
                  WHERE id = :id'
             );
@@ -249,21 +252,27 @@ if ($method === 'POST') {
                 ':is_rec' => $isRecurring,
                 ':rec_unit' => $recUnit,
                 ':rec_val' => $recValue,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':next_due' => $nextDueAt,
                 ':remind' => $remindDays,
                 ':now' => $now,
                 ':id' => $id,
             ]);
+            domo_recurrence_rebuild_pending_for_series($pdo, 'pets', $id, false);
             domo_json_ok(['id' => $id]);
         } else {
             $ins = $pdo->prepare(
                 'INSERT INTO pet_care_schedules
                     (pet_id, care_type, title, dosage_or_notes, product_id, is_recurring,
-                     recurrence_unit, recurrence_value, next_due_at, remind_days_before,
+                     recurrence_unit, recurrence_value, recurrence_end_mode, end_after_count, end_until_date,
+                     next_due_at, remind_days_before,
                      is_active, created_by, created_at, updated_at)
                  VALUES
                     (:pet_id, :care_type, :title, :dosage, :product_id, :is_rec,
-                     :rec_unit, :rec_val, :next_due, :remind,
+                     :rec_unit, :rec_val, :rec_end_mode, :end_after_count, :end_until_date,
+                     :next_due, :remind,
                      1, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
@@ -275,13 +284,18 @@ if ($method === 'POST') {
                 ':is_rec' => $isRecurring,
                 ':rec_unit' => $recUnit,
                 ':rec_val' => $recValue,
+                ':rec_end_mode' => $recEnd['mode'],
+                ':end_after_count' => $recEnd['after_count'],
+                ':end_until_date' => $recEnd['until_date'],
                 ':next_due' => $nextDueAt,
                 ':remind' => $remindDays,
                 ':created_by' => (int) $currentUser['id'],
                 ':created_at' => $now,
                 ':updated_at' => $now,
             ]);
-            domo_json_ok(['id' => (int) $pdo->lastInsertId()]);
+            $newId = (int) $pdo->lastInsertId();
+            domo_recurrence_rebuild_pending_for_series($pdo, 'pets', $newId, true);
+            domo_json_ok(['id' => $newId]);
         }
     }
 

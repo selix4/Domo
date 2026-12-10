@@ -347,6 +347,7 @@ if (!$isCli) {
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
 domo_ensure_webpush_schema($pdo);
+domo_recurrence_ensure_window($pdo, ['cleaning', 'maintenance', 'garden', 'pets'], null, 90);
 $today = date('Y-m-d');
 $nowTime = date('H:i:s');
 

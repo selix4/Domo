@@ -91,6 +91,25 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
 
             <div class="form-grid">
                 <div class="field">
+                    <label for="ctf_end_mode">Fine ricorrenza</label>
+                    <select id="ctf_end_mode" name="recurrence_end_mode">
+                        <option value="never">Nessuna fine (finestra 90 gg)</option>
+                        <option value="after_count">Dopo N occorrenze</option>
+                        <option value="until_date">Fino a una data</option>
+                    </select>
+                </div>
+                <div class="field" id="ctf_end_count_wrap" hidden>
+                    <label for="ctf_end_count">Numero occorrenze</label>
+                    <input type="number" id="ctf_end_count" name="end_after_count" min="1" max="365" value="8">
+                </div>
+                <div class="field" id="ctf_end_date_wrap" hidden>
+                    <label for="ctf_end_date">Fino al (incluso)</label>
+                    <input type="date" id="ctf_end_date" name="end_until_date">
+                </div>
+            </div>
+
+            <div class="form-grid">
+                <div class="field">
                     <label for="ctf_next_due">Data *</label>
                     <input type="date" id="ctf_next_due" name="next_due_at" value="<?= domo_e(date('Y-m-d')) ?>" required>
                 </div>
@@ -135,6 +154,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const f = document.getElementById('ctf_freq');
         const w = document.getElementById('ctf_days_wrap');
         if (f && w) w.hidden = f.value !== 'custom_days';
+        const em = document.getElementById('ctf_end_mode');
+        const cw = document.getElementById('ctf_end_count_wrap');
+        const dw = document.getElementById('ctf_end_date_wrap');
+        if (em && cw && dw) {
+            cw.hidden = em.value !== 'after_count';
+            dw.hidden = em.value !== 'until_date';
+        }
     }
 
     function openTaskModal(item = null, prefill = null) {
@@ -159,12 +185,16 @@ document.addEventListener('DOMContentLoaded', () => {
             ? (item.due_time || '')
             : (prefill && prefill.time ? prefill.time : '');
         document.getElementById('ctf_assigned').value = item ? (item.assigned_user_id || '') : '';
+        document.getElementById('ctf_end_mode').value = item && item.recurrence_end_mode ? item.recurrence_end_mode : 'never';
+        document.getElementById('ctf_end_count').value = item && item.end_after_count ? item.end_after_count : 8;
+        document.getElementById('ctf_end_date').value = item && item.end_until_date ? item.end_until_date : '';
         document.getElementById('ctf_desc').value = item ? (item.description || '') : '';
         syncFreq();
         Domo.openModal('calTaskModal');
     }
 
     document.getElementById('ctf_freq')?.addEventListener('change', syncFreq);
+    document.getElementById('ctf_end_mode')?.addEventListener('change', syncFreq);
     document.getElementById('btnCalNewTask')?.addEventListener('click', () => openTaskModal());
 
     document.getElementById('calTaskForm')?.addEventListener('submit', async (ev) => {

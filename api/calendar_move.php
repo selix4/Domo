@@ -21,6 +21,7 @@ $currentUser = domo_require_auth(true);
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
 domo_ensure_timer_schema($pdo);
+domo_ensure_recurrence_schema($pdo);
 
 /**
  * Assicura in modo idempotente la colonna estimated_minutes per il resize durata in calendario.
@@ -119,42 +120,61 @@ if ($method === 'GET') {
         $taskTypeColors[(string) $lk['label']] = (string) ($lk['icon_or_color'] ?: '#d97706');
     }
 
+    // Estende automaticamente la finestra mobile (almeno 90 giorni o fino a $end) per tutte le serie ricorrenti attive
+    domo_recurrence_ensure_window($pdo, $activeDomains, $end, 90);
+
     $events = [];
 
-    // 1. Pulizie & Attivita Casa
+    // 1. Pulizie & Attivita Casa (dalle singole occorrenze materializzate)
     if (in_array('cleaning', $activeDomains, true)) {
         $canOp = domo_can_operate('cleaning', $currentUser);
         $stats = domo_get_task_time_stats($pdo, 'cleaning');
         $stmt = $pdo->prepare(
-            'SELECT c.*, COALESCE(ua.display_name, ua.username) AS assigned_name
-             FROM cleaning_tasks c
+            "SELECT o.id AS occ_id, o.occurrence_index, o.due_date AS occ_date, o.due_time AS occ_time,
+                    o.is_exception, o.override_title, o.override_room, o.override_duration,
+                    c.*, COALESCE(ua.display_name, ua.username) AS assigned_name
+             FROM task_occurrences o
+             INNER JOIN cleaning_tasks c ON c.id = o.series_id
              LEFT JOIN users ua ON ua.id = c.assigned_user_id
-             WHERE c.is_active = 1 AND c.next_due_at BETWEEN :s AND :e
-             ORDER BY c.next_due_at ASC, CASE WHEN c.due_time IS NULL OR c.due_time = \'\' THEN 1 ELSE 0 END ASC, c.due_time ASC'
+             WHERE o.domain = 'cleaning' AND o.status = 'pending' AND c.is_active = 1
+               AND o.due_date BETWEEN :s AND :e
+             ORDER BY o.due_date ASC, CASE WHEN o.due_time IS NULL OR o.due_time = '' THEN 1 ELSE 0 END ASC, o.due_time ASC"
         );
         $stmt->execute([':s' => $start, ':e' => $end]);
         foreach ($stmt->fetchAll() as $r) {
             $id = (int) $r['id'];
+            $occId = (int) $r['occ_id'];
             $tType = trim((string) ($r['task_type'] ?? '')) ?: 'Pulizia stanza';
-            $tRoom = trim((string) ($r['room'] ?? ''));
-            $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+            $tRoom = trim((string) ($r['override_room'] !== null && $r['override_room'] !== '' ? $r['override_room'] : ($r['room'] ?? '')));
+            $tTime = domo_normalize_time($r['occ_time'] !== null ? (string) $r['occ_time'] : null);
             $st = $stats[$id] ?? null;
-            $explicitDur = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
+            $explicitDur = !empty($r['override_duration'])
+                ? (int) $r['override_duration']
+                : (isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0);
+            $titleStr = trim((string) ($r['override_title'] ?? '')) !== '' ? (string) $r['override_title'] : (string) $r['title'];
             $dur = $explicitDur > 0
                 ? $explicitDur
-                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('cleaning', (string) $r['title'], (string) ($r['frequency_type'] ?? '')));
+                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('cleaning', $titleStr, (string) ($r['frequency_type'] ?? '')));
 
             $events[] = [
-                'uid' => 'cleaning:' . $id,
+                'uid' => 'cleaning:' . $id . ':' . $occId,
                 'id' => $id,
+                'series_id' => $id,
+                'occurrence_id' => $occId,
+                'occurrence_index' => (int) ($r['occurrence_index'] ?? 1),
+                'is_recurring' => domo_series_is_recurring('cleaning', $r),
+                'is_exception' => (int) ($r['is_exception'] ?? 0) === 1,
+                'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
+                'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
+                'end_until_date' => $r['end_until_date'] ?: null,
                 'domain' => 'cleaning',
                 'domain_label' => $tType !== 'Pulizia stanza' ? $tType : 'Pulizie',
                 'task_type' => $tType,
                 'color' => $taskTypeColors[$tType] ?? '#d97706',
-                'title' => (string) $r['title'],
+                'title' => $titleStr,
                 'subtitle' => $tRoom !== '' ? $tRoom : $tType,
                 'room' => $tRoom,
-                'date' => (string) $r['next_due_at'],
+                'date' => (string) $r['occ_date'],
                 'time' => $tTime,
                 'all_day' => $tTime === null,
                 'duration_minutes' => max(15, min(360, $dur)),
@@ -168,51 +188,70 @@ if ($method === 'GET') {
                     'id' => $id,
                     'title' => (string) $r['title'],
                     'task_type' => $tType,
-                    'room' => $tRoom,
+                    'room' => (string) ($r['room'] ?? ''),
                     'frequency_type' => (string) $r['frequency_type'],
                     'interval_days' => (int) $r['interval_days'],
                     'next_due_at' => (string) $r['next_due_at'],
-                    'due_time' => $tTime,
+                    'due_time' => domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null),
                     'assigned_user_id' => $r['assigned_user_id'] ? (int) $r['assigned_user_id'] : null,
                     'remind_days_before' => (int) ($r['remind_days_before'] ?? 0),
                     'description' => (string) ($r['description'] ?? ''),
+                    'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
+                    'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
+                    'end_until_date' => $r['end_until_date'] ?: null,
                 ],
             ];
         }
     }
 
-    // 2. Manutenzioni Casa
+    // 2. Manutenzioni Casa (dalle singole occorrenze)
     if (in_array('maintenance', $activeDomains, true)) {
         $canOp = domo_can_operate('maintenance', $currentUser);
         $stats = domo_get_task_time_stats($pdo, 'maintenance');
         $stmt = $pdo->prepare(
-            "SELECT m.*, COALESCE(ua.display_name, ua.username) AS assigned_name
-             FROM maintenance_items m
+            "SELECT o.id AS occ_id, o.occurrence_index, o.due_date AS occ_date, o.due_time AS occ_time,
+                    o.is_exception, o.override_title, o.override_room, o.override_duration,
+                    m.*, COALESCE(ua.display_name, ua.username) AS assigned_name
+             FROM task_occurrences o
+             INNER JOIN maintenance_items m ON m.id = o.series_id
              LEFT JOIN users ua ON ua.id = m.assigned_user_id
-             WHERE m.status = 'pending' AND m.due_date BETWEEN :s AND :e
-             ORDER BY m.due_date ASC, CASE WHEN m.due_time IS NULL OR m.due_time = '' THEN 1 ELSE 0 END ASC, m.due_time ASC"
+             WHERE o.domain = 'maintenance' AND o.status = 'pending' AND m.status = 'pending'
+               AND o.due_date BETWEEN :s AND :e
+             ORDER BY o.due_date ASC, CASE WHEN o.due_time IS NULL OR o.due_time = '' THEN 1 ELSE 0 END ASC, o.due_time ASC"
         );
         $stmt->execute([':s' => $start, ':e' => $end]);
         foreach ($stmt->fetchAll() as $r) {
             $id = (int) $r['id'];
-            $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+            $occId = (int) $r['occ_id'];
+            $tTime = domo_normalize_time($r['occ_time'] !== null ? (string) $r['occ_time'] : null);
             $st = $stats[$id] ?? null;
-            $explicitDur = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
+            $explicitDur = !empty($r['override_duration'])
+                ? (int) $r['override_duration']
+                : (isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0);
+            $titleStr = trim((string) ($r['override_title'] ?? '')) !== '' ? (string) $r['override_title'] : (string) $r['title'];
             $dur = $explicitDur > 0
                 ? $explicitDur
-                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('maintenance', (string) $r['title']));
+                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('maintenance', $titleStr));
 
             $events[] = [
-                'uid' => 'maintenance:' . $id,
+                'uid' => 'maintenance:' . $id . ':' . $occId,
                 'id' => $id,
+                'series_id' => $id,
+                'occurrence_id' => $occId,
+                'occurrence_index' => (int) ($r['occurrence_index'] ?? 1),
+                'is_recurring' => domo_series_is_recurring('maintenance', $r),
+                'is_exception' => (int) ($r['is_exception'] ?? 0) === 1,
+                'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
+                'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
+                'end_until_date' => $r['end_until_date'] ?: null,
                 'domain' => 'maintenance',
                 'domain_label' => 'Manutenzioni',
                 'task_type' => (string) ($r['category'] ?? 'Manutenzione'),
                 'color' => '#0f766e',
-                'title' => (string) $r['title'],
+                'title' => $titleStr,
                 'subtitle' => trim((string) ($r['room'] ?: ($r['category'] ?? 'Casa'))),
                 'room' => (string) ($r['room'] ?? ''),
-                'date' => (string) $r['due_date'],
+                'date' => (string) $r['occ_date'],
                 'time' => $tTime,
                 'all_day' => $tTime === null,
                 'duration_minutes' => max(15, min(360, $dur)),
@@ -227,38 +266,54 @@ if ($method === 'GET') {
         }
     }
 
-    // 3. Giardino e Piante
+    // 3. Giardino e Piante (dalle singole occorrenze)
     if (in_array('garden', $activeDomains, true)) {
         $canOp = domo_can_operate('garden', $currentUser);
         $stats = domo_get_task_time_stats($pdo, 'garden');
         $stmt = $pdo->prepare(
-            'SELECT g.*, COALESCE(ua.display_name, ua.username) AS assigned_name
-             FROM garden_tasks g
+            "SELECT o.id AS occ_id, o.occurrence_index, o.due_date AS occ_date, o.due_time AS occ_time,
+                    o.is_exception, o.override_title, o.override_room, o.override_duration,
+                    g.*, COALESCE(ua.display_name, ua.username) AS assigned_name
+             FROM task_occurrences o
+             INNER JOIN garden_tasks g ON g.id = o.series_id
              LEFT JOIN users ua ON ua.id = g.assigned_user_id
-             WHERE g.is_active = 1 AND g.next_due_at BETWEEN :s AND :e
-             ORDER BY g.next_due_at ASC, CASE WHEN g.due_time IS NULL OR g.due_time = \'\' THEN 1 ELSE 0 END ASC, g.due_time ASC'
+             WHERE o.domain = 'garden' AND o.status = 'pending' AND g.is_active = 1
+               AND o.due_date BETWEEN :s AND :e
+             ORDER BY o.due_date ASC, CASE WHEN o.due_time IS NULL OR o.due_time = '' THEN 1 ELSE 0 END ASC, o.due_time ASC"
         );
         $stmt->execute([':s' => $start, ':e' => $end]);
         foreach ($stmt->fetchAll() as $r) {
             $id = (int) $r['id'];
-            $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+            $occId = (int) $r['occ_id'];
+            $tTime = domo_normalize_time($r['occ_time'] !== null ? (string) $r['occ_time'] : null);
             $st = $stats[$id] ?? null;
-            $explicitDur = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
+            $explicitDur = !empty($r['override_duration'])
+                ? (int) $r['override_duration']
+                : (isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0);
+            $titleStr = trim((string) ($r['override_title'] ?? '')) !== '' ? (string) $r['override_title'] : (string) $r['title'];
             $dur = $explicitDur > 0
                 ? $explicitDur
-                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('garden', (string) $r['title'], (string) ($r['activity_type'] ?? '')));
+                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('garden', $titleStr, (string) ($r['activity_type'] ?? '')));
 
             $events[] = [
-                'uid' => 'garden:' . $id,
+                'uid' => 'garden:' . $id . ':' . $occId,
                 'id' => $id,
+                'series_id' => $id,
+                'occurrence_id' => $occId,
+                'occurrence_index' => (int) ($r['occurrence_index'] ?? 1),
+                'is_recurring' => domo_series_is_recurring('garden', $r),
+                'is_exception' => (int) ($r['is_exception'] ?? 0) === 1,
+                'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
+                'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
+                'end_until_date' => $r['end_until_date'] ?: null,
                 'domain' => 'garden',
                 'domain_label' => 'Giardino',
                 'task_type' => (string) ($r['zone_or_plant'] ?? 'Giardino'),
                 'color' => '#15803d',
-                'title' => (string) $r['title'],
+                'title' => $titleStr,
                 'subtitle' => (string) ($r['zone_or_plant'] ?? 'Giardino'),
                 'room' => (string) ($r['zone_or_plant'] ?? ''),
-                'date' => (string) $r['next_due_at'],
+                'date' => (string) $r['occ_date'],
                 'time' => $tTime,
                 'all_day' => $tTime === null,
                 'duration_minutes' => max(15, min(360, $dur)),
@@ -273,35 +328,48 @@ if ($method === 'GET') {
         }
     }
 
-    // 4. Animali Domestici (terapie, visite, vaccini, scorte)
+    // 4. Animali Domestici (terapie, visite, vaccini dalle singole occorrenze)
     if (in_array('pets', $activeDomains, true)) {
         $canOp = domo_can_operate('pets', $currentUser);
         $stmt = $pdo->prepare(
-            'SELECT s.*, p.name AS pet_name, p.species AS pet_species
-             FROM pet_care_schedules s
+            "SELECT o.id AS occ_id, o.occurrence_index, o.due_date AS occ_date, o.due_time AS occ_time,
+                    o.is_exception, o.override_title,
+                    s.*, p.name AS pet_name, p.species AS pet_species
+             FROM task_occurrences o
+             INNER JOIN pet_care_schedules s ON s.id = o.series_id
              INNER JOIN pets p ON p.id = s.pet_id
-             WHERE s.is_active = 1 AND p.is_active = 1 AND s.next_due_at BETWEEN :s AND :e
-             ORDER BY s.next_due_at ASC'
+             WHERE o.domain = 'pets' AND o.status = 'pending' AND s.is_active = 1 AND p.is_active = 1
+               AND o.due_date BETWEEN :s AND :e
+             ORDER BY o.due_date ASC, CASE WHEN o.due_time IS NULL OR o.due_time = '' THEN 1 ELSE 0 END ASC, o.due_time ASC"
         );
-        $stmt->execute([':s' => $start . ' 00:00:00', ':e' => $end . ' 23:59:59']);
+        $stmt->execute([':s' => $start, ':e' => $end]);
         foreach ($stmt->fetchAll() as $r) {
             $id = (int) $r['id'];
-            $dtStr = (string) $r['next_due_at'];
-            $dIso = substr($dtStr, 0, 10);
-            $rawPetTime = substr($dtStr, 11, 5);
-            $tTime = ($rawPetTime === '' || $rawPetTime === '00:00') ? null : domo_normalize_time($rawPetTime);
+            $occId = (int) $r['occ_id'];
+            $tTime = domo_normalize_time($r['occ_time'] !== null ? (string) $r['occ_time'] : null);
+            $titleStr = trim((string) ($r['override_title'] ?? '')) !== ''
+                ? (string) $r['override_title']
+                : ($r['pet_name'] . ': ' . $r['title']);
 
             $events[] = [
-                'uid' => 'pets:' . $id,
+                'uid' => 'pets:' . $id . ':' . $occId,
                 'id' => $id,
+                'series_id' => $id,
+                'occurrence_id' => $occId,
+                'occurrence_index' => (int) ($r['occurrence_index'] ?? 1),
+                'is_recurring' => domo_series_is_recurring('pets', $r),
+                'is_exception' => (int) ($r['is_exception'] ?? 0) === 1,
+                'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
+                'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
+                'end_until_date' => $r['end_until_date'] ?: null,
                 'domain' => 'pets',
                 'domain_label' => 'Animali',
                 'task_type' => (string) ($r['care_type'] ?? 'Cure animali'),
                 'color' => '#7e22ce',
-                'title' => $r['pet_name'] . ': ' . $r['title'],
+                'title' => $titleStr,
                 'subtitle' => (string) ($r['care_type'] ?? 'Animali'),
                 'room' => (string) $r['pet_name'],
-                'date' => $dIso,
+                'date' => (string) $r['occ_date'],
                 'time' => $tTime,
                 'all_day' => $tTime === null,
                 'duration_minutes' => 30,
