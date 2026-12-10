@@ -225,7 +225,20 @@
     function initPwa() {
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register(url('sw.js')).catch(() => {});
+                const hadController = Boolean(navigator.serviceWorker.controller);
+                navigator.serviceWorker.register(url('sw.js'), { updateViaCache: 'none' })
+                    .then((reg) => {
+                        reg.update().catch(() => {});
+                    })
+                    .catch(() => {});
+
+                let reloadedOnSw = false;
+                navigator.serviceWorker.addEventListener('controllerchange', () => {
+                    if (hadController && !reloadedOnSw) {
+                        reloadedOnSw = true;
+                        window.location.reload();
+                    }
+                });
             });
         }
 

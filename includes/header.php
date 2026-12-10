@@ -83,7 +83,11 @@ if (count($mobileQuickNav) < 4) {
     <link rel="icon" type="image/png" sizes="192x192" href="<?= domo_e(domo_url('assets/icons/icon-192.png')) ?>">
     <link rel="shortcut icon" href="<?= domo_e(domo_url('assets/icons/favicon.ico')) ?>">
     <link rel="apple-touch-icon" sizes="180x180" href="<?= domo_e(domo_url('assets/icons/apple-touch-icon.png')) ?>">
-    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/css/app.css') ?: '12'))) ?>">
+    <?php
+        $appCssPath = DOMO_ROOT . '/assets/css/app.css';
+        $appCssVer = ((string) (@filemtime($appCssPath) ?: '27')) . '-' . ((string) (@filesize($appCssPath) ?: '0'));
+    ?>
+    <link rel="stylesheet" href="<?= domo_e(domo_url('assets/css/app.css?v=' . $appCssVer)) ?>">
     <link rel="stylesheet" id="domoThemeCss" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
     <link rel="stylesheet" id="domoCustomCss" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">
     <?php foreach (($extraStyles ?? []) as $cssPath): ?>
