@@ -721,10 +721,14 @@ function domo_ai_collect_module_context(PDO $pdo, string $module, array $current
 
     if ($module === 'cleaning') {
         $house = domo_ai_collect_house_rooms();
-        $pets = domo_ai_collect_pets_info($pdo);
-        $gardenRows = $pdo->query(
-            'SELECT title, zone_or_plant, activity_type FROM garden_tasks WHERE is_active = 1 ORDER BY zone_or_plant ASC LIMIT 50'
-        )->fetchAll();
+        $pets = domo_is_house_module_enabled('pets')
+            ? domo_ai_collect_pets_info($pdo)
+            : ['list' => [], 'count' => 0, 'text' => ''];
+        $gardenRows = domo_is_house_module_enabled('garden')
+            ? $pdo->query(
+                'SELECT title, zone_or_plant, activity_type FROM garden_tasks WHERE is_active = 1 ORDER BY zone_or_plant ASC LIMIT 50'
+            )->fetchAll()
+            : [];
         $gardenZones = array_values(array_unique(array_filter(array_map(
             static fn (array $r): string => trim((string) ($r['zone_or_plant'] ?? '')),
             $gardenRows
@@ -804,11 +808,15 @@ function domo_ai_collect_module_context(PDO $pdo, string $module, array $current
              ORDER BY last_done DESC
              LIMIT 40"
         )->fetchAll();
-        $gardenZones = array_values(array_unique(array_filter(array_map(
-            static fn (array $r): string => trim((string) ($r['zone_or_plant'] ?? '')),
-            $pdo->query('SELECT DISTINCT zone_or_plant FROM garden_tasks WHERE is_active = 1 LIMIT 30')->fetchAll()
-        ))));
-        $pets = domo_ai_collect_pets_info($pdo);
+        $gardenZones = domo_is_house_module_enabled('garden')
+            ? array_values(array_unique(array_filter(array_map(
+                static fn (array $r): string => trim((string) ($r['zone_or_plant'] ?? '')),
+                $pdo->query('SELECT DISTINCT zone_or_plant FROM garden_tasks WHERE is_active = 1 LIMIT 30')->fetchAll()
+            ))))
+            : [];
+        $pets = domo_is_house_module_enabled('pets')
+            ? domo_ai_collect_pets_info($pdo)
+            : ['list' => [], 'count' => 0, 'text' => ''];
 
         $allCategories = array_values(array_unique(array_filter(array_map(
             static fn (array $r): string => trim((string) ($r['category'] ?? '')),
@@ -869,7 +877,9 @@ function domo_ai_collect_module_context(PDO $pdo, string $module, array $current
             $existing
         ))));
         $house = domo_ai_collect_house_rooms();
-        $pets = domo_ai_collect_pets_info($pdo);
+        $pets = domo_is_house_module_enabled('pets')
+            ? domo_ai_collect_pets_info($pdo)
+            : ['list' => [], 'count' => 0, 'text' => ''];
 
         $summaryText = 'Rilevate ' . count($zones) . ' zone/piante registrate (' . count($existing) . ' lavori attivi)'
             . (!empty($house['outdoor_rooms']) ? ', ' . count($house['outdoor_rooms']) . ' spazi esterni in Casa' : '')
@@ -1527,7 +1537,9 @@ if ($method === 'POST') {
         $minutes = max(5, min(240, (int) ($data['minutes'] ?? 30)));
         $includeOther = !empty($data['include_other']);
         $today = date('Y-m-d');
-        $pets = domo_ai_collect_pets_info($pdo);
+        $pets = domo_is_house_module_enabled('pets')
+            ? domo_ai_collect_pets_info($pdo)
+            : ['list' => [], 'count' => 0, 'text' => ''];
 
         $cleanStats = domo_get_task_time_stats($pdo, 'cleaning');
         $cleanRows = $pdo->query(
@@ -1953,9 +1965,17 @@ if ($method === 'POST') {
             $snapshot['shopping_urgent'] = $pdo->query("SELECT item_name, category FROM shopping_items WHERE status = 'pending' AND priority = 'high' LIMIT 10")->fetchAll();
         }
 
-        $sys = 'Sei il maggiordomo digitale di Domo. Sintetizza le 3 o 4 priorita REALI piu urgenti di oggi in modo conciso e pratico, basandoti esclusivamente sui dati forniti.';
+        $briefingDomains = [];
+        foreach (['pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'shopping'] as $bDom) {
+            if (domo_can_view($bDom, $currentUser)) {
+                $briefingDomains[] = $bDom;
+            }
+        }
+        $briefingDomainsStr = !empty($briefingDomains) ? implode('|', $briefingDomains) : 'pantry|cleaning|shopping';
+
+        $sys = 'Sei il maggiordomo digitale di Domo. Sintetizza le 3 o 4 priorita REALI piu urgenti di oggi in modo conciso e pratico, basandoti esclusivamente sui dati forniti e SOLO sui moduli attivi.';
         $prompt = "Dati casa di oggi: " . json_encode($snapshot, JSON_UNESCAPED_UNICODE) . "\n"
-            . 'Restituisci JSON con schema esatto (max 4 priorita): {"greeting":"breve frase sintetica","priorities":[{"domain":"pantry|cleaning|maintenance|pets|garden|shopping","urgency":"high|medium|low","title":"Priorita concreta","action_hint":"cosa fare oggi","page":"pantry|cleaning|maintenance|pets|garden|shopping"}],"quick_tip":"un breve consiglio pratico per la giornata"}';
+            . 'Restituisci JSON con schema esatto (max 4 priorita, usando SOLO domain/page tra ' . $briefingDomainsStr . '): {"greeting":"breve frase sintetica","priorities":[{"domain":"' . $briefingDomainsStr . '","urgency":"high|medium|low","title":"Priorita concreta","action_hint":"cosa fare oggi","page":"' . $briefingDomainsStr . '"}],"quick_tip":"un breve consiglio pratico per la giornata"}';
 
         $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
         if (!$res['ok']) {

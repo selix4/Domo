@@ -175,6 +175,10 @@ function domo_can(string $module, string $requiredLevel = 'view', ?array $user =
         return false;
     }
 
+    if (function_exists('domo_is_house_module_enabled') && !domo_is_house_module_enabled($module)) {
+        return false;
+    }
+
     $perms = domo_user_module_permissions((int) $user['id'], (string) $user['role']);
     $actual = $perms[$module] ?? 'none';
 
@@ -199,6 +203,10 @@ function domo_can_operate(string $module, ?array $user = null): bool
 function domo_require_permission(string $module, string $requiredLevel = 'view', bool $jsonResponse = false): array
 {
     $user = domo_require_auth($jsonResponse);
+
+    if (function_exists('domo_is_house_module_enabled') && !domo_is_house_module_enabled($module)) {
+        domo_forbidden_response($jsonResponse, 'Questo modulo e disattivato nelle impostazioni della casa.');
+    }
 
     if (domo_can($module, $requiredLevel, $user)) {
         return $user;
@@ -367,8 +375,9 @@ function domo_visible_nav_modules(?array $user = null): array
             $visible['calendar'] = $calendarNavItem;
             $calendarInserted = true;
         }
+        $moduleEnabled = !function_exists('domo_is_house_module_enabled') || domo_is_house_module_enabled($key);
         $level = $perms[$key] ?? 'none';
-        if (domo_permission_rank($level) >= 1) {
+        if ($moduleEnabled && domo_permission_rank($level) >= 1) {
             $visible[$key] = $meta + ['level' => $level];
         }
         // Voce Calendario subito sotto Dashboard e prima di Lista Spesa, Dispensa e Pulizie & Casa

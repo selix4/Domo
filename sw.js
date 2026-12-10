@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v26 (Design System Unificato Moduli + Sidebar Calendario Unico + Plancia Operativa) */
-const DOMO_STATIC_CACHE = 'domo-static-v26';
-const DOMO_DATA_CACHE = 'domo-data-v26';
+/* Domo - Service Worker PWA v27 (Moduli Attivi della Casa + Gestione Utenti Compatta) */
+const DOMO_STATIC_CACHE = 'domo-static-v27';
+const DOMO_DATA_CACHE = 'domo-data-v27';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 

@@ -311,12 +311,22 @@ $todayCalCount = count($todayCalEvents);
 // 7. Riepilogo rapido ultime attivita svolte (usato come fallback quando AI BYOK non e attiva)
 $recentHistory = [];
 if (!$aiEnabled && $canHistory) {
-    $recentHistory = $pdo->query(
+    $rawHistory = $pdo->query(
         'SELECT id, domain, title, performed_by_name, performed_at
          FROM operational_history
          ORDER BY performed_at DESC, id DESC
-         LIMIT 5'
+         LIMIT 20'
     )->fetchAll();
+    foreach ($rawHistory as $hRow) {
+        $hDom = (string) ($hRow['domain'] ?? '');
+        if ($hDom !== '' && !domo_is_house_module_enabled($hDom)) {
+            continue;
+        }
+        $recentHistory[] = $hRow;
+        if (count($recentHistory) >= 5) {
+            break;
+        }
+    }
 }
 
 $displayName = (string) ($currentUser['display_name'] ?: $currentUser['username']);

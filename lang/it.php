@@ -87,4 +87,18 @@ return [
         'alert_on' => 'Avvisa allo scadere',
         'alert_off' => 'Avviso off',
     ],
+    'house_modules' => [
+        'title' => 'Moduli Attivi della Casa',
+        'subtitle' => 'Attiva o nascondi i moduli opzionali non pertinenti alla tua abitazione. I moduli disattivati vengono nascosti automaticamente da menu, Dashboard, Calendario, feed .ics, notifiche e AI senza perdere i dati gia registrati.',
+        'core_note' => 'I moduli essenziali (Dashboard, Calendario, Lista Spesa, Dispensa, Catalogo Prodotti e Pulizie & Casa) restano sempre attivi.',
+        'garden_label' => 'Giardino e Piante',
+        'garden_desc' => 'Annaffiature, potature, orto e cure stagionali di piante o spazi esterni.',
+        'pets_label' => 'Animali Domestici',
+        'pets_desc' => 'Anagrafica animali, vaccini, visite veterinarie, terapie e scorte dedicate.',
+        'maintenance_label' => 'Manutenzioni Casa',
+        'maintenance_desc' => 'Scadenze casa, caldaia, filtri, impianti e interventi di manutenzione periodica.',
+        'status_on' => 'Attivo',
+        'status_off' => 'Disattivato',
+        'disabled_for_house' => 'Modulo disattivato per la casa',
+    ],
 ];

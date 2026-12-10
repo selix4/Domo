@@ -347,7 +347,13 @@ if (!$isCli) {
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
 domo_ensure_webpush_schema($pdo);
-domo_recurrence_ensure_window($pdo, ['cleaning', 'maintenance', 'garden', 'pets'], null, 90);
+$activeRecDomains = array_values(array_filter(
+    ['cleaning', 'maintenance', 'garden', 'pets'],
+    static fn (string $d): bool => domo_is_house_module_enabled($d)
+));
+if (!empty($activeRecDomains)) {
+    domo_recurrence_ensure_window($pdo, $activeRecDomains, null, 90);
+}
 $today = date('Y-m-d');
 $nowTime = date('H:i:s');
 
@@ -471,17 +477,23 @@ $usersStmt = $pdo->query(
 );
 $userRows = $usersStmt->fetchAll();
 
-// Carica una volta sola gli eventi candidati del giorno
+// Carica una volta sola gli eventi candidati del giorno (escludendo i moduli disattivati per la casa)
 $pantryRows = $pdo->query('SELECT * FROM pantry_items')->fetchAll();
 $cleaningRows = $pdo->query('SELECT * FROM cleaning_tasks WHERE is_active = 1')->fetchAll();
-$maintRows = $pdo->query("SELECT * FROM maintenance_items WHERE status = 'pending'")->fetchAll();
-$petRows = $pdo->query(
-    'SELECT s.*, p.name AS pet_name
-     FROM pet_care_schedules s
-     INNER JOIN pets p ON p.id = s.pet_id
-     WHERE s.is_active = 1 AND p.is_active = 1'
-)->fetchAll();
-$gardenRows = $pdo->query('SELECT * FROM garden_tasks WHERE is_active = 1')->fetchAll();
+$maintRows = domo_is_house_module_enabled('maintenance')
+    ? $pdo->query("SELECT * FROM maintenance_items WHERE status = 'pending'")->fetchAll()
+    : [];
+$petRows = domo_is_house_module_enabled('pets')
+    ? $pdo->query(
+        'SELECT s.*, p.name AS pet_name
+         FROM pet_care_schedules s
+         INNER JOIN pets p ON p.id = s.pet_id
+         WHERE s.is_active = 1 AND p.is_active = 1'
+    )->fetchAll()
+    : [];
+$gardenRows = domo_is_house_module_enabled('garden')
+    ? $pdo->query('SELECT * FROM garden_tasks WHERE is_active = 1')->fetchAll()
+    : [];
 
 $stats = ['users_checked' => 0, 'sent' => 0, 'failed' => 0, 'skipped' => 0];
 
@@ -710,7 +722,8 @@ try {
     $snzStmt->execute([':now' => $nowFull]);
     foreach ($snzStmt->fetchAll() as $sn) {
         $snUid = (int) $sn['user_id'];
-        if ((int) $sn['webpush_enabled'] !== 1 || empty($sn['webpush_subscription'])) {
+        $snDomain = (string) ($sn['domain'] ?? '');
+        if (($snDomain !== '' && !domo_is_house_module_enabled($snDomain)) || (int) $sn['webpush_enabled'] !== 1 || empty($sn['webpush_subscription'])) {
             $pdo->prepare('UPDATE webpush_snoozes SET sent = 1 WHERE id = :id')->execute([':id' => (int) $sn['id']]);
             continue;
         }

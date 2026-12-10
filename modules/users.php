@@ -10,36 +10,41 @@ declare(strict_types=1);
 $isAdmin = domo_is_admin($currentUser);
 $assignableModules = domo_assignable_modules();
 $allowedRoles = domo_allowed_roles_to_assign($currentUser);
+$houseModulesState = domo_get_house_modules_state(true);
 ?>
 
-<section class="card">
-    <div class="toolbar">
-        <div>
-            <h3>Gestione utenze e permessi</h3>
-            <p class="muted" style="font-size:0.88rem;">
-                <?php if ($isAdmin): ?>
-                    Come <strong>Amministratore</strong> puoi gestire tutti gli utenti (<code>admin</code>, <code>standard</code>, <code>limited</code>) e configurare i permessi granulari sui moduli.
-                <?php else: ?>
-                    Come utente <strong>Standard</strong> puoi creare e gestire utenti <code>limited</code>, scegliendo quali moduli abilitare (<code>Nessuno</code>, <code>Vista</code> o <code>Operativo</code>).
-                <?php endif; ?>
-            </p>
+<section class="card mod-shell-card">
+    <div class="mod-header">
+        <div class="mod-header-title">
+            <span class="ops-card-icon mod-maintenance"><?= domo_icon('users') ?></span>
+            <div>
+                <h2>Gestione utenze e permessi</h2>
+                <p class="muted" style="font-size:0.83rem;margin:0.12rem 0 0;">
+                    <?php if ($isAdmin): ?>
+                        Controllo completo su utenti (<code>admin</code>, <code>standard</code>, <code>limited</code>) e permessi per modulo.
+                    <?php else: ?>
+                        Crea e gestisci utenti <code>limited</code> scegliendo i moduli abilitati (<code>Nessuno</code>, <code>Vista</code>, <code>Operativo</code>).
+                    <?php endif; ?>
+                </p>
+            </div>
         </div>
-        <div class="toolbar-group">
+        <div class="mod-header-actions">
             <?php if ($isAdmin): ?>
+                <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=settings&tab=house#moduli-casa')) ?>">
+                    Moduli casa
+                </a>
                 <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=settings&tab=system&bulk=users#import-massa')) ?>">
                     Importa CSV
                 </a>
             <?php endif; ?>
-            <button type="button" class="btn btn-primary" id="btnNewUser">
+            <button type="button" class="btn btn-primary btn-sm" id="btnNewUser">
                 <?= domo_icon('plus') ?> <?= $isAdmin ? 'Nuovo utente' : 'Nuovo utente limitato' ?>
             </button>
         </div>
     </div>
-</section>
 
-<section class="card">
-    <div class="table-wrap">
-        <table class="data-table">
+    <div class="table-wrap users-table-wrap">
+        <table class="data-table users-table">
             <thead>
                 <tr>
                     <th>Utente</th>
@@ -153,9 +158,17 @@ $allowedRoles = domo_allowed_roles_to_assign($currentUser);
                         </thead>
                         <tbody>
                             <?php foreach ($assignableModules as $mKey => $mMeta): ?>
-                                <tr>
+                                <?php $isModEnabledForHouse = !array_key_exists($mKey, $houseModulesState) || !empty($houseModulesState[$mKey]); ?>
+                                <tr class="<?= $isModEnabledForHouse ? '' : 'perm-row-house-off' ?>">
                                     <td>
-                                        <strong><?= domo_e($mMeta['label']) ?></strong>
+                                        <div class="perm-mod-title-line">
+                                            <strong><?= domo_e($mMeta['label']) ?></strong>
+                                            <?php if (!$isModEnabledForHouse): ?>
+                                                <span class="badge badge-warning perm-badge-house-off">
+                                                    <?= domo_e(domo_t('house_modules.disabled_for_house', 'Modulo disattivato per la casa')) ?>
+                                                </span>
+                                            <?php endif; ?>
+                                        </div>
                                         <div class="muted" style="font-size:0.8rem;"><?= domo_e($mMeta['description']) ?></div>
                                     </td>
                                     <td style="min-width:170px;">
@@ -242,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const currentUserName = <?= json_encode((string) ($currentUser['display_name'] ?: $currentUser['username']), JSON_UNESCAPED_UNICODE) ?>;
     const appName = <?= json_encode((string) domo_config('app.name', 'Domo'), JSON_UNESCAPED_UNICODE) ?>;
     const modulesMeta = <?= json_encode($assignableModules, JSON_UNESCAPED_UNICODE) ?>;
+    const houseModulesState = <?= json_encode($houseModulesState, JSON_UNESCAPED_UNICODE) ?>;
     const tbody = document.getElementById('usersTableBody');
     const roleSel = document.getElementById('uf_role');
     const permSection = document.getElementById('permMatrixSection');
@@ -271,10 +285,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const badges = [];
         Object.keys(modulesMeta).forEach((k) => {
             const lvl = perms[k] || 'none';
-            if (lvl === 'operate') {
-                badges.push(`<span class="badge badge-success">${esc(modulesMeta[k].label)}: Opera</span>`);
-            } else if (lvl === 'view') {
-                badges.push(`<span class="badge badge-neutral">${esc(modulesMeta[k].label)}: Vista</span>`);
+            const houseOff = Object.prototype.hasOwnProperty.call(houseModulesState, k) && !houseModulesState[k];
+            if (lvl === 'operate' || lvl === 'view') {
+                if (houseOff) {
+                    badges.push(`<span class="badge badge-neutral perm-badge-house-off" title="Modulo disattivato per la casa">${esc(modulesMeta[k].label)}: Disattivato casa</span>`);
+                } else if (lvl === 'operate') {
+                    badges.push(`<span class="badge badge-success">${esc(modulesMeta[k].label)}: Opera</span>`);
+                } else {
+                    badges.push(`<span class="badge badge-neutral">${esc(modulesMeta[k].label)}: Vista</span>`);
+                }
             }
         });
         return badges.length ? `<div style="display:flex;gap:0.3rem;flex-wrap:wrap;">${badges.join('')}</div>` : '<span class="muted">Nessun modulo abilitato</span>';
@@ -396,22 +415,22 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? window.DomoAvatar.renderAvatar(u, { type: 'user', size: 'sm' })
                 : '';
             return `
-                <tr>
-                    <td>
-                        <div style="display:flex;align-items:center;gap:0.65rem;">
+                <tr class="user-row">
+                    <td class="user-cell-identity" data-label="Utente">
+                        <div class="user-identity-wrap">
                             ${avHtml}
-                            <div style="min-width:0;">
+                            <div class="user-identity-meta">
                                 <strong>${esc(u.display_name)}</strong>
-                                <div class="muted" style="font-size:0.82rem;">@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div>
+                                <div class="muted user-identity-sub">@${esc(u.username)}${u.email ? ' · ' + esc(u.email) : ''}</div>
                             </div>
                         </div>
                     </td>
-                    <td>${roleBadge(u.role)}</td>
-                    <td><span class="badge ${Number(u.is_active) === 1 ? 'badge-success' : 'badge-danger'}">${Number(u.is_active) === 1 ? 'Attivo' : 'Disattivato'}</span></td>
-                    <td>${permsSummary(u)}</td>
-                    <td style="white-space:nowrap;font-size:0.84rem;" class="muted">${esc(last)}</td>
-                    <td style="text-align:right;white-space:nowrap;">
-                        <div class="toolbar-group" style="justify-content:flex-end;">${actions.join('')}</div>
+                    <td class="user-cell-role" data-label="Ruolo">${roleBadge(u.role)}</td>
+                    <td class="user-cell-status" data-label="Stato"><span class="badge ${Number(u.is_active) === 1 ? 'badge-success' : 'badge-danger'}">${Number(u.is_active) === 1 ? 'Attivo' : 'Disattivato'}</span></td>
+                    <td class="user-cell-perms" data-label="Permessi">${permsSummary(u)}</td>
+                    <td class="user-cell-last muted" data-label="Ultimo accesso">${esc(last)}</td>
+                    <td class="user-cell-actions" data-label="Azioni">
+                        <div class="user-row-actions">${actions.join('')}</div>
                     </td>
                 </tr>
             `;

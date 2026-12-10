@@ -1228,6 +1228,16 @@ function domo_set_app_setting(string $key, ?string $value): void
 {
     $pdo = domo_db();
     $now = domo_now();
+    try {
+        if (domo_db_driver() === 'sqlite') {
+            $pdo->exec('CREATE TABLE IF NOT EXISTS app_settings (setting_key TEXT PRIMARY KEY, setting_value TEXT NULL DEFAULT NULL, updated_at TEXT NOT NULL)');
+        } else {
+            $pdo->exec('CREATE TABLE IF NOT EXISTS app_settings (setting_key VARCHAR(120) PRIMARY KEY, setting_value TEXT NULL DEFAULT NULL, updated_at DATETIME NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci');
+        }
+    } catch (Throwable $e) {
+        // Tabella gia esistente o permessi DDL limitati
+    }
+
     if (domo_db_driver() === 'sqlite') {
         $stmt = $pdo->prepare(
             'INSERT INTO app_settings (setting_key, setting_value, updated_at)
@@ -1242,6 +1252,79 @@ function domo_set_app_setting(string $key, ?string $value): void
         );
     }
     $stmt->execute([':k' => $key, ':v' => $value, ':now' => $now]);
+}
+
+/**
+ * Catalogo dei moduli opzionali della casa attivabili/disattivabili dall'amministratore.
+ * I moduli core (Dashboard, Calendario, Lista Spesa, Dispensa, Catalogo Prodotti, Pulizie & Casa) restano sempre attivi.
+ *
+ * @return array<string, array{key: string, label: string, icon: string, description: string, setting_key: string, mod_class: string}>
+ */
+function domo_optional_house_modules(): array
+{
+    return [
+        'garden' => [
+            'key' => 'garden',
+            'label' => domo_t('house_modules.garden_label', 'Giardino e Piante'),
+            'icon' => 'leaf',
+            'description' => domo_t('house_modules.garden_desc', 'Annaffiature, potature, orto e cure stagionali di piante o spazi esterni.'),
+            'setting_key' => 'module_enabled_garden',
+            'mod_class' => 'mod-garden',
+        ],
+        'pets' => [
+            'key' => 'pets',
+            'label' => domo_t('house_modules.pets_label', 'Animali Domestici'),
+            'icon' => 'paw',
+            'description' => domo_t('house_modules.pets_desc', 'Anagrafica animali, vaccini, visite veterinarie, terapie e scorte dedicate.'),
+            'setting_key' => 'module_enabled_pets',
+            'mod_class' => 'mod-pets',
+        ],
+        'maintenance' => [
+            'key' => 'maintenance',
+            'label' => domo_t('house_modules.maintenance_label', 'Manutenzioni Casa'),
+            'icon' => 'wrench',
+            'description' => domo_t('house_modules.maintenance_desc', 'Scadenze casa, caldaia, filtri, impianti e interventi di manutenzione periodica.'),
+            'setting_key' => 'module_enabled_maintenance',
+            'mod_class' => 'mod-maintenance',
+        ],
+    ];
+}
+
+/**
+ * Restituisce lo stato attivo/disattivo (bool) dei moduli opzionali della casa.
+ * Tutti attivi (true) per default se non ancora configurati.
+ *
+ * @return array<string, bool>
+ */
+function domo_get_house_modules_state(bool $refresh = false): array
+{
+    static $cache = null;
+    if (!$refresh && is_array($cache)) {
+        return $cache;
+    }
+
+    $catalog = domo_optional_house_modules();
+    $state = [];
+    foreach ($catalog as $modKey => $meta) {
+        $raw = domo_get_app_setting($meta['setting_key'], '1');
+        $state[$modKey] = ($raw === null || $raw === '' || $raw === '1' || strtolower($raw) === 'true');
+    }
+
+    $cache = $state;
+    return $state;
+}
+
+/**
+ * Indica se un modulo e attivo a livello globale per la casa.
+ * I moduli core (non presenti tra gli opzionali) restituiscono sempre true.
+ */
+function domo_is_house_module_enabled(string $module): bool
+{
+    $state = domo_get_house_modules_state();
+    if (!array_key_exists($module, $state)) {
+        return true;
+    }
+    return (bool) $state[$module];
 }
 
 /**

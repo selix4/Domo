@@ -4428,3 +4428,279 @@ body.has-active-timer .content-wrap {
         flex-wrap: wrap;
     }
 }
+
+/* ==========================================================================
+   MODULI ATTIVI DELLA CASA (Impostazioni > La Mia Casa) & SWITCH CSS PURO
+   ========================================================================== */
+.house-modules-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+}
+
+.house-module-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.9rem;
+    padding: 0.72rem 0.9rem;
+    border-radius: var(--domo-radius-md, 12px);
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    transition: opacity 0.2s ease, border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.house-module-row.is-disabled {
+    opacity: 0.72;
+    background: var(--domo-bg-subtle);
+}
+
+.house-module-info {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.house-module-text {
+    min-width: 0;
+    flex: 1;
+}
+
+.house-module-title-line {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.house-module-desc {
+    margin: 0.18rem 0 0;
+    font-size: 0.82rem;
+    line-height: 1.35;
+}
+
+.domo-switch {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    width: 48px;
+    height: 28px;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.domo-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+}
+
+.domo-switch-slider {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    background: var(--domo-border-strong, #cbd5e1);
+    transition: background-color 0.2s ease;
+}
+
+.domo-switch-slider::before {
+    content: "";
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+    transition: transform 0.2s ease;
+}
+
+.domo-switch input:checked + .domo-switch-slider {
+    background: var(--domo-accent-primary, #0f766e);
+}
+
+.domo-switch input:checked + .domo-switch-slider::before {
+    transform: translateX(20px);
+}
+
+.domo-switch input:focus-visible + .domo-switch-slider {
+    outline: 2px solid var(--domo-accent-primary, #0f766e);
+    outline-offset: 2px;
+}
+
+.domo-switch input:disabled + .domo-switch-slider {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* ==========================================================================
+   GESTIONE UTENTI COMPATTA (Azioni orizzontali su 1 riga + Card mobile)
+   ========================================================================== */
+.users-table td {
+    padding-top: 0.56rem;
+    padding-bottom: 0.56rem;
+    vertical-align: middle;
+}
+
+.user-identity-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-width: 0;
+}
+
+.user-identity-meta {
+    min-width: 0;
+}
+
+.user-identity-sub {
+    font-size: 0.8rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 240px;
+}
+
+.user-cell-last {
+    white-space: nowrap;
+    font-size: 0.82rem;
+}
+
+.user-cell-actions {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.user-row-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.user-row-actions .btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    min-height: 32px;
+    padding: 0.26rem 0.62rem;
+    font-size: 0.8rem;
+}
+
+.perm-row-house-off {
+    opacity: 0.72;
+    background: var(--domo-bg-subtle);
+}
+
+.perm-mod-title-line {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.perm-badge-house-off {
+    font-size: 0.71rem;
+    font-weight: 700;
+}
+
+@media (max-width: 768px) {
+    .users-table-wrap {
+        overflow: visible;
+    }
+
+    .users-table,
+    .users-table tbody,
+    .users-table tr,
+    .users-table td {
+        display: block;
+        width: 100%;
+    }
+
+    .users-table thead {
+        display: none;
+    }
+
+    .users-table tbody {
+        display: flex;
+        flex-direction: column;
+        gap: 0.7rem;
+    }
+
+    .users-table tr.user-row {
+        border: 1px solid var(--domo-border-color);
+        border-radius: var(--domo-radius-md, 12px);
+        background: var(--domo-bg-surface);
+        padding: 0.75rem 0.85rem;
+        box-shadow: var(--domo-shadow-xs, 0 1px 2px rgba(0, 0, 0, 0.04));
+    }
+
+    .users-table tr.user-row td {
+        border: none;
+        padding: 0.28rem 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.55rem;
+        text-align: left;
+    }
+
+    .users-table tr.user-row td::before {
+        content: attr(data-label);
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--domo-text-muted);
+        flex-shrink: 0;
+    }
+
+    .users-table tr.user-row td.user-cell-identity {
+        padding-bottom: 0.5rem;
+        margin-bottom: 0.25rem;
+        border-bottom: 1px solid var(--domo-border-color);
+        justify-content: flex-start;
+    }
+
+    .users-table tr.user-row td.user-cell-identity::before {
+        display: none;
+    }
+
+    .user-identity-sub {
+        max-width: 100%;
+    }
+
+    .users-table tr.user-row td.user-cell-perms {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+
+    .users-table tr.user-row td.user-cell-actions {
+        margin-top: 0.45rem;
+        padding-top: 0.55rem;
+        border-top: 1px solid var(--domo-border-color);
+        justify-content: stretch;
+    }
+
+    .users-table tr.user-row td.user-cell-actions::before {
+        display: none;
+    }
+
+    .users-table tr.user-row .user-row-actions {
+        width: 100%;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .users-table tr.user-row .user-row-actions .btn {
+        flex: 1 1 auto;
+        min-height: 38px;
+        justify-content: center;
+    }
+}

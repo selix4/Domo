@@ -6,7 +6,58 @@ declare(strict_types=1);
  */
 
 $lookupDomains = domo_lookup_domains();
+$isAdminHouse = domo_is_admin($currentUser ?? null);
+$optionalModulesCatalog = domo_optional_house_modules();
+$optionalModulesState = domo_get_house_modules_state(true);
 ?>
+
+<?php if ($isAdminHouse): ?>
+<section class="card" id="moduli-casa" style="margin-bottom:1.1rem;">
+    <div class="card-header">
+        <div>
+            <h3><?= domo_e(domo_t('house_modules.title', 'Moduli Attivi della Casa')) ?></h3>
+            <p class="muted" style="font-size:0.86rem;">
+                <?= domo_e(domo_t('house_modules.subtitle', 'Attiva o nascondi i moduli opzionali non pertinenti alla tua abitazione. I moduli disattivati vengono nascosti automaticamente da menu, Dashboard, Calendario, feed .ics, notifiche e AI senza perdere i dati gia registrati.')) ?>
+            </p>
+        </div>
+        <span class="badge badge-info">Admin</span>
+    </div>
+
+    <div class="house-modules-list" id="houseModulesList">
+        <?php foreach ($optionalModulesCatalog as $modKey => $modMeta): ?>
+            <?php $isOn = !empty($optionalModulesState[$modKey]); ?>
+            <div class="house-module-row<?= $isOn ? '' : ' is-disabled' ?>" data-house-module-row="<?= domo_e($modKey) ?>">
+                <div class="house-module-info">
+                    <span class="ops-card-icon <?= domo_e($modMeta['mod_class']) ?>" aria-hidden="true">
+                        <?= domo_icon($modMeta['icon']) ?>
+                    </span>
+                    <div class="house-module-text">
+                        <div class="house-module-title-line">
+                            <strong><?= domo_e($modMeta['label']) ?></strong>
+                            <span class="badge <?= $isOn ? 'badge-success' : 'badge-neutral' ?>" data-house-module-badge="<?= domo_e($modKey) ?>">
+                                <?= domo_e($isOn ? domo_t('house_modules.status_on', 'Attivo') : domo_t('house_modules.status_off', 'Disattivato')) ?>
+                            </span>
+                        </div>
+                        <p class="muted house-module-desc"><?= domo_e($modMeta['description']) ?></p>
+                    </div>
+                </div>
+                <label class="domo-switch" title="<?= domo_e($modMeta['label']) ?>">
+                    <input type="checkbox"
+                           class="house-module-toggle"
+                           data-house-module-key="<?= domo_e($modKey) ?>"
+                           <?= $isOn ? 'checked' : '' ?>
+                           aria-label="<?= domo_e($modMeta['label']) ?>">
+                    <span class="domo-switch-slider" aria-hidden="true"></span>
+                </label>
+            </div>
+        <?php endforeach; ?>
+    </div>
+
+    <p class="muted" style="font-size:0.8rem;margin:0.75rem 0 0;">
+        <?= domo_e(domo_t('house_modules.core_note', 'I moduli essenziali (Dashboard, Calendario, Lista Spesa, Dispensa, Catalogo Prodotti e Pulizie & Casa) restano sempre attivi.')) ?>
+    </p>
+</section>
+<?php endif; ?>
 
 <section class="card" id="la-mia-casa">
     <div class="card-header">
@@ -240,6 +291,47 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
     });
+
+    // Gestione interruttori "Moduli Attivi della Casa" (solo Admin)
+    const houseModulesList = document.getElementById('houseModulesList');
+    if (houseModulesList) {
+        houseModulesList.addEventListener('change', async (ev) => {
+            const chk = ev.target.closest('.house-module-toggle');
+            if (!chk) return;
+            const modKey = chk.getAttribute('data-house-module-key');
+            const enabled = chk.checked;
+            const row = houseModulesList.querySelector(`[data-house-module-row="${modKey}"]`);
+            const badge = houseModulesList.querySelector(`[data-house-module-badge="${modKey}"]`);
+
+            chk.disabled = true;
+            try {
+                await Domo.api('api/house_modules.php', {
+                    method: 'POST',
+                    body: { module_key: modKey, enabled: enabled ? 1 : 0 },
+                });
+                if (row) row.classList.toggle('is-disabled', !enabled);
+                if (badge) {
+                    badge.className = `badge ${enabled ? 'badge-success' : 'badge-neutral'}`;
+                    badge.textContent = enabled ? 'Attivo' : 'Disattivato';
+                }
+                // Aggiorna subito la sidebar corrente per riscontro visivo immediato
+                document.querySelectorAll(`.sidebar-nav .nav-link[data-mod="${modKey}"]`).forEach((link) => {
+                    link.hidden = !enabled;
+                });
+                Domo.toast(
+                    enabled
+                        ? 'Modulo riattivato per la casa.'
+                        : 'Modulo nascosto da menu, Dashboard, Calendario, notifiche e AI.',
+                    'success'
+                );
+            } catch (err) {
+                chk.checked = !enabled;
+                Domo.toast(err.message || 'Errore salvataggio modulo.', 'danger');
+            } finally {
+                chk.disabled = false;
+            }
+        });
+    }
 
     loadLookups();
 });

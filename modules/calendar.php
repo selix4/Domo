@@ -7,6 +7,12 @@ declare(strict_types=1);
 
 $canOperateCleaning = domo_can_operate('cleaning', $currentUser);
 $canManageLookups = domo_is_standard_or_admin($currentUser);
+$enabledCalDomains = [];
+foreach (['cleaning', 'maintenance', 'garden', 'pets'] as $domKey) {
+    if (domo_can_view($domKey, $currentUser)) {
+        $enabledCalDomains[] = $domKey;
+    }
+}
 $usersList = domo_db()->query('SELECT id, username, display_name FROM users WHERE is_active = 1 ORDER BY display_name ASC')->fetchAll();
 $houseRooms = domo_house_rooms();
 $defaultRoom = domo_lookup_default_label('house_room', 'Generale');
@@ -147,6 +153,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const canOperateCleaning = <?= $canOperateCleaning ? 'true' : 'false' ?>;
     const defaultRoom = <?= json_encode($defaultRoom, JSON_UNESCAPED_UNICODE) ?>;
     const defaultTaskType = <?= json_encode($defaultTaskType, JSON_UNESCAPED_UNICODE) ?>;
+    const enabledCalDomains = <?= json_encode($enabledCalDomains, JSON_UNESCAPED_UNICODE) ?>;
     const mountEl = document.getElementById('unifiedCalendarMount');
     let calInstance = null;
 
@@ -215,7 +222,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!mountEl || calInstance) return;
         if (!window.DomoCalendar) return;
         calInstance = window.DomoCalendar.mount(mountEl, {
-            defaultDomains: ['cleaning', 'maintenance', 'garden', 'pets'],
+            defaultDomains: enabledCalDomains,
             onCreateSlot: ({ date, time }) => openTaskModal(null, { date, time }),
             onEditEvent: (evObj) => {
                 if (evObj.domain === 'cleaning' && evObj.raw && canOperateCleaning) {
