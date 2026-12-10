@@ -3104,3 +3104,849 @@ body.has-active-timer .content-wrap {
     color: var(--domo-accent-primary-text);
     border-color: var(--domo-accent-primary);
 }
+
+/* ============================================================================
+ * Plancia Operativa Dashboard (Layout 65% / 35% Desktop, Colonna Singola Mobile)
+ * ============================================================================ */
+.ops-header-zone {
+    display: flex;
+    flex-direction: column;
+    gap: 0.78rem;
+}
+
+.ops-top-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.85rem 1.15rem;
+    flex-wrap: wrap;
+}
+
+.ops-greeting h2 {
+    font-size: 1.44rem;
+    letter-spacing: -0.02em;
+    line-height: 1.18;
+}
+
+.ops-date-sub {
+    font-size: 0.86rem;
+    color: var(--domo-text-muted);
+    margin-top: 0.14rem;
+    font-weight: 500;
+}
+
+.ops-search-wrap {
+    flex: 0 1 380px;
+    min-width: 230px;
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    padding: 0.48rem 0.9rem;
+    border-radius: 999px;
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    box-shadow: var(--domo-shadow-card);
+    color: var(--domo-text-muted);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ops-search-wrap:focus-within {
+    border-color: var(--domo-accent-primary);
+    box-shadow: 0 0 0 3px var(--domo-accent-primary-soft);
+}
+
+.ops-search-wrap input {
+    border: none;
+    background: transparent;
+    color: var(--domo-text-primary);
+    font: inherit;
+    font-size: 0.9rem;
+    width: 100%;
+    min-width: 0;
+    outline: none;
+}
+
+.ops-status-strip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.ops-pills-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+.ops-pill {
+    --pill-color: var(--domo-accent-primary);
+    --pill-soft: var(--domo-accent-primary-soft);
+    --pill-border: var(--domo-border-strong);
+    --pill-ink: var(--domo-accent-primary-text);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.52rem 0.42rem 0.78rem;
+    min-height: 38px;
+    border-radius: 999px;
+    background: var(--pill-soft);
+    border: 1.5px solid var(--pill-border);
+    color: var(--domo-text-primary);
+    font-size: 0.84rem;
+    font-weight: 700;
+    text-decoration: none;
+    transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+
+.ops-pill:hover {
+    text-decoration: none;
+    transform: translateY(-1px);
+    border-color: var(--pill-color);
+    box-shadow: 0 4px 12px rgba(15, 33, 45, 0.10);
+}
+
+.ops-pill-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--pill-color);
+    flex-shrink: 0;
+}
+
+.ops-pill-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: var(--pill-color);
+    color: var(--pill-ink);
+    font-size: 0.76rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.ops-pill.pill-today {
+    --pill-color: var(--mod-cleaning);
+    --pill-soft: var(--mod-cleaning-soft);
+    --pill-border: var(--mod-cleaning-border);
+    --pill-ink: var(--mod-cleaning-ink);
+}
+
+.ops-pill.pill-shopping {
+    --pill-color: var(--mod-shopping);
+    --pill-soft: var(--mod-shopping-soft);
+    --pill-border: var(--mod-shopping-border);
+    --pill-ink: var(--mod-shopping-ink);
+}
+
+.ops-pill.pill-pantry {
+    --pill-color: var(--mod-pantry);
+    --pill-soft: var(--mod-pantry-soft);
+    --pill-border: var(--mod-pantry-border);
+    --pill-ink: var(--mod-pantry-ink);
+}
+
+.ops-pill.pill-pets {
+    --pill-color: var(--mod-pets);
+    --pill-soft: var(--mod-pets-soft);
+    --pill-border: var(--mod-pets-border);
+    --pill-ink: var(--mod-pets-ink);
+}
+
+.ops-cta-group {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.48rem;
+}
+
+.ops-cta-btn {
+    min-height: 38px;
+    padding: 0.42rem 0.85rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+}
+
+.btn-quick-task {
+    background: var(--mod-cleaning-soft);
+    color: var(--mod-cleaning);
+    border: 1.5px solid var(--mod-cleaning-border);
+}
+
+.btn-quick-task:hover {
+    text-decoration: none;
+    background: var(--mod-cleaning);
+    color: var(--mod-cleaning-ink);
+    border-color: var(--mod-cleaning);
+}
+
+/* Griglia asimmetrica 65% / 35% su desktop */
+.ops-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+    gap: 1.1rem;
+    align-items: start;
+}
+
+.ops-col-main,
+.ops-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 1.05rem;
+    min-width: 0;
+}
+
+/* Card operative con barra d'accento laterale da 4px coordinata al modulo */
+.ops-card {
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 1.05rem 1.1rem 1.05rem 1.18rem;
+    border-left: 4px solid var(--ops-accent, var(--domo-accent-primary));
+}
+
+.ops-accent-today { --ops-accent: var(--mod-cleaning); }
+.ops-accent-pets { --ops-accent: var(--mod-pets); }
+.ops-accent-briefing { --ops-accent: var(--domo-accent-primary); }
+.ops-accent-calendar { --ops-accent: var(--mod-maintenance); }
+.ops-accent-shoppantry { --ops-accent: var(--mod-shopping); }
+
+.ops-card-briefing {
+    background: var(--domo-briefing-bg);
+    border-color: var(--domo-briefing-border);
+    border-left: 4px solid var(--domo-accent-primary);
+}
+
+.ops-card-head {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.ops-card-head-left {
+    display: flex;
+    align-items: center;
+    gap: 0.68rem;
+    min-width: 0;
+}
+
+.ops-card-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-grid;
+    place-items: center;
+    flex-shrink: 0;
+    background: var(--domo-accent-primary-soft);
+    color: var(--domo-accent-primary);
+}
+
+.ops-card-icon.mod-cleaning { background: var(--mod-cleaning-soft); color: var(--mod-cleaning); }
+.ops-card-icon.mod-pets { background: var(--mod-pets-soft); color: var(--mod-pets); }
+.ops-card-icon.mod-maintenance { background: var(--mod-maintenance-soft); color: var(--mod-maintenance); }
+.ops-card-icon.mod-shopping { background: var(--mod-shopping-soft); color: var(--mod-shopping); }
+.ops-card-icon.mod-ai { background: var(--domo-accent-primary); color: var(--domo-accent-primary-text); }
+
+.ops-card-title {
+    font-size: 1.04rem;
+    font-weight: 800;
+    margin: 0;
+    line-height: 1.2;
+}
+
+.ops-card-sub {
+    font-size: 0.8rem;
+    color: var(--domo-text-muted);
+    margin-top: 0.12rem;
+}
+
+.ops-card-footer {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding-top: 0.65rem;
+    border-top: 1px solid var(--domo-border-color);
+}
+
+.ops-footer-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--domo-accent-primary);
+}
+
+.ops-footer-link.is-muted {
+    color: var(--domo-text-muted);
+    font-weight: 600;
+}
+
+.ops-empty-state {
+    text-align: center;
+    padding: 1.15rem 0.85rem;
+    border-radius: 12px;
+    background: var(--domo-bg-subtle);
+    border: 1px dashed var(--domo-border-strong);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.65rem;
+    font-size: 0.88rem;
+    color: var(--domo-text-muted);
+}
+
+/* 1. Righe operative Attivita di Oggi */
+.ops-task-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.52rem;
+}
+
+.ops-task-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.68rem 0.8rem;
+    border-radius: 12px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.22s ease, transform 0.22s ease;
+}
+
+.ops-task-row:hover {
+    border-color: var(--domo-border-strong);
+    background: var(--domo-bg-surface);
+}
+
+.ops-task-row.is-overdue {
+    border-color: rgba(220, 38, 38, 0.34);
+    background: linear-gradient(90deg, var(--domo-danger-soft) 0%, var(--domo-bg-subtle) 28%);
+}
+
+.ops-task-row.is-completing {
+    opacity: 0;
+    transform: translateX(16px);
+}
+
+.ops-task-left {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.ops-time-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 74px;
+    padding: 0.28rem 0.55rem;
+    border-radius: 9px;
+    background: var(--domo-info-soft);
+    color: var(--domo-info);
+    font-size: 0.76rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.ops-time-pill.is-overdue {
+    background: var(--domo-danger-soft);
+    color: var(--domo-danger);
+}
+
+.ops-time-pill.is-allday {
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-muted);
+    border: 1px solid var(--domo-border-color);
+    font-weight: 600;
+}
+
+.ops-task-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+    min-width: 0;
+    flex: 1;
+}
+
+.ops-task-title {
+    font-weight: 700;
+    font-size: 0.94rem;
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ops-task-title:hover {
+    color: var(--domo-accent-primary);
+    text-decoration: underline;
+}
+
+.ops-task-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.ops-dur-pill {
+    font-size: 0.73rem;
+    font-weight: 600;
+    color: var(--domo-text-muted);
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    border-radius: 999px;
+    padding: 0.1rem 0.48rem;
+    white-space: nowrap;
+}
+
+.ops-task-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-shrink: 0;
+}
+
+.ops-btn-play,
+.ops-btn-done {
+    appearance: none;
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 700;
+    min-height: 34px;
+    padding: 0.28rem 0.72rem;
+    border-radius: 9px;
+    cursor: pointer;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.28rem;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.ops-btn-play {
+    background: var(--domo-bg-surface);
+    color: var(--domo-accent-primary);
+    border: 1px solid var(--domo-border-strong);
+}
+
+.ops-btn-play:hover {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+    border-color: var(--domo-accent-primary);
+}
+
+.ops-btn-done {
+    background: var(--domo-success-soft);
+    color: var(--domo-success);
+    border: 1px solid rgba(21, 128, 61, 0.32);
+}
+
+.ops-btn-done:hover {
+    background: var(--domo-success);
+    color: #ffffff;
+    border-color: var(--domo-success);
+}
+
+/* 2. Riga orizzontale scorrevole Famiglia a 4 zampe */
+.ops-pets-strip {
+    display: flex;
+    align-items: stretch;
+    gap: 0.78rem;
+    overflow-x: auto;
+    padding: 0.2rem 0.1rem 0.45rem;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+}
+
+.ops-pet-tile {
+    flex: 0 0 128px;
+    scroll-snap-align: start;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 0.42rem;
+    padding: 0.85rem 0.65rem 0.78rem;
+    border-radius: 14px;
+    background: var(--domo-bg-subtle);
+    border: 1.5px solid var(--domo-border-color);
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.ops-pet-tile:hover {
+    text-decoration: none;
+    transform: translateY(-2px);
+    border-color: var(--mod-pets);
+    box-shadow: var(--domo-shadow-card);
+}
+
+.ops-pet-tile.has-due {
+    background: var(--mod-pets-soft);
+    border-color: var(--mod-pets-border);
+}
+
+.ops-pet-name {
+    font-size: 0.9rem;
+    line-height: 1.15;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ops-pet-status {
+    font-size: 0.74rem;
+    line-height: 1.2;
+    color: var(--domo-text-muted);
+}
+
+.ops-pet-tile.has-due .ops-pet-status {
+    color: var(--mod-pets);
+    font-weight: 700;
+}
+
+/* 3. Briefing AI (punti elenco) */
+.ops-briefing-body {
+    position: relative;
+    z-index: 1;
+}
+
+.ops-briefing-lead {
+    font-size: 0.86rem;
+    font-weight: 700;
+    margin-bottom: 0.55rem;
+}
+
+.ops-briefing-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.ops-briefing-link {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 10px;
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    font-size: 0.84rem;
+}
+
+.ops-briefing-link:hover {
+    text-decoration: none;
+    border-color: var(--domo-accent-primary);
+}
+
+.ops-briefing-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--domo-accent-primary);
+    margin-top: 0.36rem;
+    flex-shrink: 0;
+}
+
+.ops-briefing-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    flex: 1;
+    min-width: 0;
+}
+
+.ops-briefing-tip {
+    margin-top: 0.55rem;
+    padding: 0.5rem 0.65rem;
+    border-radius: 9px;
+    background: var(--domo-info-soft);
+    color: var(--domo-info);
+    font-size: 0.81rem;
+    font-weight: 500;
+}
+
+.ops-briefing-ts {
+    display: block;
+    margin-top: 0.42rem;
+    font-size: 0.73rem;
+}
+
+/* 4. Calendario Imminente (prossimi 3 giorni) */
+.ops-cal3-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+}
+
+.ops-cal3-day {
+    padding: 0.6rem 0.72rem;
+    border-radius: 11px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+}
+
+.ops-cal3-day.is-today {
+    border-color: var(--mod-maintenance-border);
+    background: var(--mod-maintenance-soft);
+}
+
+.ops-cal3-dayhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+    margin-bottom: 0.35rem;
+}
+
+.ops-cal3-empty {
+    font-size: 0.78rem;
+    color: var(--domo-text-muted);
+}
+
+.ops-cal3-events {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+}
+
+.ops-cal3-ev {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.81rem;
+    color: var(--domo-text-primary);
+    text-decoration: none;
+}
+
+.ops-cal3-ev:hover {
+    color: var(--domo-accent-primary);
+    text-decoration: underline;
+}
+
+.ops-cal3-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    background: var(--domo-accent-primary);
+}
+.ops-cal3-dot.dot-cleaning { background: var(--mod-cleaning); }
+.ops-cal3-dot.dot-maintenance { background: var(--mod-maintenance); }
+.ops-cal3-dot.dot-garden { background: var(--mod-garden); }
+.ops-cal3-dot.dot-pets { background: var(--mod-pets); }
+.ops-cal3-dot.dot-pantry { background: var(--mod-pantry); }
+
+.ops-cal3-ev-title {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ops-cal3-more {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--domo-accent-primary);
+    padding-left: 0.9rem;
+}
+
+/* 5. Spesa & Dispensa compatta */
+.ops-subblock {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.ops-subblock.has-divider {
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--domo-border-color);
+}
+
+.ops-subblock-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.84rem;
+}
+
+.ops-mini-link {
+    font-size: 0.78rem;
+    font-weight: 700;
+    color: var(--domo-accent-primary);
+}
+
+.ops-compact-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.38rem;
+}
+
+.ops-compact-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.44rem 0.6rem;
+    border-radius: 9px;
+    background: var(--domo-bg-subtle);
+    font-size: 0.83rem;
+}
+
+.ops-compact-main {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.ops-compact-main strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ops-compact-main small {
+    font-size: 0.74rem;
+}
+
+.ops-inline-empty {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    padding: 0.55rem 0.65rem;
+    border-radius: 9px;
+    background: var(--domo-bg-subtle);
+    font-size: 0.82rem;
+    color: var(--domo-text-muted);
+}
+
+.ops-pantry-ok {
+    padding: 0.55rem 0.7rem;
+    border-radius: 9px;
+    background: var(--domo-success-soft);
+    color: var(--domo-success);
+    font-size: 0.82rem;
+    font-weight: 700;
+}
+
+/* ============================================================================
+ * Adattamento Touch Smartphone & Tablet (<= 992px)
+ * ============================================================================ */
+@media (max-width: 991.98px) {
+    .ops-grid {
+        grid-template-columns: 1fr;
+        gap: 0.95rem;
+        padding-bottom: 1.5rem;
+    }
+
+    .ops-search-wrap {
+        flex: 1 1 100%;
+        min-height: 44px;
+    }
+
+    .ops-status-strip {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.65rem;
+    }
+
+    .ops-pills-group {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.48rem;
+    }
+
+    .ops-pill {
+        justify-content: space-between;
+        min-height: 44px;
+        padding: 0.45rem 0.6rem 0.45rem 0.78rem;
+    }
+
+    .ops-cta-group {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.48rem;
+    }
+
+    .ops-cta-btn {
+        min-height: 44px;
+        justify-content: center;
+        padding: 0.45rem 0.5rem;
+        font-size: 0.8rem;
+    }
+
+    .ops-task-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.6rem;
+    }
+
+    .ops-task-actions {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        gap: 0.45rem;
+    }
+
+    .ops-btn-play,
+    .ops-btn-done {
+        min-height: 44px;
+        font-size: 0.84rem;
+    }
+
+    .ops-pet-tile {
+        flex: 0 0 118px;
+    }
+}
+
+@media (max-width: 420px) {
+    .ops-cta-group {
+        grid-template-columns: 1fr;
+    }
+}

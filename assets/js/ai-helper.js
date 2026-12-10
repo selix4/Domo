@@ -916,45 +916,80 @@
     }
 
     // ------------------------------------------------------------------------
-    // 10. Dashboard: Briefing Domestico compatto
+    // 10. Dashboard: Briefing Domestico compatto (con cache giornaliera locale)
     // ------------------------------------------------------------------------
+    const BRIEFING_CACHE_KEY = 'domo_dash_briefing_v2';
+
+    function renderBriefingData(containerEl, r, generatedAt) {
+        if (!containerEl || !r) return;
+        const priorities = Array.isArray(r.priorities) ? r.priorities : [];
+        const urgMap = { high: 'badge-danger', medium: 'badge-warning', low: 'badge-info' };
+        const urgLabel = { high: 'Alta', medium: 'Media', low: 'Info' };
+
+        containerEl.innerHTML = `
+            ${r.greeting ? `<p class="ops-briefing-lead">${esc(r.greeting)}</p>` : ''}
+            <ul class="ops-briefing-list">
+                ${priorities.map((p) => `
+                    <li class="ops-briefing-item">
+                        <a class="ops-briefing-link" href="${esc(Domo.url('index.php?page=' + encodeURIComponent(p.page || 'dashboard')))}">
+                            <span class="ops-briefing-dot" aria-hidden="true"></span>
+                            <div class="ops-briefing-text">
+                                <strong>${esc(p.title)}</strong>
+                                ${p.action_hint ? `<small class="muted">${esc(p.action_hint)}</small>` : ''}
+                            </div>
+                            <span class="badge ${urgMap[p.urgency] || 'badge-neutral'}">${esc(urgLabel[p.urgency] || p.urgency || 'info')}</span>
+                        </a>
+                    </li>
+                `).join('')}
+            </ul>
+            ${r.quick_tip ? `<div class="ops-briefing-tip">${esc(r.quick_tip)}</div>` : ''}
+            ${generatedAt ? `<small class="muted ops-briefing-ts">Aggiornato alle ${esc(generatedAt)}</small>` : ''}
+        `;
+    }
+
+    function renderCachedBriefing(containerEl) {
+        if (!containerEl) return false;
+        try {
+            const raw = localStorage.getItem(BRIEFING_CACHE_KEY);
+            if (!raw) return false;
+            const cached = JSON.parse(raw);
+            const today = new Date().toISOString().slice(0, 10);
+            if (cached && cached.date === today && cached.result) {
+                renderBriefingData(containerEl, cached.result, cached.time || '');
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
     async function runDashboardBriefing(containerEl, btnEl) {
         if (!containerEl) return;
+        const origLabel = btnEl ? btnEl.innerHTML : '&#10024; Genera nuovo briefing';
         if (btnEl) {
             btnEl.disabled = true;
             btnEl.textContent = 'Generazione briefing...';
         }
-        containerEl.innerHTML = '<p class="muted">Analisi scadenze, dispensa, pulizie e terapie di oggi...</p>';
+        containerEl.innerHTML = '<p class="muted" style="font-size:0.86rem;">Analisi scadenze, dispensa, pulizie e terapie di oggi...</p>';
 
         try {
             const res = await callAi('dashboard_briefing');
             const r = res.result || {};
-            const priorities = Array.isArray(r.priorities) ? r.priorities : [];
-            const urgMap = { high: 'badge-danger', medium: 'badge-warning', low: 'badge-info' };
-
-            containerEl.innerHTML = `
-                ${r.greeting ? `<p style="font-weight:600;margin-bottom:0.5rem;">${esc(r.greeting)}</p>` : ''}
-                <ul class="item-list">
-                    ${priorities.map((p) => `
-                        <li class="item-row">
-                            <a class="item-row-link" href="${esc(Domo.url('index.php?page=' + encodeURIComponent(p.page || 'dashboard')))}">
-                                <div class="item-main">
-                                    <strong>${esc(p.title)}</strong>
-                                    <small class="muted">${esc(p.action_hint || '')}</small>
-                                </div>
-                                <span class="badge ${urgMap[p.urgency] || 'badge-neutral'}">${esc(p.urgency || 'info')}</span>
-                            </a>
-                        </li>
-                    `).join('')}
-                </ul>
-                ${r.quick_tip ? `<div class="alert alert-info" style="margin-top:0.65rem;">${esc(r.quick_tip)}</div>` : ''}
-            `;
+            const now = new Date();
+            const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+            try {
+                localStorage.setItem(BRIEFING_CACHE_KEY, JSON.stringify({
+                    date: now.toISOString().slice(0, 10),
+                    time: hhmm,
+                    result: r,
+                }));
+            } catch (e) {}
+            renderBriefingData(containerEl, r, hhmm);
         } catch (err) {
             containerEl.innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;
         } finally {
             if (btnEl) {
                 btnEl.disabled = false;
-                btnEl.innerHTML = '&#10024; Aggiorna briefing';
+                btnEl.innerHTML = origLabel;
             }
         }
     }
@@ -970,5 +1005,6 @@
         openPetVetSummary,
         openGardenMonthTips,
         runDashboardBriefing,
+        renderCachedBriefing,
     };
 })();

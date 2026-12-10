@@ -109,3 +109,12 @@
 .nav-link.is-active {
     box-shadow: inset 3px 0 0 var(--domo-accent-primary);
 }
+
+.ops-task-row.is-overdue {
+    background: linear-gradient(90deg, rgba(251, 113, 133, 0.22) 0%, var(--domo-bg-subtle) 35%);
+    border-color: rgba(251, 113, 133, 0.42);
+}
+
+.ops-btn-done {
+    border-color: rgba(74, 222, 128, 0.42);
+}

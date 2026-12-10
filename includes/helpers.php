@@ -18,6 +18,42 @@ function domo_e(mixed $value): string
 }
 
 /**
+ * Risolve una stringa localizzata dai file sotto lang/<locale>.php (es. 'dashboard.greeting').
+ *
+ * @param array<string, string|int|float> $vars
+ */
+function domo_t(string $key, string $fallback = '', array $vars = []): string
+{
+    static $dict = null;
+    if ($dict === null) {
+        $locale = preg_replace('/[^a-z_-]/i', '', (string) domo_config('app.locale', 'it')) ?: 'it';
+        $file = DOMO_ROOT . '/lang/' . strtolower($locale) . '.php';
+        if (!is_file($file)) {
+            $file = DOMO_ROOT . '/lang/it.php';
+        }
+        $loaded = is_file($file) ? require $file : [];
+        $dict = is_array($loaded) ? $loaded : [];
+    }
+
+    $node = $dict;
+    foreach (explode('.', $key) as $segment) {
+        if (!is_array($node) || !array_key_exists($segment, $node)) {
+            $node = null;
+            break;
+        }
+        $node = $node[$segment];
+    }
+
+    $text = is_string($node) ? $node : ($fallback !== '' ? $fallback : $key);
+    if (!empty($vars)) {
+        foreach ($vars as $k => $v) {
+            $text = str_replace('{' . $k . '}', (string) $v, $text);
+        }
+    }
+    return $text;
+}
+
+/**
  * Invia una risposta JSON standard e termina l'esecuzione.
  *
  * @param array<string, mixed> $payload
