@@ -37,8 +37,9 @@ return [
         'btn_ai_minutes' => 'Ho N minuti',
 
         'card_pets_title' => 'La tua Famiglia a 4 zampe',
-        'card_pets_subtitle_some' => '{pets} in famiglia · {tasks} cure o scorte da gestire',
-        'card_pets_subtitle_ok' => '{pets} in famiglia · Tutto in ordine',
+        'card_pets_subtitle_some' => '{due} su {pets} con attivita oggi · {tasks} da fare',
+        'card_pets_all_ok_plural' => 'Tutti i {pets} animali sono in regola oggi',
+        'card_pets_all_ok_single' => 'Il tuo animale e in regola oggi',
         'card_pets_empty' => 'Nessun animale domestico registrato.',
         'card_pets_add' => 'Aggiungi animale',
         'card_pets_healthy' => 'In salute',
@@ -53,12 +54,8 @@ return [
         'card_summary_empty' => 'Nessuna attivita recente registrata.',
         'card_summary_open' => 'Storico completo',
 
-        'card_calendar_title' => 'Calendario Imminente',
-        'card_calendar_subtitle' => 'Prossimi 3 giorni',
-        'card_calendar_today' => 'Oggi',
-        'card_calendar_tomorrow' => 'Domani',
-        'card_calendar_day_after' => 'Dopodomani',
-        'card_calendar_no_events' => 'Nessun impegno programmato',
+        'card_calendar_title' => 'Calendario di Oggi',
+        'card_calendar_no_events' => 'Nessun impegno programmato oggi',
         'card_calendar_open' => 'Apri Vista Calendario',
 
         'card_shop_pantry_title' => 'Spesa & Dispensa',

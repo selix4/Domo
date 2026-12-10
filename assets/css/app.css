@@ -3403,7 +3403,7 @@ body.has-active-timer .content-wrap {
 .ops-grid {
     display: grid;
     grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
-    gap: 1.1rem;
+    gap: 0.9rem;
     align-items: start;
 }
 
@@ -3411,7 +3411,7 @@ body.has-active-timer .content-wrap {
 .ops-col-side {
     display: flex;
     flex-direction: column;
-    gap: 1.05rem;
+    gap: 0.85rem;
     min-width: 0;
 }
 
@@ -3421,9 +3421,14 @@ body.has-active-timer .content-wrap {
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    gap: 0.85rem;
-    padding: 1.05rem 1.1rem 1.05rem 1.18rem;
+    gap: 0.65rem;
+    padding: 0.85rem 0.98rem 0.85rem 1.05rem;
     border-left: 4px solid var(--ops-accent, var(--domo-accent-primary));
+}
+
+.ops-card-compact {
+    gap: 0.55rem;
+    padding: 0.78rem 0.95rem 0.78rem 1.02rem;
 }
 
 .ops-accent-today { --ops-accent: var(--mod-cleaning); }
@@ -3525,26 +3530,30 @@ body.has-active-timer .content-wrap {
     color: var(--domo-text-muted);
 }
 
-/* 1. Righe operative Attivita di Oggi */
+/* 1. Righe operative compatte su singola linea (Attivita di Oggi) */
 .ops-task-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.52rem;
+    gap: 0.36rem;
 }
 
 .ops-task-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.68rem 0.8rem;
-    border-radius: 12px;
+    gap: 0.65rem;
+    padding: 7px 12px;
+    border-radius: 10px;
     background: var(--domo-bg-subtle);
     border: 1px solid var(--domo-border-color);
     transition: background 0.15s ease, border-color 0.15s ease, opacity 0.22s ease, transform 0.22s ease;
+}
+
+.ops-task-row.ops-task-slim {
+    min-height: 42px;
 }
 
 .ops-task-row:hover {
@@ -3565,7 +3574,7 @@ body.has-active-timer .content-wrap {
 .ops-task-left {
     display: flex;
     align-items: center;
-    gap: 0.7rem;
+    gap: 0.58rem;
     min-width: 0;
     flex: 1;
 }
@@ -3574,12 +3583,12 @@ body.has-active-timer .content-wrap {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 74px;
-    padding: 0.28rem 0.55rem;
-    border-radius: 9px;
+    min-width: 58px;
+    padding: 0.18rem 0.5rem;
+    border-radius: 7px;
     background: var(--domo-info-soft);
     color: var(--domo-info);
-    font-size: 0.76rem;
+    font-size: 0.74rem;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -3595,23 +3604,17 @@ body.has-active-timer .content-wrap {
     background: var(--domo-bg-surface);
     color: var(--domo-text-muted);
     border: 1px solid var(--domo-border-color);
-    font-weight: 600;
-}
-
-.ops-task-info {
-    display: flex;
-    flex-direction: column;
-    gap: 0.24rem;
-    min-width: 0;
-    flex: 1;
+    font-weight: 700;
 }
 
 .ops-task-title {
     font-weight: 700;
-    font-size: 0.94rem;
+    font-size: 0.9rem;
     color: var(--domo-text-primary);
     text-decoration: none;
     line-height: 1.25;
+    min-width: 0;
+    flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -3622,28 +3625,10 @@ body.has-active-timer .content-wrap {
     text-decoration: underline;
 }
 
-.ops-task-meta {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    flex-wrap: wrap;
-}
-
-.ops-dur-pill {
-    font-size: 0.73rem;
-    font-weight: 600;
-    color: var(--domo-text-muted);
-    background: var(--domo-bg-surface);
-    border: 1px solid var(--domo-border-color);
-    border-radius: 999px;
-    padding: 0.1rem 0.48rem;
-    white-space: nowrap;
-}
-
 .ops-task-actions {
     display: inline-flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 0.35rem;
     flex-shrink: 0;
 }
 
@@ -3651,18 +3636,18 @@ body.has-active-timer .content-wrap {
 .ops-btn-done {
     appearance: none;
     font: inherit;
-    font-size: 0.78rem;
+    font-size: 0.75rem;
     font-weight: 700;
-    min-height: 34px;
-    padding: 0.28rem 0.72rem;
-    border-radius: 9px;
+    min-height: 29px;
+    padding: 0.2rem 0.62rem;
+    border-radius: 999px;
     cursor: pointer;
     white-space: nowrap;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.28rem;
-    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+    gap: 0.24rem;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
 }
 
 .ops-btn-play {
@@ -3689,64 +3674,66 @@ body.has-active-timer .content-wrap {
     border-color: var(--domo-success);
 }
 
-/* 2. Riga orizzontale scorrevole Famiglia a 4 zampe */
-.ops-pets-strip {
+/* 2. Famiglia a 4 zampe compatta (solo animali con attivita oggi > 0 oppure riga stato ok) */
+.ops-pets-ok-line {
     display: flex;
-    align-items: stretch;
-    gap: 0.78rem;
-    overflow-x: auto;
-    padding: 0.2rem 0.1rem 0.45rem;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    padding: 0.5rem 0.72rem;
+    border-radius: 10px;
+    background: var(--domo-success-soft);
+    color: var(--domo-success);
+    font-size: 0.84rem;
+    font-weight: 700;
 }
 
-.ops-pet-tile {
-    flex: 0 0 128px;
-    scroll-snap-align: start;
+.ops-pets-due-grid {
     display: flex;
-    flex-direction: column;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+}
+
+.ops-pet-due-chip {
+    display: inline-flex;
     align-items: center;
-    text-align: center;
-    gap: 0.42rem;
-    padding: 0.85rem 0.65rem 0.78rem;
-    border-radius: 14px;
-    background: var(--domo-bg-subtle);
-    border: 1.5px solid var(--domo-border-color);
+    gap: 0.6rem;
+    padding: 0.45rem 0.75rem 0.45rem 0.5rem;
+    border-radius: 12px;
+    background: var(--mod-pets-soft);
+    border: 1.5px solid var(--mod-pets-border);
     color: var(--domo-text-primary);
     text-decoration: none;
-    transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
-.ops-pet-tile:hover {
+.ops-pet-due-chip:hover {
     text-decoration: none;
-    transform: translateY(-2px);
+    transform: translateY(-1px);
     border-color: var(--mod-pets);
     box-shadow: var(--domo-shadow-card);
 }
 
-.ops-pet-tile.has-due {
-    background: var(--mod-pets-soft);
-    border-color: var(--mod-pets-border);
+.ops-pet-due-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.08rem;
+    min-width: 0;
 }
 
 .ops-pet-name {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     line-height: 1.15;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 .ops-pet-status {
     font-size: 0.74rem;
-    line-height: 1.2;
-    color: var(--domo-text-muted);
-}
-
-.ops-pet-tile.has-due .ops-pet-status {
+    line-height: 1.15;
     color: var(--mod-pets);
     font-weight: 700;
+    white-space: nowrap;
 }
 
 /* 3. Briefing AI (punti elenco) */
@@ -4053,8 +4040,9 @@ body.has-active-timer .content-wrap {
         font-size: 0.84rem;
     }
 
-    .ops-pet-tile {
-        flex: 0 0 118px;
+    .ops-pet-due-chip {
+        flex: 1 1 calc(50% - 0.3rem);
+        min-width: 140px;
     }
 }
 

@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v24 (Serie/Occorrenze 90gg + Timer Smart Countdown + Plancia Operativa + Web Push) */
-const DOMO_STATIC_CACHE = 'domo-static-v24';
-const DOMO_DATA_CACHE = 'domo-data-v24';
+/* Domo - Service Worker PWA v25 (Dashboard Above-the-Fold Compatta + Serie/Occorrenze + Smart Countdown) */
+const DOMO_STATIC_CACHE = 'domo-static-v25';
+const DOMO_DATA_CACHE = 'domo-data-v25';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 

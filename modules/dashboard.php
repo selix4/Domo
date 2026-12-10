@@ -15,18 +15,12 @@ domo_ensure_schedule_schema($pdo);
 require_once dirname(__DIR__) . '/includes/pet_activities.php';
 
 $today = date('Y-m-d');
-$tomorrow = date('Y-m-d', strtotime('+1 day'));
-$dayAfter = date('Y-m-d', strtotime('+2 days'));
 $in7Days = date('Y-m-d', strtotime('+7 days'));
 
 $italianMonths = [
     1 => 'Gennaio', 2 => 'Febbraio', 3 => 'Marzo', 4 => 'Aprile',
     5 => 'Maggio', 6 => 'Giugno', 7 => 'Luglio', 8 => 'Agosto',
     9 => 'Settembre', 10 => 'Ottobre', 11 => 'Novembre', 12 => 'Dicembre',
-];
-$italianMonthsShort = [
-    1 => 'Gen', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mag', 6 => 'Giu',
-    7 => 'Lug', 8 => 'Ago', 9 => 'Set', 10 => 'Ott', 11 => 'Nov', 12 => 'Dic',
 ];
 $italianDays = [
     0 => 'Domenica', 1 => 'Lunedi', 2 => 'Martedi', 3 => 'Mercoledi',
@@ -55,33 +49,14 @@ $userId = (int) ($currentUser['id'] ?? 0);
 $isLimited = ((string) ($currentUser['role'] ?? 'limited')) === 'limited';
 
 $todayTasks = [];
-$next3Days = [
-    $today => [
-        'iso' => $today,
-        'label' => domo_t('dashboard.card_calendar_today', 'Oggi'),
-        'date_short' => date('j') . ' ' . ($italianMonthsShort[(int) date('n')] ?? ''),
-        'events' => [],
-    ],
-    $tomorrow => [
-        'iso' => $tomorrow,
-        'label' => domo_t('dashboard.card_calendar_tomorrow', 'Domani'),
-        'date_short' => date('j', strtotime('+1 day')) . ' ' . ($italianMonthsShort[(int) date('n', strtotime('+1 day'))] ?? ''),
-        'events' => [],
-    ],
-    $dayAfter => [
-        'iso' => $dayAfter,
-        'label' => domo_t('dashboard.card_calendar_day_after', 'Dopodomani'),
-        'date_short' => date('j', strtotime('+2 days')) . ' ' . ($italianMonthsShort[(int) date('n', strtotime('+2 days'))] ?? ''),
-        'events' => [],
-    ],
-];
+$todayCalEvents = [];
 
-$addCalPreview = static function (string $dateIso, string $domainKey, string $domainLabel, string $title, string $href, ?string $timeHm = null) use (&$next3Days): void {
+$addCalPreview = static function (string $dateIso, string $domainKey, string $domainLabel, string $title, string $href, ?string $timeHm = null) use (&$todayCalEvents, $today): void {
     $d = substr(trim($dateIso), 0, 10);
-    if (!isset($next3Days[$d])) {
+    if ($d !== $today) {
         return;
     }
-    $next3Days[$d]['events'][] = [
+    $todayCalEvents[] = [
         'domain_key' => $domainKey,
         'domain' => $domainLabel,
         'title' => $title,
@@ -158,13 +133,12 @@ if ($canPantry) {
     $pantryAlertsCount = count($seenPantry);
 }
 
-// 3. Pulizie & Attivita Casa (oggi/arretrate + prossimi 3 giorni calendario)
+// 3. Pulizie & Attivita Casa (oggi e arretrate)
 if ($canCleaning) {
-    $cleanTimeStats = domo_get_task_time_stats($pdo, 'cleaning');
     $sqlClean = 'SELECT id, title, task_type, room, next_due_at, due_time, assigned_user_id
                  FROM cleaning_tasks
                  WHERE is_active = 1 AND next_due_at <= :limit_date';
-    $paramsClean = [':limit_date' => $dayAfter];
+    $paramsClean = [':limit_date' => $today];
     if ($isLimited && $userId > 0) {
         $sqlClean .= ' AND (assigned_user_id IS NULL OR assigned_user_id = :uid)';
         $paramsClean[':uid'] = $userId;
@@ -179,106 +153,94 @@ if ($canCleaning) {
         $tType = trim((string) ($row['task_type'] ?? '')) ?: 'Pulizia stanza';
         $tRoom = trim((string) ($row['room'] ?? ''));
         $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
-        $st = $cleanTimeStats[$tid] ?? null;
         $labelCat = $tRoom !== '' ? $tRoom : ($tType !== 'Pulizia stanza' ? $tType : 'Casa');
 
-        if ($due <= $today) {
-            $todayTasks[] = [
-                'task_id' => $tid,
-                'domain_key' => 'cleaning',
-                'domain' => $tType !== 'Pulizia stanza' ? $tType : 'Pulizie',
-                'category_badge' => $labelCat,
-                'title' => (string) $row['title'],
-                'date' => $due,
-                'is_overdue' => $due < $today,
-                'time' => $tTime,
-                'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
-                'can_operate' => $canOpCleaning,
-                'can_timer' => $canOpCleaning,
-                'href' => domo_url('index.php?page=cleaning'),
-            ];
-        }
+        $todayTasks[] = [
+            'task_id' => $tid,
+            'domain_key' => 'cleaning',
+            'domain' => $tType !== 'Pulizia stanza' ? $tType : 'Pulizie',
+            'category_badge' => $labelCat,
+            'title' => (string) $row['title'],
+            'date' => $due,
+            'is_overdue' => $due < $today,
+            'time' => $tTime,
+            'can_operate' => $canOpCleaning,
+            'can_timer' => $canOpCleaning,
+            'href' => domo_url('index.php?page=cleaning'),
+        ];
         $addCalPreview($due, 'cleaning', $tType !== 'Pulizia stanza' ? $tType : 'Pulizie', (string) $row['title'], domo_url('index.php?page=cleaning'), $tTime);
     }
 }
 
-// 4. Manutenzioni Casa
+// 4. Manutenzioni Casa (oggi e arretrate)
 if ($canMaintenance) {
-    $maintTimeStats = domo_get_task_time_stats($pdo, 'maintenance');
     $stmtMaint = $pdo->prepare(
         "SELECT id, title, category, room, due_date, due_time
          FROM maintenance_items
          WHERE status = 'pending' AND due_date <= :limit_date
          ORDER BY due_date ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC"
     );
-    $stmtMaint->execute([':limit_date' => $dayAfter]);
+    $stmtMaint->execute([':limit_date' => $today]);
     foreach ($stmtMaint->fetchAll() as $row) {
         $tid = (int) $row['id'];
         $due = (string) $row['due_date'];
         $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
-        $st = $maintTimeStats[$tid] ?? null;
         $cat = trim((string) ($row['room'] ?: $row['category'] ?: 'Manutenzioni'));
 
-        if ($due <= $today) {
-            $todayTasks[] = [
-                'task_id' => $tid,
-                'domain_key' => 'maintenance',
-                'domain' => 'Manutenzioni',
-                'category_badge' => $cat,
-                'title' => (string) $row['title'],
-                'date' => $due,
-                'is_overdue' => $due < $today,
-                'time' => $tTime,
-                'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
-                'can_operate' => $canOpMaint,
-                'can_timer' => $canOpMaint,
-                'href' => domo_url('index.php?page=maintenance'),
-            ];
-        }
+        $todayTasks[] = [
+            'task_id' => $tid,
+            'domain_key' => 'maintenance',
+            'domain' => 'Manutenzioni',
+            'category_badge' => $cat,
+            'title' => (string) $row['title'],
+            'date' => $due,
+            'is_overdue' => $due < $today,
+            'time' => $tTime,
+            'can_operate' => $canOpMaint,
+            'can_timer' => $canOpMaint,
+            'href' => domo_url('index.php?page=maintenance'),
+        ];
         $addCalPreview($due, 'maintenance', 'Manutenzioni', (string) $row['title'], domo_url('index.php?page=maintenance'), $tTime);
     }
 }
 
-// 5. Giardino & Piante
+// 5. Giardino & Piante (oggi e arretrate)
 if ($canGarden) {
-    $gardenTimeStats = domo_get_task_time_stats($pdo, 'garden');
     $stmtGarden = $pdo->prepare(
         "SELECT id, title, zone_or_plant, next_due_at, due_time
          FROM garden_tasks
          WHERE is_active = 1 AND next_due_at <= :limit_date
          ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC"
     );
-    $stmtGarden->execute([':limit_date' => $dayAfter]);
+    $stmtGarden->execute([':limit_date' => $today]);
     foreach ($stmtGarden->fetchAll() as $row) {
         $tid = (int) $row['id'];
         $due = (string) $row['next_due_at'];
         $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
-        $st = $gardenTimeStats[$tid] ?? null;
 
-        if ($due <= $today) {
-            $todayTasks[] = [
-                'task_id' => $tid,
-                'domain_key' => 'garden',
-                'domain' => 'Giardino',
-                'category_badge' => (string) ($row['zone_or_plant'] ?: 'Giardino'),
-                'title' => (string) $row['title'],
-                'date' => $due,
-                'is_overdue' => $due < $today,
-                'time' => $tTime,
-                'avg_minutes' => $st ? (int) $st['avg_minutes'] : null,
-                'can_operate' => $canOpGarden,
-                'can_timer' => $canOpGarden,
-                'href' => domo_url('index.php?page=garden'),
-            ];
-        }
+        $todayTasks[] = [
+            'task_id' => $tid,
+            'domain_key' => 'garden',
+            'domain' => 'Giardino',
+            'category_badge' => (string) ($row['zone_or_plant'] ?: 'Giardino'),
+            'title' => (string) $row['title'],
+            'date' => $due,
+            'is_overdue' => $due < $today,
+            'time' => $tTime,
+            'can_operate' => $canOpGarden,
+            'can_timer' => $canOpGarden,
+            'href' => domo_url('index.php?page=garden'),
+        ];
         $addCalPreview($due, 'garden', 'Giardino', (string) $row['title'], domo_url('index.php?page=garden'), $tTime);
     }
 }
 
-// 6. Animali Domestici (avatar, badge e terapie odierne / prossimi 3 gg)
+// 6. Animali Domestici (avatar e cure odierne: in Dashboard filtra solo animali con count > 0)
 $petsActivitySummary = $canPets ? domo_get_pets_activity_summary($pdo, $currentUser, 0) : [];
+$totalActivePets = count($petsActivitySummary);
+$petsDueToday = array_values(array_filter($petsActivitySummary, static fn(array $p): bool => (int) $p['total_count'] > 0));
 $totalPetTodayCount = 0;
-foreach ($petsActivitySummary as $pEntry) {
+foreach ($petsDueToday as $pEntry) {
     $totalPetTodayCount += (int) $pEntry['total_count'];
 }
 
@@ -290,7 +252,7 @@ if ($canPets) {
          WHERE s.is_active = 1 AND p.is_active = 1 AND s.next_due_at <= :limit_dt
          ORDER BY s.next_due_at ASC'
     );
-    $stmtPets->execute([':limit_dt' => $dayAfter . ' 23:59:59']);
+    $stmtPets->execute([':limit_dt' => $today . ' 23:59:59']);
     foreach ($stmtPets->fetchAll() as $row) {
         $sid = (int) $row['id'];
         $dIso = substr((string) $row['next_due_at'], 0, 10);
@@ -298,29 +260,24 @@ if ($canPets) {
         $pTime = ($rawHm === '' || $rawHm === '00:00') ? null : domo_normalize_time($rawHm);
         $petHref = domo_url('index.php?page=pets&pet_id=' . (int) $row['pet_id'] . '&only_due=1#calendario-cure');
 
-        if ($dIso <= $today) {
-            $todayTasks[] = [
-                'task_id' => $sid,
-                'domain_key' => 'pets',
-                'domain' => 'Animali',
-                'category_badge' => (string) $row['pet_name'] . ($row['care_type'] ? ' · ' . $row['care_type'] : ''),
-                'title' => (string) $row['pet_name'] . ': ' . (string) $row['title'],
-                'date' => $dIso,
-                'is_overdue' => $dIso < $today,
-                'time' => $pTime,
-                'avg_minutes' => null,
-                'can_operate' => $canOpPets,
-                'can_timer' => false,
-                'href' => $petHref,
-            ];
-        }
+        $todayTasks[] = [
+            'task_id' => $sid,
+            'domain_key' => 'pets',
+            'domain' => 'Animali',
+            'category_badge' => (string) $row['pet_name'] . ($row['care_type'] ? ' · ' . $row['care_type'] : ''),
+            'title' => (string) $row['pet_name'] . ': ' . (string) $row['title'],
+            'date' => $dIso,
+            'is_overdue' => $dIso < $today,
+            'time' => $pTime,
+            'can_operate' => $canOpPets,
+            'can_timer' => false,
+            'href' => $petHref,
+        ];
         $addCalPreview($dIso, 'pets', 'Animali', (string) $row['pet_name'] . ': ' . (string) $row['title'], $petHref, $pTime);
     }
 }
 
-// Ordine cronologico rigoroso per Attivita di Oggi:
-// 1) Prima tutte quelle con orario specifico (08:30, 09:15, 11:00...), poi quelle generiche della giornata
-// 2) A parita di fascia, arretrate prima di oggi, poi titolo alfabetico
+// Ordine cronologico rigoroso: priorita a quelle odierne con orario (07:45, 09:00...), poi generiche della giornata
 usort($todayTasks, static function (array $a, array $b): int {
     $hasTimeA = !empty($a['time']);
     $hasTimeB = !empty($b['time']);
@@ -333,7 +290,7 @@ usort($todayTasks, static function (array $a, array $b): int {
             return $ct;
         }
     }
-    $cd = strcmp((string) $a['date'], (string) $b['date']);
+    $cd = strcmp((string) $b['date'], (string) $a['date']); // odierne/imminenti in cima
     if ($cd !== 0) {
         return $cd;
     }
@@ -341,18 +298,15 @@ usort($todayTasks, static function (array $a, array $b): int {
 });
 
 $totalTodayTasks = count($todayTasks);
-$visibleTodayTasks = array_slice($todayTasks, 0, 6);
+$visibleTodayTasks = array_slice($todayTasks, 0, 5);
 
-// Ordina gli eventi dentro ciascuno dei prossimi 3 giorni del Calendario Imminente
-foreach ($next3Days as &$dayBucket) {
-    usort($dayBucket['events'], static function (array $a, array $b): int {
-        $ta = !empty($a['time']) ? (string) $a['time'] : '99:99';
-        $tb = !empty($b['time']) ? (string) $b['time'] : '99:99';
-        $ct = strcmp($ta, $tb);
-        return $ct !== 0 ? $ct : strcasecmp((string) $a['title'], (string) $b['title']);
-    });
-}
-unset($dayBucket);
+usort($todayCalEvents, static function (array $a, array $b): int {
+    $ta = !empty($a['time']) ? (string) $a['time'] : '99:99';
+    $tb = !empty($b['time']) ? (string) $b['time'] : '99:99';
+    $ct = strcmp($ta, $tb);
+    return $ct !== 0 ? $ct : strcasecmp((string) $a['title'], (string) $b['title']);
+});
+$todayCalCount = count($todayCalEvents);
 
 // 7. Riepilogo rapido ultime attivita svolte (usato come fallback quando AI BYOK non e attiva)
 $recentHistory = [];
@@ -497,52 +451,40 @@ $newTaskHref = $canCleaning
                     <?php foreach ($visibleTodayTasks as $ev): ?>
                         <?php
                             $evTime = !empty($ev['time']) ? (string) $ev['time'] : '';
-                            $avgMin = !empty($ev['avg_minutes']) ? (int) $ev['avg_minutes'] : 0;
                             $isOverdue = !empty($ev['is_overdue']);
                             $searchHay = mb_strtolower($ev['title'] . ' ' . $ev['domain'] . ' ' . $ev['category_badge'] . ' ' . $evTime);
                         ?>
-                        <li class="ops-task-row<?= $isOverdue ? ' is-overdue' : '' ?>"
+                        <li class="ops-task-row ops-task-slim<?= $isOverdue ? ' is-overdue' : '' ?>"
                             data-search-item="<?= domo_e($searchHay) ?>"
                             data-task-domain="<?= domo_e($ev['domain_key']) ?>"
                             data-task-id="<?= (int) $ev['task_id'] ?>">
 
                             <div class="ops-task-left">
                                 <?php if ($evTime !== ''): ?>
-                                    <span class="ops-time-pill">&#128339; <?= domo_e($evTime) ?></span>
+                                    <span class="ops-time-pill"><?= domo_e($evTime) ?></span>
                                 <?php elseif ($isOverdue): ?>
                                     <span class="ops-time-pill is-overdue"><?= domo_e(domo_t('dashboard.badge_overdue', 'Arretrata')) ?></span>
                                 <?php else: ?>
-                                    <span class="ops-time-pill is-allday"><?= domo_e(domo_t('dashboard.badge_all_day', 'Giornata')) ?></span>
+                                    <span class="ops-time-pill is-allday"><?= domo_e(domo_t('dashboard.badge_today', 'Oggi')) ?></span>
                                 <?php endif; ?>
 
-                                <div class="ops-task-info">
-                                    <a class="ops-task-title" href="<?= domo_e($ev['href']) ?>">
-                                        <?= domo_e($ev['title']) ?>
-                                    </a>
-                                    <div class="ops-task-meta">
-                                        <span class="badge badge-mod-<?= domo_e($ev['domain_key']) ?>"><?= domo_e($ev['category_badge']) ?></span>
-                                        <?php if ($isOverdue && $evTime !== ''): ?>
-                                            <span class="badge badge-danger"><?= domo_e(domo_t('dashboard.badge_overdue', 'Arretrata')) ?></span>
-                                        <?php endif; ?>
-                                        <?php if ($avgMin > 0): ?>
-                                            <span class="ops-dur-pill">~<?= $avgMin ?> min</span>
-                                        <?php endif; ?>
-                                    </div>
-                                </div>
+                                <a class="ops-task-title" href="<?= domo_e($ev['href']) ?>" title="<?= domo_e($ev['title'] . ' · ' . $ev['category_badge']) ?>">
+                                    <?= domo_e($ev['title']) ?>
+                                </a>
                             </div>
 
                             <?php if (!empty($ev['can_operate'])): ?>
                                 <div class="ops-task-actions">
                                     <?php if (!empty($ev['can_timer'])): ?>
                                         <button type="button"
-                                                class="ops-btn-play"
+                                                class="ops-btn-play ops-btn-mini"
                                                 data-timer-start="<?= domo_e($ev['domain_key']) ?>"
                                                 data-timer-id="<?= (int) $ev['task_id'] ?>"
                                                 data-timer-title="<?= domo_e($ev['title']) ?>"
-                                                title="Avvia cronometro">&#9654; <?= domo_e(domo_t('dashboard.btn_timer_start', 'Inizia')) ?></button>
+                                                title="Avvia timer">&#9654; <?= domo_e(domo_t('dashboard.btn_timer_start', 'Inizia')) ?></button>
                                     <?php endif; ?>
                                     <button type="button"
-                                            class="ops-btn-done"
+                                            class="ops-btn-done ops-btn-mini"
                                             data-quick-complete="1"
                                             data-domain="<?= domo_e($ev['domain_key']) ?>"
                                             data-id="<?= (int) $ev['task_id'] ?>"
@@ -573,66 +515,67 @@ $newTaskHref = $canCleaning
             </div>
         </section>
 
-        <!-- 2. CARD "LA TUA FAMIGLIA A 4 ZAMPE" (aperta di default, riga orizzontale scorrevole) -->
+        <!-- 2. CARD "LA TUA FAMIGLIA A 4 ZAMPE" (filtrata SOLO su animali con attivita oggi > 0) -->
         <?php if ($canPets): ?>
-        <section class="card ops-card ops-accent-pets" id="cardPetsFamily">
+        <section class="card ops-card ops-accent-pets ops-card-compact" id="cardPetsFamily">
             <div class="ops-card-head">
                 <div class="ops-card-head-left">
                     <span class="ops-card-icon mod-pets"><?= domo_icon('paw') ?></span>
                     <div>
                         <h3 class="ops-card-title"><?= domo_e(domo_t('dashboard.card_pets_title', 'La tua Famiglia a 4 zampe')) ?></h3>
-                        <p class="ops-card-sub">
-                            <?php if (empty($petsActivitySummary)): ?>
-                                <?= domo_e(domo_t('dashboard.card_pets_empty', 'Nessun animale domestico registrato.')) ?>
-                            <?php elseif ($totalPetTodayCount > 0): ?>
-                                <?= domo_e(domo_t('dashboard.card_pets_subtitle_some', '{pets} in famiglia · {tasks} cure o scorte da gestire', [
-                                    'pets' => count($petsActivitySummary),
+                        <?php if (!empty($petsDueToday)): ?>
+                            <p class="ops-card-sub">
+                                <?= domo_e(domo_t('dashboard.card_pets_subtitle_some', '{due} su {pets} con attivita oggi · {tasks} da fare', [
+                                    'due' => count($petsDueToday),
+                                    'pets' => $totalActivePets,
                                     'tasks' => $totalPetTodayCount,
                                 ])) ?>
-                            <?php else: ?>
-                                <?= domo_e(domo_t('dashboard.card_pets_subtitle_ok', '{pets} in famiglia · Tutto in ordine', [
-                                    'pets' => count($petsActivitySummary),
-                                ])) ?>
-                            <?php endif; ?>
-                        </p>
+                            </p>
+                        <?php endif; ?>
                     </div>
                 </div>
                 <div class="ops-card-head-right">
-                    <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=pets')) ?>">
+                    <a class="ops-mini-link" href="<?= domo_e(domo_url('index.php?page=pets')) ?>">
                         <?= domo_e(domo_t('dashboard.card_pets_open', 'Scheda Animali')) ?> &rarr;
                     </a>
                 </div>
             </div>
 
-            <?php if (empty($petsActivitySummary)): ?>
-                <div class="ops-empty-state">
-                    <p><?= domo_e(domo_t('dashboard.card_pets_empty', 'Nessun animale domestico registrato.')) ?></p>
+            <?php if ($totalActivePets === 0): ?>
+                <div class="ops-pets-ok-line">
+                    <span>&#128062; <?= domo_e(domo_t('dashboard.card_pets_empty', 'Nessun animale domestico registrato.')) ?></span>
                     <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=pets')) ?>">
                         <?= domo_icon('plus') ?> <?= domo_e(domo_t('dashboard.card_pets_add', 'Aggiungi animale')) ?>
                     </a>
                 </div>
+            <?php elseif (empty($petsDueToday)): ?>
+                <div class="ops-pets-ok-line">
+                    <span>&#128062; <?= domo_e($totalActivePets === 1
+                        ? domo_t('dashboard.card_pets_all_ok_single', 'Il tuo animale e in regola oggi')
+                        : domo_t('dashboard.card_pets_all_ok_plural', 'Tutti i {pets} animali sono in regola oggi', ['pets' => $totalActivePets])) ?></span>
+                </div>
             <?php else: ?>
-                <div class="ops-pets-strip">
-                    <?php foreach ($petsActivitySummary as $petItem): ?>
+                <div class="ops-pets-due-grid">
+                    <?php foreach ($petsDueToday as $petItem): ?>
                         <?php
                             $petRow = $petItem['pet'];
                             $petCount = (int) $petItem['total_count'];
-                            $petStatus = $petCount > 0
-                                ? (string) $petItem['summary_hint']
-                                : domo_t('dashboard.card_pets_healthy', 'In salute');
+                            $petStatus = (string) $petItem['summary_hint'];
                         ?>
-                        <a class="ops-pet-tile<?= $petCount > 0 ? ' has-due' : '' ?>"
+                        <a class="ops-pet-due-chip"
                            href="<?= domo_e($petItem['action_url']) ?>"
                            title="<?= domo_e($petRow['name'] . ' · ' . $petStatus) ?>"
                            data-search-item="<?= domo_e(mb_strtolower($petRow['name'] . ' ' . $petRow['species'] . ' ' . $petStatus)) ?>">
                             <?= renderAvatar($petRow, [
                                 'type' => 'pet',
-                                'size' => 'lg',
+                                'size' => 'md',
                                 'badge_count' => $petCount,
                                 'badge_title' => $petStatus,
                             ]) ?>
-                            <strong class="ops-pet-name"><?= domo_e($petRow['name']) ?></strong>
-                            <span class="ops-pet-status"><?= domo_e($petStatus) ?></span>
+                            <div class="ops-pet-due-meta">
+                                <strong class="ops-pet-name"><?= domo_e($petRow['name']) ?></strong>
+                                <span class="ops-pet-status"><?= domo_e($petStatus) ?></span>
+                            </div>
                         </a>
                     <?php endforeach; ?>
                 </div>
@@ -707,52 +650,41 @@ $newTaskHref = $canCleaning
         </section>
         <?php endif; ?>
 
-        <!-- 2. CARD "CALENDARIO IMMINENTE" (Prossimi 3 giorni: Oggi, Domani, Dopodomani) -->
+        <!-- 2. CARD "CALENDARIO DI OGGI" (Compatto: solo giornata odierna per portare Spesa & Dispensa above the fold) -->
         <?php if ($canCalendar): ?>
-        <section class="card ops-card ops-accent-calendar" id="cardUpcomingCal">
+        <section class="card ops-card ops-accent-calendar ops-card-compact" id="cardUpcomingCal">
             <div class="ops-card-head">
                 <div class="ops-card-head-left">
                     <span class="ops-card-icon mod-maintenance"><?= domo_icon('calendar') ?></span>
                     <div>
-                        <h3 class="ops-card-title"><?= domo_e(domo_t('dashboard.card_calendar_title', 'Calendario Imminente')) ?></h3>
-                        <p class="ops-card-sub"><?= domo_e(domo_t('dashboard.card_calendar_subtitle', 'Prossimi 3 giorni')) ?></p>
+                        <h3 class="ops-card-title"><?= domo_e(domo_t('dashboard.card_calendar_title', 'Calendario di Oggi')) ?></h3>
                     </div>
                 </div>
+                <span class="badge <?= $todayCalCount > 0 ? 'badge-primary' : 'badge-neutral' ?>"><?= $todayCalCount ?></span>
             </div>
 
-            <div class="ops-cal3-list">
-                <?php foreach ($next3Days as $dBucket): ?>
-                    <?php $cnt = count($dBucket['events']); ?>
-                    <div class="ops-cal3-day<?= $dBucket['iso'] === $today ? ' is-today' : '' ?>">
-                        <div class="ops-cal3-dayhead">
-                            <strong><?= domo_e($dBucket['label']) ?> <span class="muted" style="font-weight:500;">· <?= domo_e($dBucket['date_short']) ?></span></strong>
-                            <span class="badge <?= $cnt > 0 ? 'badge-primary' : 'badge-neutral' ?>"><?= $cnt ?></span>
-                        </div>
-                        <?php if ($cnt === 0): ?>
-                            <div class="ops-cal3-empty"><?= domo_e(domo_t('dashboard.card_calendar_no_events', 'Nessun impegno programmato')) ?></div>
-                        <?php else: ?>
-                            <ul class="ops-cal3-events">
-                                <?php foreach (array_slice($dBucket['events'], 0, 3) as $cev): ?>
-                                    <li data-search-item="<?= domo_e(mb_strtolower($cev['title'] . ' ' . $cev['domain'])) ?>">
-                                        <a class="ops-cal3-ev" href="<?= domo_e($cev['href']) ?>">
-                                            <span class="ops-cal3-dot dot-<?= domo_e($cev['domain_key']) ?>" aria-hidden="true"></span>
-                                            <span class="ops-cal3-ev-title">
-                                                <?php if (!empty($cev['time'])): ?>
-                                                    <strong><?= domo_e($cev['time']) ?></strong>
-                                                <?php endif; ?>
-                                                <?= domo_e($cev['title']) ?>
-                                            </span>
-                                        </a>
-                                    </li>
-                                <?php endforeach; ?>
-                                <?php if ($cnt > 3): ?>
-                                    <li class="ops-cal3-more">+<?= $cnt - 3 ?> altr<?= ($cnt - 3) === 1 ? 'o' : 'i' ?></li>
-                                <?php endif; ?>
-                            </ul>
-                        <?php endif; ?>
-                    </div>
-                <?php endforeach; ?>
-            </div>
+            <?php if ($todayCalCount === 0): ?>
+                <div class="ops-cal3-empty"><?= domo_e(domo_t('dashboard.card_calendar_no_events', 'Nessun impegno programmato oggi')) ?></div>
+            <?php else: ?>
+                <ul class="ops-cal3-events">
+                    <?php foreach (array_slice($todayCalEvents, 0, 4) as $cev): ?>
+                        <li data-search-item="<?= domo_e(mb_strtolower($cev['title'] . ' ' . $cev['domain'])) ?>">
+                            <a class="ops-cal3-ev" href="<?= domo_e($cev['href']) ?>">
+                                <span class="ops-cal3-dot dot-<?= domo_e($cev['domain_key']) ?>" aria-hidden="true"></span>
+                                <span class="ops-cal3-ev-title">
+                                    <?php if (!empty($cev['time'])): ?>
+                                        <strong><?= domo_e($cev['time']) ?></strong>
+                                    <?php endif; ?>
+                                    <?= domo_e($cev['title']) ?>
+                                </span>
+                            </a>
+                        </li>
+                    <?php endforeach; ?>
+                    <?php if ($todayCalCount > 4): ?>
+                        <li class="ops-cal3-more">+<?= $todayCalCount - 4 ?> altr<?= ($todayCalCount - 4) === 1 ? 'o' : 'i' ?> oggi</li>
+                    <?php endif; ?>
+                </ul>
+            <?php endif; ?>
 
             <div class="ops-card-footer">
                 <a class="ops-footer-link" href="<?= domo_e(domo_url('index.php?page=calendar')) ?>">
