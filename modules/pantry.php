@@ -13,7 +13,7 @@ $defaultLocation = domo_lookup_default_label('pantry_location', 'Dispensa cucina
 $productsList = domo_db()->query('SELECT id, name, brand, default_unit, default_location, default_min_threshold FROM products WHERE is_archived = 0 ORDER BY name ASC LIMIT 500')->fetchAll();
 ?>
 
-<section class="kpi-grid" id="pantrySummaryGrid">
+<section class="kpi-grid pantry-kpi-strip" id="pantrySummaryGrid">
     <button type="button" class="kpi-card tone-danger kpi-filter" data-pantry-filter="expired">
         <div class="kpi-icon"><?= domo_icon('alert') ?></div>
         <div class="kpi-body">
@@ -26,7 +26,7 @@ $productsList = domo_db()->query('SELECT id, name, brand, default_unit, default_
         <div class="kpi-icon"><?= domo_icon('clock') ?></div>
         <div class="kpi-body">
             <span class="kpi-value" id="sumExpiring">0</span>
-            <span class="kpi-label">In scadenza</span>
+            <span class="kpi-label"><span class="m-lbl-full">In scadenza</span><span class="m-lbl-short" aria-hidden="true">Scad.</span></span>
             <small class="kpi-hint">Prossimi 7 giorni</small>
         </div>
     </button>
@@ -34,7 +34,7 @@ $productsList = domo_db()->query('SELECT id, name, brand, default_unit, default_
         <div class="kpi-icon"><?= domo_icon('cart') ?></div>
         <div class="kpi-body">
             <span class="kpi-value" id="sumLowStock">0</span>
-            <span class="kpi-label">Sotto soglia</span>
+            <span class="kpi-label"><span class="m-lbl-full">Sotto soglia</span><span class="m-lbl-short" aria-hidden="true">Sotto</span></span>
             <small class="kpi-hint">Da riordinare</small>
         </div>
     </button>
@@ -42,36 +42,49 @@ $productsList = domo_db()->query('SELECT id, name, brand, default_unit, default_
         <div class="kpi-icon"><?= domo_icon('box') ?></div>
         <div class="kpi-body">
             <span class="kpi-value" id="sumTotal">0</span>
-            <span class="kpi-label">Totale lotti</span>
+            <span class="kpi-label"><span class="m-lbl-full">Totale lotti</span><span class="m-lbl-short" aria-hidden="true">Totali</span></span>
             <small class="kpi-hint">Mostra tutti</small>
         </div>
     </button>
 </section>
 
-<section class="card">
-    <div class="toolbar">
-        <div class="pill-bar" id="locationPills">
+<section class="card pantry-toolbar-card">
+    <div class="toolbar pantry-toolbar">
+        <div class="pill-bar pantry-loc-pills" id="locationPills">
             <button type="button" class="pill is-active" data-loc="">Tutte</button>
             <?php foreach ($locations as $k => $label): ?>
                 <button type="button" class="pill" data-loc="<?= domo_e($k) ?>"><?= domo_e($label) ?></button>
             <?php endforeach; ?>
         </div>
 
-        <div class="toolbar-group">
-            <input type="search" id="pantrySearch" placeholder="Cerca in dispensa..." class="input-inline">
+        <div class="toolbar-group pantry-main-bar">
+            <select id="pantryLocationSelect" class="select-inline pantry-loc-select" aria-label="Filtra per ubicazione">
+                <option value="">Tutte le zone</option>
+                <?php foreach ($locations as $k => $label): ?>
+                    <option value="<?= domo_e($k) ?>"><?= domo_e($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <input type="search" id="pantrySearch" placeholder="Cerca in dispensa..." class="input-inline pantry-search-inp">
             <?php if ($canOperate): ?>
-                <button type="button" class="btn btn-soft btn-sm" id="btnScanToPantry">
-                    <?= domo_icon('barcode') ?> Scansiona EAN
+                <button type="button" class="btn btn-soft btn-sm pantry-ean-btn" id="btnScanToPantry" title="Scansiona codice a barre">
+                    <?= domo_icon('barcode') ?> <span class="m-lbl-full">Scansiona EAN</span><span class="m-lbl-short" aria-hidden="true">EAN</span>
                 </button>
+            <?php endif; ?>
+        </div>
+
+        <div class="toolbar-group pantry-secondary-bar">
+            <?php if ($canOperate): ?>
                 <button type="button" class="btn btn-ghost btn-sm" id="btnSearchOnlinePantry" title="Cerca prodotto per nome o marca">
-                    Cerca per nome
+                    <span class="m-lbl-full">Cerca per nome</span><span class="m-lbl-short" aria-hidden="true">Cerca</span>
                 </button>
                 <button type="button" class="btn btn-primary btn-sm" id="btnNewPantry">
                     <?= domo_icon('plus') ?> Aggiungi
                 </button>
             <?php endif; ?>
             <?php if ($aiEnabled): ?>
-                <button type="button" class="btn btn-ai btn-sm" id="btnAiWeeklyMenuPantry">&#10024; Menu anti-spreco</button>
+                <button type="button" class="btn btn-ai btn-sm" id="btnAiWeeklyMenuPantry">
+                    <span class="m-lbl-full">&#10024; Menu anti-spreco</span><span class="m-lbl-short" aria-hidden="true">&#10024; Menu</span>
+                </button>
             <?php endif; ?>
         </div>
     </div>
@@ -324,6 +337,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     pill.textContent = created.label;
                     bar.appendChild(pill);
                 }
+                const locSel = document.getElementById('pantryLocationSelect');
+                if (locSel && !Array.from(locSel.options).some((o) => o.value === created.label)) {
+                    const opt = document.createElement('option');
+                    opt.value = created.label;
+                    opt.textContent = created.label;
+                    locSel.appendChild(opt);
+                }
             });
         });
     }
@@ -337,14 +357,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
+    const locSelectMobile = document.getElementById('pantryLocationSelect');
     document.getElementById('locationPills').addEventListener('click', (ev) => {
         const pill = ev.target.closest('[data-loc]');
         if (!pill) return;
         currentLocation = pill.getAttribute('data-loc') || '';
         document.querySelectorAll('#locationPills .pill').forEach((p) => p.classList.remove('is-active'));
         pill.classList.add('is-active');
+        if (locSelectMobile) locSelectMobile.value = currentLocation;
         loadPantry();
     });
+    if (locSelectMobile) {
+        locSelectMobile.addEventListener('change', () => {
+            currentLocation = locSelectMobile.value || '';
+            document.querySelectorAll('#locationPills .pill').forEach((p) => {
+                p.classList.toggle('is-active', (p.getAttribute('data-loc') || '') === currentLocation);
+            });
+            loadPantry();
+        });
+    }
 
     const prodSel = document.getElementById('pan_product_id');
     if (prodSel) {

@@ -20,43 +20,58 @@ $locations = domo_pantry_locations();
 </div>
 
 <?php if ($canOperate): ?>
-<section class="card">
+<section class="card shop-quick-card">
     <form id="quickAddShoppingForm" class="shopping-add-bar">
-        <div style="flex:2 1 220px;min-width:200px;">
-            <input type="text" id="shopQuickName" name="item_name" placeholder="Cosa serve comprare? (digita 3+ lettere per cercare nel catalogo...)" required maxlength="191" style="width:100%;">
+        <div class="shop-quick-main">
+            <div class="shop-quick-input-wrap">
+                <input type="text" id="shopQuickName" name="item_name" placeholder="Cosa serve comprare?" required maxlength="191">
+            </div>
+            <button type="submit" class="btn btn-primary shop-quick-submit">
+                <?= domo_icon('plus') ?> <span class="m-lbl-full">Aggiungi</span><span class="m-lbl-short" aria-hidden="true">Agg.</span>
+            </button>
+            <button type="button" class="shop-opts-toggle" id="btnShopOptsToggle" aria-expanded="false" aria-controls="shopQuickExtras" title="Quantita, reparto e priorita">
+                Opzioni &#9662;
+            </button>
         </div>
-        <input type="number" id="shopQuickQty" name="quantity" step="0.1" min="0.1" value="1" class="input-qty" aria-label="Quantita">
-        <input type="text" id="shopQuickUnit" name="unit" value="pz" class="input-unit" aria-label="Unita" maxlength="30">
-        <div class="select-with-add" style="width:auto;min-width:170px;">
-            <select id="shopQuickCat" name="category" aria-label="Reparto">
-                <?php foreach ($categories as $cat): ?>
-                    <option value="<?= domo_e($cat) ?>"><?= domo_e($cat) ?></option>
-                <?php endforeach; ?>
+
+        <div class="shop-quick-extras" id="shopQuickExtras">
+            <input type="number" id="shopQuickQty" name="quantity" step="0.1" min="0.1" value="1" class="input-qty" aria-label="Quantita" placeholder="Qta">
+            <input type="text" id="shopQuickUnit" name="unit" value="pz" class="input-unit" aria-label="Unita" maxlength="30" placeholder="Unita">
+            <div class="select-with-add shop-cat-wrap">
+                <select id="shopQuickCat" name="category" aria-label="Reparto">
+                    <?php foreach ($categories as $cat): ?>
+                        <option value="<?= domo_e($cat) ?>"><?= domo_e($cat) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <?php if ($canManageLookups): ?>
+                    <button type="button" class="btn-quick-add" data-quick-lookup="shopping_category" data-target-select="#shopQuickCat" title="Nuovo reparto spesa">+</button>
+                <?php endif; ?>
+            </div>
+            <select id="shopQuickPriority" name="priority" aria-label="Priorita" class="shop-prio-select">
+                <option value="normal">Normale</option>
+                <option value="high">Urgente</option>
+                <option value="low">Bassa</option>
             </select>
-            <?php if ($canManageLookups): ?>
-                <button type="button" class="btn-quick-add" data-quick-lookup="shopping_category" data-target-select="#shopQuickCat" title="Nuovo reparto spesa">+</button>
+        </div>
+
+        <div class="shop-quick-tools">
+            <button type="button" class="btn btn-soft shop-tool-btn" id="btnScanToShop" title="Scansiona codice a barre">
+                <?= domo_icon('barcode') ?> <span>EAN</span>
+            </button>
+            <button type="button" class="btn btn-ghost shop-tool-btn" id="btnSearchOnlineShop" title="Cerca per nome o marca nel catalogo e online">
+                <span class="m-lbl-full">Cerca online</span><span class="m-lbl-short" aria-hidden="true">Online</span>
+            </button>
+            <?php if ($aiEnabled): ?>
+                <button type="button" class="btn btn-ai btn-sm shop-tool-btn" id="btnAiParseShop" title="Inserisci piu articoli da una frase naturale">
+                    <span class="m-lbl-full">&#10024; Da testo</span><span class="m-lbl-short" aria-hidden="true">&#10024; Testo</span>
+                </button>
+                <?php if ($canViewPantry): ?>
+                    <button type="button" class="btn btn-ai btn-sm shop-tool-btn" id="btnAiWeeklyMenuShop" title="Menu settimanale anti-spreco da dispensa">
+                        <span class="m-lbl-full">&#10024; Menu anti-spreco</span><span class="m-lbl-short" aria-hidden="true">&#10024; Menu</span>
+                    </button>
+                <?php endif; ?>
             <?php endif; ?>
         </div>
-        <select id="shopQuickPriority" name="priority" aria-label="Priorita">
-            <option value="normal">Normale</option>
-            <option value="high">Urgente</option>
-            <option value="low">Bassa</option>
-        </select>
-        <button type="submit" class="btn btn-primary">
-            <?= domo_icon('plus') ?> Aggiungi
-        </button>
-        <button type="button" class="btn btn-soft" id="btnScanToShop" title="Scansiona codice a barre">
-            <?= domo_icon('barcode') ?> EAN
-        </button>
-        <button type="button" class="btn btn-ghost" id="btnSearchOnlineShop" title="Cerca per nome o marca nel catalogo e online">
-            Cerca online
-        </button>
-        <?php if ($aiEnabled): ?>
-            <button type="button" class="btn btn-ai btn-sm" id="btnAiParseShop" title="Inserisci piu articoli da una frase naturale">&#10024; Da testo</button>
-            <?php if ($canViewPantry): ?>
-                <button type="button" class="btn btn-ai btn-sm" id="btnAiWeeklyMenuShop" title="Menu settimanale anti-spreco da dispensa">&#10024; Menu anti-spreco</button>
-            <?php endif; ?>
-        <?php endif; ?>
     </form>
 </section>
 <?php endif; ?>
@@ -131,6 +146,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const purchasedCard = document.getElementById('shoppingPurchasedCard');
     const purchasedList = document.getElementById('shoppingPurchasedList');
     const purchasedCount = document.getElementById('purchasedCount');
+
+    const shopOptsToggle = document.getElementById('btnShopOptsToggle');
+    const shopExtrasEl = document.getElementById('shopQuickExtras');
+    if (shopOptsToggle && shopExtrasEl) {
+        shopOptsToggle.addEventListener('click', () => {
+            const isOpen = shopExtrasEl.classList.toggle('is-open');
+            shopOptsToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+            shopOptsToggle.innerHTML = isOpen ? 'Opzioni &#9652;' : 'Opzioni &#9662;';
+        });
+    }
 
     let pendingItems = [];
     let purchasedItems = [];

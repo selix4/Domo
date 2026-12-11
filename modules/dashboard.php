@@ -345,7 +345,7 @@ $newTaskHref = $canCleaning
             <p class="ops-date-sub"><?= domo_e($todayNiceLabel) ?></p>
         </div>
 
-        <div class="ops-search-wrap">
+        <div class="ops-search-wrap" id="dashSearchWrap">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
             </svg>
@@ -353,6 +353,7 @@ $newTaskHref = $canCleaning
                    id="dashboardQuickSearch"
                    placeholder="<?= domo_e(domo_t('dashboard.search_placeholder', 'Cerca nella dashboard (dispensa, attivita, animali, spesa)...')) ?>"
                    aria-label="<?= domo_e(domo_t('dashboard.search_aria', 'Cerca nella dashboard')) ?>">
+            <button type="button" class="ops-search-close mobile-only" id="dashSearchCloseBtn" aria-label="Chiudi ricerca">&times;</button>
         </div>
     </div>
 
@@ -360,14 +361,14 @@ $newTaskHref = $canCleaning
         <div class="ops-pills-group" role="navigation" aria-label="Contatori rapidi">
             <a class="ops-pill pill-today" href="#cardTodayTasks" data-scroll-target="cardTodayTasks">
                 <span class="ops-pill-dot" aria-hidden="true"></span>
-                <span><?= domo_e(domo_t('dashboard.pill_today', 'Oggi')) ?></span>
+                <span class="ops-pill-lbl"><?= domo_e(domo_t('dashboard.pill_today', 'Oggi')) ?></span>
                 <strong class="ops-pill-count" id="pillCountToday"><?= $totalTodayTasks ?></strong>
             </a>
 
             <?php if ($canShopping): ?>
             <a class="ops-pill pill-shopping" href="<?= domo_e(domo_url('index.php?page=shopping')) ?>">
                 <span class="ops-pill-dot" aria-hidden="true"></span>
-                <span><?= domo_e(domo_t('dashboard.pill_shopping', 'Spesa')) ?></span>
+                <span class="ops-pill-lbl"><?= domo_e(domo_t('dashboard.pill_shopping', 'Spesa')) ?></span>
                 <strong class="ops-pill-count"><?= $pendingShoppingCount ?></strong>
             </a>
             <?php endif; ?>
@@ -375,7 +376,7 @@ $newTaskHref = $canCleaning
             <?php if ($canPantry): ?>
             <a class="ops-pill pill-pantry" href="<?= domo_e(domo_url('index.php?page=pantry')) ?>">
                 <span class="ops-pill-dot" aria-hidden="true"></span>
-                <span><?= domo_e(domo_t('dashboard.pill_expiring', 'Scadenze')) ?></span>
+                <span class="ops-pill-lbl"><span class="m-lbl-full"><?= domo_e(domo_t('dashboard.pill_expiring', 'Scadenze')) ?></span><span class="m-lbl-short" aria-hidden="true">Scad.</span></span>
                 <strong class="ops-pill-count"><?= $pantryAlertsCount ?></strong>
             </a>
             <?php endif; ?>
@@ -383,7 +384,7 @@ $newTaskHref = $canCleaning
             <?php if ($canPets): ?>
             <a class="ops-pill pill-pets" href="#cardPetsFamily" data-scroll-target="cardPetsFamily">
                 <span class="ops-pill-dot" aria-hidden="true"></span>
-                <span><?= domo_e(domo_t('dashboard.pill_pets', 'Animali')) ?></span>
+                <span class="ops-pill-lbl"><?= domo_e(domo_t('dashboard.pill_pets', 'Animali')) ?></span>
                 <strong class="ops-pill-count" id="pillCountPets"><?= $totalPetTodayCount ?></strong>
             </a>
             <?php endif; ?>
@@ -392,17 +393,17 @@ $newTaskHref = $canCleaning
         <div class="ops-cta-group">
             <?php if ($canShopping): ?>
                 <a class="btn btn-quick-shopping ops-cta-btn" href="<?= domo_e(domo_url('index.php?page=shopping')) ?>">
-                    <?= domo_icon('cart') ?> <?= domo_e(domo_t('dashboard.btn_add_shopping', '+ Spesa')) ?>
+                    <?= domo_icon('cart') ?> <span><?= domo_e(domo_t('dashboard.btn_add_shopping', '+ Spesa')) ?></span>
                 </a>
             <?php endif; ?>
             <?php if ($canProducts): ?>
                 <a class="btn btn-quick-scan ops-cta-btn" href="<?= domo_e(domo_url('index.php?page=products&scan=1')) ?>">
-                    <?= domo_icon('barcode') ?> <?= domo_e(domo_t('dashboard.btn_scan_ean', 'Scanner EAN')) ?>
+                    <?= domo_icon('barcode') ?> <span class="m-lbl-full"><?= domo_e(domo_t('dashboard.btn_scan_ean', 'Scanner EAN')) ?></span><span class="m-lbl-short" aria-hidden="true">EAN</span>
                 </a>
             <?php endif; ?>
             <?php if ($canCleaning || $canMaintenance || $canGarden): ?>
                 <a class="btn btn-quick-task ops-cta-btn" href="<?= domo_e($newTaskHref) ?>">
-                    <?= domo_icon('plus') ?> <?= domo_e(domo_t('dashboard.btn_add_task', '+ Attivita')) ?>
+                    <?= domo_icon('plus') ?> <span><?= domo_e(domo_t('dashboard.btn_add_task', '+ Attivita')) ?></span>
                 </a>
             <?php endif; ?>
         </div>
@@ -784,10 +785,38 @@ $newTaskHref = $canCleaning
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const searchInp = document.getElementById('dashboardQuickSearch');
+    const searchWrap = document.getElementById('dashSearchWrap');
+    const topSearchBtn = document.getElementById('dashTopSearchToggle');
+    const searchCloseBtn = document.getElementById('dashSearchCloseBtn');
     const todayList = document.getElementById('opsTodayTaskList');
     const pillTodayEl = document.getElementById('pillCountToday');
     const pillPetsEl = document.getElementById('pillCountPets');
     const todaySubEl = document.getElementById('todayCardSubtitle');
+
+    // Toggle barra di ricerca rapida da icona topbar su smartphone (<= 768px)
+    if (topSearchBtn && searchWrap) {
+        topSearchBtn.addEventListener('click', () => {
+            const willOpen = !searchWrap.classList.contains('is-open');
+            searchWrap.classList.toggle('is-open', willOpen);
+            topSearchBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+            if (willOpen && searchInp) {
+                window.setTimeout(() => searchInp.focus(), 40);
+            } else if (!willOpen && searchInp && searchInp.value !== '') {
+                searchInp.value = '';
+                searchInp.dispatchEvent(new Event('input'));
+            }
+        });
+    }
+    if (searchCloseBtn && searchWrap) {
+        searchCloseBtn.addEventListener('click', () => {
+            searchWrap.classList.remove('is-open');
+            if (topSearchBtn) topSearchBtn.setAttribute('aria-expanded', 'false');
+            if (searchInp && searchInp.value !== '') {
+                searchInp.value = '';
+                searchInp.dispatchEvent(new Event('input'));
+            }
+        });
+    }
 
     // 1. Scorrimento fluido cliccando sulle pillole Oggi / Animali
     document.querySelectorAll('[data-scroll-target]').forEach((link) => {

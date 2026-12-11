@@ -16,65 +16,80 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
 ?>
 
 <!-- Fascia 1 (Header Modulo) + Fascia 2 (Barra Filtri Unificata a 1 riga) -->
-<section class="card mod-shell-card">
-    <div class="mod-header">
-        <div class="mod-header-title">
+<section class="card mod-shell-card clean-shell-card">
+    <div class="mod-header clean-header">
+        <div class="mod-header-title clean-header-title">
             <span class="ops-card-icon mod-cleaning"><?= domo_icon('sparkles') ?></span>
             <h2>Pulizie &amp; Attivita Casa</h2>
         </div>
-        <div class="mod-header-actions">
-            <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('index.php?page=calendar')) ?>">
+        <div class="mod-header-actions clean-header-actions">
+            <a class="btn btn-ghost btn-sm clean-cal-link" href="<?= domo_e(domo_url('index.php?page=calendar')) ?>">
                 <?= domo_icon('calendar') ?> Apri Calendario &rarr;
             </a>
             <?php if ($aiEnabled): ?>
-                <button type="button" class="btn btn-ai btn-sm" id="btnAiTimeOpt">&#10024; Ho N minuti</button>
+                <button type="button" class="btn btn-ai btn-sm clean-act-btn" id="btnAiTimeOpt">
+                    <span class="m-lbl-full">&#10024; Ho N minuti</span><span class="m-lbl-short" aria-hidden="true">&#10024; N min</span>
+                </button>
                 <?php if ($canOperate): ?>
-                    <button type="button" class="btn btn-ai btn-sm" id="btnAiCleanPlan">&#10024; Genera piano AI</button>
+                    <button type="button" class="btn btn-ai btn-sm clean-act-btn" id="btnAiCleanPlan">
+                        <span class="m-lbl-full">&#10024; Genera piano AI</span><span class="m-lbl-short" aria-hidden="true">&#10024; Piano AI</span>
+                    </button>
                 <?php endif; ?>
             <?php endif; ?>
             <?php if ($canOperate): ?>
-                <button type="button" class="btn btn-primary btn-sm" id="btnNewCleaning">
-                    <?= domo_icon('plus') ?> Nuova attivita
+                <button type="button" class="btn btn-primary btn-sm clean-act-btn" id="btnNewCleaning">
+                    <?= domo_icon('plus') ?> <span class="m-lbl-full">Nuova attivita</span><span class="m-lbl-short" aria-hidden="true">Nuova</span>
                 </button>
             <?php endif; ?>
         </div>
     </div>
 
-    <div class="mod-filterbar">
-        <div class="mod-filter-left pill-bar" id="cleanFilterPills">
-            <button type="button" class="pill is-active" data-filter="all">Tutte</button>
-            <button type="button" class="pill" data-filter="due_today">Oggi e arretrate</button>
-            <button type="button" class="pill" data-filter="next_7">Prossimi 7 gg</button>
+    <div class="mod-filterbar clean-filterbar">
+        <div class="clean-filter-top">
+            <div class="mod-filter-left pill-bar clean-status-pills" id="cleanFilterPills">
+                <button type="button" class="pill is-active" data-filter="all">Tutte</button>
+                <button type="button" class="pill" data-filter="due_today">
+                    <span class="m-lbl-full">Oggi e arretrate</span><span class="m-lbl-short" aria-hidden="true">Oggi</span>
+                </button>
+                <button type="button" class="pill" data-filter="next_7">
+                    <span class="m-lbl-full">Prossimi 7 gg</span><span class="m-lbl-short" aria-hidden="true">7 giorni</span>
+                </button>
+            </div>
+            <button type="button" class="clean-filters-toggle" id="btnCleanFiltersToggle" aria-expanded="false" aria-controls="cleanFilterDrawer">
+                Filtri <span class="clean-filters-badge" id="cleanFiltersBadge" hidden>0</span> &#9662;
+            </button>
         </div>
 
-        <div class="mod-filter-center">
-            <select id="cleanTypeFilter" class="select-inline" aria-label="Filtra per categoria">
-                <option value="">Tutte le categorie</option>
-                <?php foreach ($taskTypes as $tt): ?>
-                    <option value="<?= domo_e($tt['label']) ?>"><?= domo_e($tt['label']) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <select id="cleanRoomFilter" class="select-inline" aria-label="Filtra per stanza">
-                <option value="">Tutte le stanze</option>
-                <?php foreach ($houseRooms as $r): ?>
-                    <option value="<?= domo_e($r) ?>"><?= domo_e($r) ?></option>
-                <?php endforeach; ?>
-            </select>
-            <select id="cleanUserFilter" class="select-inline" aria-label="Filtra per assegnatario">
-                <option value="0">Tutti gli assegnatari</option>
-                <?php foreach ($usersList as $u): ?>
-                    <option value="<?= (int) $u['id'] ?>"><?= domo_e($u['display_name'] ?: $u['username']) ?></option>
-                <?php endforeach; ?>
-            </select>
-        </div>
+        <div class="clean-filter-drawer" id="cleanFilterDrawer">
+            <div class="mod-filter-center">
+                <select id="cleanTypeFilter" class="select-inline" aria-label="Filtra per categoria">
+                    <option value="">Tutte le categorie</option>
+                    <?php foreach ($taskTypes as $tt): ?>
+                        <option value="<?= domo_e($tt['label']) ?>"><?= domo_e($tt['label']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <select id="cleanRoomFilter" class="select-inline" aria-label="Filtra per stanza">
+                    <option value="">Tutte le stanze</option>
+                    <?php foreach ($houseRooms as $r): ?>
+                        <option value="<?= domo_e($r) ?>"><?= domo_e($r) ?></option>
+                    <?php endforeach; ?>
+                </select>
+                <select id="cleanUserFilter" class="select-inline" aria-label="Filtra per assegnatario">
+                    <option value="0">Tutti gli assegnatari</option>
+                    <?php foreach ($usersList as $u): ?>
+                        <option value="<?= (int) $u['id'] ?>"><?= domo_e($u['display_name'] ?: $u['username']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
 
-        <div class="mod-filter-right">
-            <label class="mod-filter-search">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-                </svg>
-                <input type="search" id="cleanSearchInput" placeholder="Cerca..." aria-label="Cerca attivita">
-            </label>
+            <div class="mod-filter-right">
+                <label class="mod-filter-search">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+                    </svg>
+                    <input type="search" id="cleanSearchInput" placeholder="Cerca..." aria-label="Cerca attivita">
+                </label>
+            </div>
         </div>
     </div>
 
@@ -407,10 +422,32 @@ document.addEventListener('DOMContentLoaded', () => {
         load();
     });
 
-    typeSel?.addEventListener('change', load);
-    roomSel?.addEventListener('change', load);
-    userSel?.addEventListener('change', load);
-    searchInp?.addEventListener('input', render);
+    const cleanFiltersToggle = document.getElementById('btnCleanFiltersToggle');
+    const cleanFilterDrawer = document.getElementById('cleanFilterDrawer');
+    const cleanFiltersBadge = document.getElementById('cleanFiltersBadge');
+
+    function syncCleanFiltersBadge() {
+        if (!cleanFiltersBadge) return;
+        let cnt = 0;
+        if (typeSel && typeSel.value) cnt++;
+        if (roomSel && roomSel.value) cnt++;
+        if (userSel && Number(userSel.value || 0) > 0) cnt++;
+        if (searchInp && searchInp.value.trim()) cnt++;
+        cleanFiltersBadge.textContent = String(cnt);
+        cleanFiltersBadge.hidden = cnt === 0;
+    }
+
+    if (cleanFiltersToggle && cleanFilterDrawer) {
+        cleanFiltersToggle.addEventListener('click', () => {
+            const isOpen = cleanFilterDrawer.classList.toggle('is-open');
+            cleanFiltersToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+    }
+
+    typeSel?.addEventListener('change', () => { syncCleanFiltersBadge(); load(); });
+    roomSel?.addEventListener('change', () => { syncCleanFiltersBadge(); load(); });
+    userSel?.addEventListener('change', () => { syncCleanFiltersBadge(); load(); });
+    searchInp?.addEventListener('input', () => { syncCleanFiltersBadge(); render(); });
 
     document.getElementById('btnNewCleaning')?.addEventListener('click', () => openForm());
     document.getElementById('cf_freq')?.addEventListener('change', syncFreqVisibility);
