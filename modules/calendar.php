@@ -20,8 +20,8 @@ $taskTypes = domo_get_lookups('household_task_type', true);
 $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia stanza');
 ?>
 
-<section class="card mod-shell-card">
-    <div class="mod-header">
+<section class="card mod-shell-card cal-page-card">
+    <div class="mod-header cal-page-header">
         <div class="mod-header-title">
             <span class="ops-card-icon mod-maintenance"><?= domo_icon('calendar') ?></span>
             <h2>Calendario</h2>
@@ -151,6 +151,7 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const canOperateCleaning = <?= $canOperateCleaning ? 'true' : 'false' ?>;
+    const cleaningListUrl = <?= domo_can_view('cleaning', $currentUser) ? json_encode(domo_url('index.php?page=cleaning'), JSON_UNESCAPED_UNICODE) : 'null' ?>;
     const defaultRoom = <?= json_encode($defaultRoom, JSON_UNESCAPED_UNICODE) ?>;
     const defaultTaskType = <?= json_encode($defaultTaskType, JSON_UNESCAPED_UNICODE) ?>;
     const enabledCalDomains = <?= json_encode($enabledCalDomains, JSON_UNESCAPED_UNICODE) ?>;
@@ -223,6 +224,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!window.DomoCalendar) return;
         calInstance = window.DomoCalendar.mount(mountEl, {
             defaultDomains: enabledCalDomains,
+            canCreate: canOperateCleaning,
+            cleaningListUrl,
             onCreateSlot: ({ date, time }) => openTaskModal(null, { date, time }),
             onEditEvent: (evObj) => {
                 if (evObj.domain === 'cleaning' && evObj.raw && canOperateCleaning) {

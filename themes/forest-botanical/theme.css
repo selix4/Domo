@@ -118,3 +118,11 @@
 .ops-btn-done {
     border-color: rgba(110, 231, 183, 0.42);
 }
+
+@media (max-width: 768px) {
+    .app-body {
+        background-attachment: scroll;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+}

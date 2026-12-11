@@ -62,6 +62,29 @@
     --dcal-today-bg: rgba(56, 189, 248, 0.08);
 }
 
+/* Testata mobile 1 riga stile Google Calendar (nascosta su desktop > 768px) */
+.dcal-mobile-bar {
+    display: none;
+}
+
+.dcal-day-dow-short,
+.dcal-wd-short {
+    display: none;
+}
+
+.dcal-chip-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.dcal-dom-svg {
+    width: 15px;
+    height: 15px;
+    display: block;
+}
+
 /* Barra controlli superiore */
 .dcal-toolbar {
     display: flex;
@@ -997,50 +1020,405 @@ body.dcal-is-resizing * {
 }
 
 /* ============================================================================
- * RESPONSIVE MOBILE / TABLET PWA
+ * RESPONSIVE MOBILE / TABLET PWA (<= 768px — stile Google Calendar Mobile)
  * ============================================================================ */
-@media (max-width: 767px) {
+@media (max-width: 768px) {
+    .cal-page-card {
+        padding: 8px 8px 10px !important;
+        gap: 6px !important;
+    }
+
+    .cal-page-header {
+        display: none !important;
+    }
+
     .dcal-shell {
-        --dcal-hour-height: 52px;
-        --dcal-gutter-w: 46px;
+        --dcal-hour-height: 48px;
+        --dcal-gutter-w: 40px;
+        gap: 7px;
+        padding-top: 0;
+        border-top: none;
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
     }
 
+    /* Nasconde la barra desktop (titolo intervallo + 5 pillole vista) */
     .dcal-toolbar {
-        flex-direction: column;
-        align-items: stretch;
+        display: none !important;
     }
 
-    .dcal-nav-group {
+    /* Testata mobile unica su 1 riga: Mese Anno | Oggi, +, ⋮ */
+    .dcal-mobile-bar {
+        display: flex;
+        align-items: center;
         justify-content: space-between;
-    }
-
-    .dcal-period-title {
-        font-size: 1.0rem;
-        margin-left: 0;
+        gap: 8px;
+        min-height: 40px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--dcal-line);
         width: 100%;
-        order: 3;
+        max-width: 100%;
+        min-width: 0;
     }
 
-    .dcal-view-pills {
-        width: 100%;
-        justify-content: space-between;
-    }
-
-    .dcal-view-pill {
+    .dcal-mobile-month {
+        margin: 0;
+        font-family: var(--domo-font-heading);
+        font-size: 1.06rem;
+        font-weight: 800;
+        color: var(--domo-text-primary);
+        letter-spacing: -0.015em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        min-width: 0;
         flex: 1 1 auto;
-        text-align: center;
-        padding: 6px 6px;
-        font-size: 0.78rem;
+    }
+
+    .dcal-mobile-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+    }
+
+    .dcal-m-today-btn {
+        appearance: none;
+        min-height: 36px;
+        padding: 0 11px;
+        border-radius: 999px;
+        border: 1px solid var(--domo-border-strong);
+        background: var(--domo-bg-surface);
+        color: var(--domo-text-primary);
+        font: inherit;
+        font-size: 0.82rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .dcal-m-today-btn:active {
+        background: var(--domo-bg-subtle);
+    }
+
+    .dcal-m-circle-btn {
+        appearance: none;
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+        padding: 0;
+        border-radius: 50%;
+        border: 1px solid var(--domo-border-strong);
+        background: var(--domo-bg-surface);
+        color: var(--domo-text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+    }
+
+    .dcal-m-circle-btn.is-add {
+        background: var(--domo-accent-primary);
+        border-color: var(--domo-accent-primary);
+        color: var(--domo-accent-primary-text);
+        box-shadow: 0 2px 8px var(--domo-accent-primary-soft);
+    }
+
+    .dcal-m-circle-btn:active {
+        transform: scale(0.95);
+    }
+
+    /* Menu dropdown a 3 pallini (⋮) */
+    .dcal-m-menu-wrap {
+        position: relative;
+    }
+
+    .dcal-mobile-menu {
+        position: absolute;
+        top: calc(100% + 6px);
+        right: 0;
+        min-width: 192px;
+        padding: 6px;
+        border-radius: 13px;
+        background: var(--domo-bg-surface);
+        border: 1px solid var(--domo-border-strong);
+        box-shadow: var(--domo-shadow-elevated);
+        z-index: 45;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+    }
+
+    .dcal-mobile-menu[hidden] {
+        display: none !important;
+    }
+
+    .dcal-m-menu-head {
+        font-size: 0.7rem;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--domo-text-muted);
+        padding: 4px 10px 6px;
+    }
+
+    .dcal-m-menu-item {
+        appearance: none;
+        border: none;
+        background: transparent;
+        color: var(--domo-text-primary);
+        font: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        min-height: 38px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        text-align: left;
+        text-decoration: none;
+        cursor: pointer;
+        width: 100%;
+    }
+
+    .dcal-m-menu-item:hover,
+    .dcal-m-menu-item:active {
+        background: var(--domo-bg-subtle);
+        text-decoration: none;
+    }
+
+    .dcal-m-menu-item.is-active {
+        background: var(--domo-accent-primary-soft);
+        color: var(--domo-accent-primary);
+        font-weight: 700;
+    }
+
+    .dcal-m-menu-check {
+        font-weight: 800;
+        font-size: 0.9rem;
+    }
+
+    .dcal-m-menu-sep {
+        height: 1px;
+        background: var(--domo-border-color);
+        margin: 4px 4px;
+    }
+
+    .dcal-m-menu-item.is-link {
+        color: var(--domo-accent-primary);
+        font-weight: 700;
+    }
+
+    /* 4 cerchietti filtro a sola icona (36x36px) su striscia sottile */
+    .dcal-filterbar {
+        padding: 0;
+        justify-content: flex-start;
+    }
+
+    .dcal-domain-chips {
+        gap: 8px;
+        flex-wrap: nowrap;
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .dcal-domain-chip {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+        padding: 0;
+        border-radius: 50%;
+        justify-content: center;
+        gap: 0;
+        border-width: 1.5px;
+        border-color: var(--domo-border-strong);
+        background: var(--domo-bg-subtle);
+        color: var(--domo-text-muted);
+        opacity: 0.72;
+    }
+
+    .dcal-domain-chip.is-active {
+        opacity: 1;
+        background: var(--chip-soft, var(--domo-accent-primary-soft));
+        border-color: var(--chip-color, var(--domo-accent-primary));
+        color: var(--chip-color, var(--domo-accent-primary));
+        box-shadow: 0 2px 6px rgba(15, 33, 45, 0.10);
+    }
+
+    .dcal-domain-chip .dcal-chip-dot,
+    .dcal-domain-chip .dcal-chip-label {
+        display: none !important;
+    }
+
+    .dcal-dom-svg {
+        width: 18px;
+        height: 18px;
+    }
+
+    /* Griglia dinamica a larghezza piena (100% senza barre orizzontali) */
+    .dcal-stage {
+        border-radius: 11px;
+        width: 100%;
+        max-width: 100%;
+        overflow: hidden;
+    }
+
+    .dcal-time-wrap {
+        overflow-x: hidden;
+        overflow-y: auto;
+        max-height: calc(100dvh - 235px);
+        min-height: 380px;
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .dcal-time-inner,
+    .dcal-time-inner[data-cols="7"],
+    .dcal-time-inner[data-cols="5"],
+    .dcal-time-inner[data-cols="3"],
+    .dcal-time-inner[data-cols="1"] {
+        min-width: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    .dcal-day-headers,
+    .dcal-allday-row,
+    .dcal-time-body {
+        grid-template-columns: 40px repeat(var(--dcal-cols, 7), minmax(0, 1fr));
+        width: 100%;
+        max-width: 100%;
+    }
+
+    .dcal-corner-cell {
+        font-size: 0.64rem;
+        padding: 6px 2px;
+    }
+
+    .dcal-day-head {
+        padding: 5px 2px;
+        gap: 2px;
+        min-width: 0;
+    }
+
+    .dcal-day-dow-full,
+    .dcal-wd-full {
+        display: none;
+    }
+
+    .dcal-day-dow-short,
+    .dcal-wd-short {
+        display: inline;
+    }
+
+    .dcal-day-dow {
+        font-size: 0.68rem;
+        letter-spacing: 0;
+    }
+
+    .dcal-day-num {
+        width: 24px;
+        height: 24px;
+        font-size: 0.82rem;
+    }
+
+    .dcal-allday-label {
+        font-size: 0.60rem;
+        padding: 4px 2px;
+        line-height: 1.05;
+    }
+
+    .dcal-allday-cell {
+        min-height: 32px;
+        padding: 2px;
+        min-width: 0;
+    }
+
+    .dcal-hour-label {
+        padding: 0 4px 0 0;
+        font-size: 0.68rem;
+    }
+
+    .dcal-mm {
+        display: none;
+    }
+
+    .dcal-day-col {
+        min-width: 0;
+    }
+
+    .dcal-event {
+        padding: 2px 3px 3px;
+        border-radius: 6px;
+        border-left-width: 3px;
+        font-size: 0.69rem;
+        line-height: 1.15;
+    }
+
+    .dcal-ev-time {
+        font-size: 0.62rem;
+    }
+
+    .dcal-ev-sub {
+        display: none;
+    }
+
+    /* Vista 7 colonne Settimana: etichette ultra-snelle senza tagli */
+    .dcal-time-inner[data-cols="7"] .dcal-ev-time {
+        display: none;
+    }
+
+    .dcal-time-inner[data-cols="7"] .dcal-event {
+        padding: 2px 2px;
+        font-size: 0.65rem;
+    }
+
+    /* Vista Mese compatta 100% senza overflow */
+    .dcal-month-wd {
+        padding: 6px 2px;
+        font-size: 0.72rem;
     }
 
     .dcal-month-cell {
-        min-height: 78px;
-        padding: 4px 3px;
+        min-height: 66px;
+        padding: 3px 2px;
+        gap: 2px;
+    }
+
+    .dcal-month-daynum {
+        width: 22px;
+        height: 22px;
+        font-size: 0.74rem;
     }
 
     .dcal-pill {
-        padding: 2px 4px;
+        padding: 2px 3px;
+        gap: 2px;
+        font-size: 0.66rem;
+        border-left-width: 2.5px;
+    }
+
+    .dcal-pill-time {
+        display: none;
+    }
+
+    .dcal-more-btn {
+        font-size: 0.66rem;
+        padding: 1px 2px;
+    }
+
+    .dcal-footer-hint {
         font-size: 0.70rem;
+        line-height: 1.3;
     }
 
     .dcal-undo-bar {

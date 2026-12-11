@@ -108,3 +108,11 @@
 .nav-link.is-active {
     box-shadow: inset 3px 0 0 var(--domo-accent-primary);
 }
+
+@media (max-width: 768px) {
+    .app-body {
+        background-attachment: scroll;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+}

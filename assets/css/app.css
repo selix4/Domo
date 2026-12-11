@@ -4700,7 +4700,483 @@ body.has-active-timer .content-wrap {
 
     .users-table tr.user-row .user-row-actions .btn {
         flex: 1 1 auto;
-        min-height: 38px;
+        min-height: 36px;
         justify-content: center;
+    }
+}
+
+/* ==========================================================================
+ * REVISIONE MOBILE COMPLETA (<= 768px): ZERO OVERFLOW ORIZZONTALE,
+ * PADDING COMPATTO (10px 12px), BARRE WRAPPATE E RIGHE A 2 LIVELLI
+ * ========================================================================== */
+@media (max-width: 768px) {
+    :root {
+        --topbar-h: 56px;
+        --bottom-nav-h: 64px;
+        --domo-space-card: 12px;
+        --domo-space-gap: 10px;
+    }
+
+    html,
+    body {
+        width: 100%;
+        max-width: 100%;
+        overflow-x: hidden;
+    }
+
+    /* Contenimento rigoroso alla larghezza del viewport (100vw) */
+    .app-shell,
+    .app-main,
+    .content-wrap,
+    .topbar,
+    .card,
+    .mod-shell-card,
+    .mod-header,
+    .mod-header-title,
+    .mod-header-actions,
+    .mod-filterbar,
+    .mod-filter-left,
+    .mod-filter-center,
+    .mod-filter-right,
+    .mod-filter-search,
+    .mod-stats-strip,
+    .mod-compact-list,
+    .mod-row,
+    .mod-row-main,
+    .mod-row-meta,
+    .mod-row-actions,
+    .toolbar,
+    .toolbar-group,
+    .pill-bar,
+    .ops-header-zone,
+    .ops-top-row,
+    .ops-status-strip,
+    .ops-pills-group,
+    .ops-cta-group,
+    .ops-grid,
+    .ops-col-main,
+    .ops-col-side,
+    .ops-card,
+    .ops-task-row,
+    .ops-task-left,
+    .ops-task-actions,
+    .table-wrap,
+    .data-table,
+    .settings-layout,
+    .settings-nav,
+    .settings-pane,
+    .form-grid,
+    .grid-2,
+    .grid-3,
+    .pet-grid-uniform,
+    .pet-card-compact,
+    .house-module-row,
+    .pantry-row,
+    .shop-row,
+    .shopping-add-bar,
+    .alert,
+    .demo-mode-bar {
+        box-sizing: border-box;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .alert,
+    .demo-mode-bar,
+    .help-accordion-body,
+    code,
+    pre {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+    }
+
+    pre {
+        white-space: pre-wrap;
+        max-width: 100%;
+        overflow-x: auto;
+    }
+
+    /* Margini e padding compatti per massimizzare lo spazio utile */
+    .content-wrap {
+        padding: 10px 12px calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 14px);
+        gap: 10px;
+    }
+
+    .card,
+    .mod-shell-card,
+    .ops-card,
+    .ops-card-compact {
+        padding: 10px 12px;
+    }
+
+    /* Topbar compatta e anti-overflow */
+    .topbar {
+        height: var(--topbar-h);
+        padding: 0 10px;
+        gap: 6px;
+    }
+
+    .topbar-left {
+        min-width: 0;
+        flex: 1 1 auto;
+        gap: 8px;
+    }
+
+    .topbar-right {
+        flex-shrink: 0;
+        gap: 4px;
+    }
+
+    .topbar-title {
+        font-size: 1.08rem;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .topbar-title > span:last-child {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .topbar .icon-btn {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+        min-height: 38px;
+    }
+
+    .topbar .icon-btn .icon {
+        width: 21px;
+        height: 21px;
+    }
+
+    /* Bottom Navigation Bar a 5 voci uniformi (Oggi, Calendario, Spesa, Barcode, Menu) */
+    .bottom-nav {
+        height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px));
+        padding: 2px 4px env(safe-area-inset-bottom, 0px);
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 2px;
+        width: 100%;
+        max-width: 100vw;
+        overflow: hidden;
+    }
+
+    .bottom-nav-item {
+        min-height: 54px;
+        min-width: 0;
+        padding: 4px 2px;
+        gap: 3px;
+        font-size: 0.72rem;
+        line-height: 1.1;
+        overflow: hidden;
+        border-radius: 10px;
+    }
+
+    .bottom-nav-item .icon {
+        width: 21px;
+        height: 21px;
+    }
+
+    .bottom-nav-item > span:not(.scan-pill) {
+        display: block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .bottom-nav-item.is-scan .scan-pill {
+        width: 44px;
+        height: 28px;
+    }
+
+    .bottom-nav-item.is-scan .scan-pill .icon {
+        width: 19px;
+        height: 19px;
+    }
+
+    .bottom-nav-item.is-active {
+        background: var(--domo-accent-primary-soft);
+    }
+
+    /* Wrapping pulito su tutte le barre orizzontali, pillole, filtri e tab Impostazioni */
+    .pill-bar,
+    .mod-header,
+    .mod-header-actions,
+    .mod-filterbar,
+    .mod-filter-left,
+    .mod-filter-center,
+    .mod-filter-right,
+    .toolbar-group {
+        flex-wrap: wrap;
+        width: 100%;
+    }
+
+    .mod-header {
+        gap: 8px;
+    }
+
+    .mod-header-actions {
+        gap: 6px;
+    }
+
+    .mod-header-actions .btn,
+    .toolbar-group .btn {
+        min-height: 36px;
+        padding: 6px 10px;
+        font-size: 0.82rem;
+    }
+
+    .mod-filterbar {
+        gap: 8px;
+        padding-top: 8px;
+    }
+
+    .mod-filter-left {
+        gap: 5px;
+    }
+
+    .mod-filter-left .pill,
+    .pill-bar .pill {
+        min-height: 34px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+    }
+
+    .mod-filter-center {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .mod-filter-center > select,
+    .mod-filter-center > .select-inline {
+        flex: 1 1 calc(50% - 4px);
+        width: auto;
+        min-width: 0 !important;
+        min-height: 38px !important;
+        padding: 6px 8px;
+        font-size: 15px !important;
+    }
+
+    .mod-filter-right,
+    .mod-filter-search {
+        width: 100%;
+        flex: 1 1 100%;
+    }
+
+    .mod-filter-search {
+        min-height: 38px;
+        padding: 4px 10px;
+    }
+
+    .mod-filter-search input {
+        min-height: 30px !important;
+    }
+
+    /* Tab Impostazioni: wrapping ordinato senza barra di scorrimento orizzontale */
+    .settings-nav {
+        flex-direction: row;
+        flex-wrap: wrap;
+        overflow-x: visible;
+        padding: 6px;
+        gap: 6px;
+    }
+
+    .settings-tab {
+        min-height: 36px;
+        padding: 6px 10px;
+        font-size: 0.82rem;
+        gap: 5px;
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .settings-tab .icon {
+        width: 17px;
+        height: 17px;
+    }
+
+    /* Righe operative compatte a 2 livelli (Dashboard, Pulizie, Manutenzioni, Giardino, Animali) */
+    .ops-greeting h2 {
+        font-size: 1.24rem;
+    }
+
+    .ops-top-row {
+        gap: 8px;
+    }
+
+    .ops-search-wrap {
+        min-width: 0;
+        min-height: 40px;
+        padding: 4px 12px;
+    }
+
+    .ops-search-wrap input {
+        min-height: 32px !important;
+    }
+
+    .ops-pill {
+        min-height: 38px;
+        padding: 5px 8px 5px 10px;
+        font-size: 0.82rem;
+    }
+
+    .ops-cta-btn {
+        min-height: 38px;
+        padding: 6px 8px;
+        font-size: 0.79rem;
+    }
+
+    .ops-task-row,
+    .ops-task-row.ops-task-slim {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 6px;
+        padding: 8px 10px;
+    }
+
+    .ops-task-left {
+        width: 100%;
+        gap: 6px;
+    }
+
+    .ops-task-title {
+        white-space: normal;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+    }
+
+    .ops-task-actions {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .ops-btn-play,
+    .ops-btn-done {
+        min-height: 36px;
+        padding: 5px 12px;
+        font-size: 0.8rem;
+        flex: 0 1 auto;
+    }
+
+    .mod-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 7px;
+        padding: 8px 10px;
+    }
+
+    .mod-row-main {
+        width: 100%;
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+
+    .mod-row-title {
+        white-space: normal;
+        line-height: 1.25;
+        flex: 1 1 auto;
+    }
+
+    .mod-row-note {
+        max-width: 100%;
+        white-space: normal;
+        flex: 1 1 100%;
+    }
+
+    .mod-row-meta {
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+
+    .mod-row-actions {
+        width: 100%;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding-top: 6px;
+        border-top: 1px dashed var(--domo-border-color);
+    }
+
+    .mod-row-actions .btn,
+    .mod-row-actions .mod-icon-act {
+        min-height: 36px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+    }
+
+    /* Lista Spesa e Dispensa: 2 livelli compatti senza overflow */
+    .shop-row {
+        padding: 8px 10px;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+
+    .shop-check {
+        width: 36px;
+        height: 36px;
+        font-size: 0.95rem;
+    }
+
+    .pantry-row {
+        padding: 9px 10px;
+        gap: 7px;
+    }
+
+    .pantry-controls .btn,
+    .pantry-row .btn,
+    .qty-stepper .icon-btn,
+    .qty-stepper .btn {
+        min-height: 36px;
+        min-width: 36px;
+    }
+
+    /* Schede Animali e Moduli Casa compatte */
+    .pet-grid-uniform {
+        grid-template-columns: 1fr;
+        gap: 8px;
+    }
+
+    .pet-card-compact {
+        padding: 10px 12px;
+    }
+
+    .pet-card-actions {
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+
+    .pet-card-actions .btn,
+    .pet-card-actions .mod-icon-act {
+        min-height: 36px;
+        padding: 5px 10px;
+        font-size: 0.8rem;
+        flex: 1 1 auto;
+        justify-content: center;
+    }
+
+    .house-module-row {
+        padding: 10px;
+        gap: 10px;
+    }
+
+    /* Tabelle generiche senza overflow orizzontale */
+    .table-wrap {
+        overflow-x: hidden;
+    }
+
+    .toast-stack {
+        left: 10px;
+        right: 10px;
+        bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom, 0px) + 10px);
     }
 }

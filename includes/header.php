@@ -36,8 +36,8 @@ $roleLabel = match ((string) ($currentUser['role'] ?? 'limited')) {
     default => 'Limitato',
 };
 
-// Costruisce le 4 voci rapide (+ "Altro" = 5 voci) per la bottom-bar mobile (< 992px):
-// Oggi, Calendario, Spesa, Scansiona Barcode, Menu/Altro (filtrate sui permessi reali dell'utente)
+// Costruisce le 4 voci rapide (+ "Menu" = 5 voci uniformi) per la bottom-bar mobile (< 992px):
+// Oggi, Calendario, Spesa, Barcode, Menu (filtrate sui permessi reali e sui moduli attivi della casa)
 $mobileSlots = [
     'dashboard' => ['label' => 'Oggi', 'icon' => 'home', 'scan' => false],
     'calendar' => ['label' => 'Calendario', 'icon' => 'calendar', 'scan' => false],
@@ -91,8 +91,12 @@ if (count($mobileQuickNav) < 4) {
     <link rel="stylesheet" id="domoThemeCss" href="<?= domo_e(domo_url('themes/' . $activeThemeSlug . '/theme.css?v=' . $themeCssVer)) ?>">
     <link rel="stylesheet" id="domoCustomCss" href="<?= domo_e(domo_url('api/themes.php?action=custom_css&v=' . $themeCssVer)) ?>">
     <?php foreach (($extraStyles ?? []) as $cssPath): ?>
-        <?php $cssVer = (string) (@filemtime(DOMO_ROOT . '/' . ltrim((string) $cssPath, '/')) ?: '1'); ?>
-        <link rel="stylesheet" href="<?= domo_e(domo_url(ltrim((string) $cssPath, '/') . '?v=' . $cssVer)) ?>">
+        <?php
+            $cssClean = ltrim((string) $cssPath, '/');
+            $cssFull = DOMO_ROOT . '/' . $cssClean;
+            $cssVer = ((string) (@filemtime($cssFull) ?: '28')) . '-' . ((string) (@filesize($cssFull) ?: '0'));
+        ?>
+        <link rel="stylesheet" href="<?= domo_e(domo_url($cssClean . '?v=' . $cssVer)) ?>">
     <?php endforeach; ?>
 </head>
 <body class="app-body" data-module="<?= domo_e($currentPage) ?>">
@@ -199,7 +203,7 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
                     <?php if (isset($modBadgeIcons[$currentPage])): ?>
                         <span class="topbar-mod-badge mod-<?= domo_e($currentPage) ?>" aria-hidden="true"><?= domo_icon($modBadgeIcons[$currentPage]) ?></span>
                     <?php endif; ?>
-                    <span><?= domo_e($pageTitle) ?></span>
+                    <span class="topbar-title-text"><?= domo_e($pageTitle) ?></span>
                 </h1>
             </div>
             <div class="topbar-right">

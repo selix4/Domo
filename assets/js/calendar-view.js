@@ -24,13 +24,34 @@
     };
 
     const DOMAIN_META = {
-        cleaning: { label: 'Pulizie & Casa', icon: '🧹', color: '#d97706' },
-        maintenance: { label: 'Manutenzioni', icon: '🔧', color: '#0f766e' },
-        garden: { label: 'Giardino', icon: '🌿', color: '#15803d' },
-        pets: { label: 'Animali', icon: '🐾', color: '#7e22ce' },
+        cleaning: {
+            label: 'Pulizie & Casa',
+            icon: '🧹',
+            svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path d="M5 19l1-2.5L8.5 15.5 6 14.5 5 12l-1 2.5-2.5 1 2.5 1L5 19z"/><path d="M19 20l.8-2 2-.8-2-.8-.8-2-.8 2-2 .8 2 .8.8 2z"/></svg>',
+            color: '#d97706',
+        },
+        maintenance: {
+            label: 'Manutenzioni',
+            icon: '🔧',
+            svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6a2 2 0 1 0 2.8 2.8l6-6a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.8-2.8 2.2-2.2z"/></svg>',
+            color: '#0f766e',
+        },
+        garden: {
+            label: 'Giardino',
+            icon: '🌿',
+            svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>',
+            color: '#15803d',
+        },
+        pets: {
+            label: 'Animali',
+            icon: '🐾',
+            svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>',
+            color: '#7e22ce',
+        },
     };
 
     const DAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
+    const DAYS_INITIAL = ['D', 'L', 'M', 'M', 'G', 'V', 'S'];
     const DAYS_LONG = ['Domenica', 'Lunedì', 'Martedì', 'Mercoledì', 'Giovedì', 'Venerdì', 'Sabato'];
     const MONTHS_LONG = [
         'Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno',
@@ -427,9 +448,29 @@
             nowTimerId: null,
         };
 
-        // Struttura base DOM: Barra Navigazione+Viste (1 riga) -> Filtri Dominio (1 riga) -> Griglia -> Suggerimento discreto a pie di griglia
+        const canCreate = options.canCreate !== false && typeof options.onCreateSlot === 'function';
+        const cleaningListUrl = typeof options.cleaningListUrl === 'string' && options.cleaningListUrl ? options.cleaningListUrl : '';
+
+        // Struttura base DOM:
+        // - Testata mobile 1 riga stile Google Calendar (Mese Anno | Oggi, +, ⋮)
+        // - Barra desktop (Oggi, < >, periodo, 5 viste)
+        // - Barra filtri dominio (pillole desktop / 4 cerchietti solo icona mobile)
+        // - Griglia calendario + swipe touch
         containerEl.innerHTML = `
             <div class="dcal-shell">
+                <div class="dcal-mobile-bar">
+                    <h3 class="dcal-mobile-month" data-cal-mobile-month></h3>
+                    <div class="dcal-mobile-actions">
+                        <button type="button" class="dcal-m-today-btn" data-cal-action="today">Oggi</button>
+                        ${canCreate ? '<button type="button" class="dcal-m-circle-btn is-add" data-cal-action="new" aria-label="Nuova attività" title="Nuova attività"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}
+                        <div class="dcal-m-menu-wrap">
+                            <button type="button" class="dcal-m-circle-btn" data-cal-menu-toggle aria-label="Opzioni vista calendario" aria-haspopup="menu" aria-expanded="false" title="Cambia vista">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
+                            </button>
+                            <div class="dcal-mobile-menu" role="menu" data-cal-mobile-menu hidden></div>
+                        </div>
+                    </div>
+                </div>
                 <div class="dcal-toolbar">
                     <div class="dcal-nav-group">
                         <button type="button" class="dcal-nav-btn" data-cal-action="today">Oggi</button>
@@ -449,9 +490,17 @@
 
         const shellEl = containerEl.querySelector('.dcal-shell');
         const periodEl = containerEl.querySelector('[data-cal-period]');
+        const mobileMonthEl = containerEl.querySelector('[data-cal-mobile-month]');
+        const mobileMenuBtn = containerEl.querySelector('[data-cal-menu-toggle]');
+        const mobileMenuEl = containerEl.querySelector('[data-cal-mobile-menu]');
         const viewsEl = containerEl.querySelector('[data-cal-views]');
         const domainsEl = containerEl.querySelector('[data-cal-domains]');
         const stageEl = containerEl.querySelector('[data-cal-stage]');
+
+        function closeMobileMenu() {
+            if (mobileMenuEl) mobileMenuEl.hidden = true;
+            if (mobileMenuBtn) mobileMenuBtn.setAttribute('aria-expanded', 'false');
+        }
 
         // Calcolo range date per la vista corrente
         function getRangeInfo() {
@@ -510,6 +559,10 @@
         function renderToolbar() {
             const info = getRangeInfo();
             periodEl.textContent = info.title;
+            if (mobileMonthEl) {
+                const refDate = state.view === 'month' ? state.anchor : (info.days[0] || state.anchor);
+                mobileMonthEl.textContent = `${MONTHS_LONG[refDate.getMonth()]} ${refDate.getFullYear()}`;
+            }
 
             viewsEl.innerHTML = VALID_VIEWS.map((v) => `
                 <button type="button"
@@ -521,6 +574,23 @@
                 </button>
             `).join('');
 
+            if (mobileMenuEl) {
+                const viewItems = VALID_VIEWS.map((v) => `
+                    <button type="button"
+                            class="dcal-m-menu-item ${state.view === v ? 'is-active' : ''}"
+                            role="menuitemradio"
+                            aria-checked="${state.view === v ? 'true' : 'false'}"
+                            data-view="${v}">
+                        <span>${escapeHtml(VIEW_LABELS[v])}</span>
+                        <span class="dcal-m-menu-check" aria-hidden="true">${state.view === v ? '✓' : ''}</span>
+                    </button>
+                `).join('');
+                const listLink = cleaningListUrl
+                    ? `<div class="dcal-m-menu-sep"></div><a class="dcal-m-menu-item is-link" role="menuitem" href="${escapeHtml(cleaningListUrl)}"><span>Vista Elenco Pulizie</span><span aria-hidden="true">→</span></a>`
+                    : '';
+                mobileMenuEl.innerHTML = `<div class="dcal-m-menu-head">Intervallo vista</div>${viewItems}${listLink}`;
+            }
+
             domainsEl.innerHTML = state.allowedDomains.map((dom) => {
                 const meta = DOMAIN_META[dom];
                 if (!meta) return '';
@@ -529,9 +599,12 @@
                     <button type="button"
                             class="dcal-domain-chip ${active ? 'is-active' : ''}"
                             data-domain="${dom}"
-                            aria-pressed="${active ? 'true' : 'false'}">
+                            aria-pressed="${active ? 'true' : 'false'}"
+                            aria-label="${escapeHtml(meta.label)}"
+                            title="${escapeHtml(meta.label)}">
                         <span class="dcal-chip-dot"></span>
-                        <span>${meta.icon} ${escapeHtml(meta.label)}</span>
+                        <span class="dcal-chip-icon">${meta.svg || meta.icon}</span>
+                        <span class="dcal-chip-label">${escapeHtml(meta.label)}</span>
                     </button>
                 `;
             }).join('');
@@ -623,7 +696,8 @@
                 const isToday = iso === todayIso;
                 return `
                     <div class="dcal-day-head ${isToday ? 'is-today' : ''}" data-jump-day="${iso}" title="Apri vista Giorno">
-                        <span class="dcal-day-dow">${DAYS_SHORT[d.getDay()]}</span>
+                        <span class="dcal-day-dow dcal-day-dow-full">${DAYS_SHORT[d.getDay()]}</span>
+                        <span class="dcal-day-dow dcal-day-dow-short" aria-hidden="true">${DAYS_INITIAL[d.getDay()]}</span>
                         <span class="dcal-day-num">${d.getDate()}</span>
                     </div>
                 `;
@@ -652,7 +726,7 @@
 
             const hoursLabelsHtml = [];
             for (let h = START_HOUR; h < END_HOUR; h++) {
-                hoursLabelsHtml.push(`<div class="dcal-hour-label"><span>${pad2(h)}:00</span></div>`);
+                hoursLabelsHtml.push(`<div class="dcal-hour-label"><span><span class="dcal-hh">${pad2(h)}</span><span class="dcal-mm">:00</span></span></div>`);
             }
 
             const dayColsHtml = info.days.map((d) => {
@@ -763,8 +837,16 @@
                 });
             });
 
-            const maxVisible = window.innerWidth < 768 ? 2 : 3;
-            const weekdays = ['Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab', 'Dom'];
+            const maxVisible = window.innerWidth <= 768 ? 2 : 3;
+            const weekdays = [
+                { full: 'Lun', short: 'L' },
+                { full: 'Mar', short: 'M' },
+                { full: 'Mer', short: 'M' },
+                { full: 'Gio', short: 'G' },
+                { full: 'Ven', short: 'V' },
+                { full: 'Sab', short: 'S' },
+                { full: 'Dom', short: 'D' },
+            ];
 
             const cellsHtml = info.days.map((d) => {
                 const iso = toIsoDate(d);
@@ -803,7 +885,7 @@
 
             stageEl.innerHTML = `
                 <div class="dcal-month-weekdays">
-                    ${weekdays.map((w) => `<div class="dcal-month-wd">${w}</div>`).join('')}
+                    ${weekdays.map((w) => `<div class="dcal-month-wd"><span class="dcal-wd-full">${w.full}</span><span class="dcal-wd-short" aria-hidden="true">${w.short}</span></div>`).join('')}
                 </div>
                 <div class="dcal-month-grid">
                     ${cellsHtml}
@@ -1440,31 +1522,107 @@
         });
 
         // --------------------------------------------------------------------
-        // Eventi barra controlli (Oggi, <, >, cambio vista, filtri domini)
+        // Navigazione periodo (comune a bottoni + swipe touch sinistra/destra)
+        // --------------------------------------------------------------------
+        function shiftPeriod(dir) {
+            if (state.view === 'day') state.anchor = addDays(state.anchor, dir);
+            else if (state.view === '3days') state.anchor = addDays(state.anchor, dir * 3);
+            else if (state.view === 'week' || state.view === 'workweek') state.anchor = addDays(state.anchor, dir * 7);
+            else if (state.view === 'month') {
+                state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + dir, 1);
+            }
+            loadEvents();
+        }
+
+        // Gesto swipe orizzontale su smartphone/tablet sull'area griglia calendario
+        let swipeTrack = null;
+        stageEl.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) {
+                swipeTrack = null;
+                return;
+            }
+            if (dragSession && dragSession.active) {
+                swipeTrack = null;
+                return;
+            }
+            const t = e.touches[0];
+            swipeTrack = {
+                x: t.clientX,
+                y: t.clientY,
+                time: Date.now(),
+            };
+        }, { passive: true });
+
+        stageEl.addEventListener('touchcancel', () => {
+            swipeTrack = null;
+        }, { passive: true });
+
+        stageEl.addEventListener('touchend', (e) => {
+            if (!swipeTrack) return;
+            const tr = swipeTrack;
+            swipeTrack = null;
+            if (dragSession && dragSession.active) return;
+            if (!e.changedTouches || !e.changedTouches.length) return;
+            const t = e.changedTouches[0];
+            const dx = t.clientX - tr.x;
+            const dy = t.clientY - tr.y;
+            const dt = Date.now() - tr.time;
+            if (dt < 650 && Math.abs(dx) >= 52 && Math.abs(dx) > Math.abs(dy) * 1.45) {
+                suppressClickUntil = Date.now() + 260;
+                shiftPeriod(dx < 0 ? 1 : -1);
+            }
+        }, { passive: true });
+
+        // Chiusura menu ⋮ al clic fuori o Escape
+        const onDocClickCloseMenu = (e) => {
+            if (!mobileMenuEl || mobileMenuEl.hidden) return;
+            if (!e.target.closest('.dcal-m-menu-wrap')) {
+                closeMobileMenu();
+            }
+        };
+        const onKeyCloseMenu = (e) => {
+            if (e.key === 'Escape') closeMobileMenu();
+        };
+        document.addEventListener('click', onDocClickCloseMenu);
+        document.addEventListener('keydown', onKeyCloseMenu);
+
+        // --------------------------------------------------------------------
+        // Eventi barra controlli (Oggi, <, >, +, menu ⋮, cambio vista, filtri domini)
         // --------------------------------------------------------------------
         containerEl.addEventListener('click', (e) => {
+            const menuToggle = e.target.closest('[data-cal-menu-toggle]');
+            if (menuToggle && mobileMenuEl) {
+                e.stopPropagation();
+                const willOpen = mobileMenuEl.hidden;
+                mobileMenuEl.hidden = !willOpen;
+                menuToggle.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                return;
+            }
+
             const navBtn = e.target.closest('[data-cal-action]');
             if (navBtn) {
                 const act = navBtn.dataset.calAction;
+                closeMobileMenu();
+                if (act === 'new') {
+                    if (typeof options.onCreateSlot === 'function') {
+                        options.onCreateSlot({ date: toIsoDate(state.anchor), time: '', allDay: false });
+                    }
+                    return;
+                }
                 if (act === 'today') {
                     const now = new Date();
                     state.anchor = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                    loadEvents();
                 } else {
-                    const dir = act === 'prev' ? -1 : 1;
-                    if (state.view === 'day') state.anchor = addDays(state.anchor, dir);
-                    else if (state.view === '3days') state.anchor = addDays(state.anchor, dir * 3);
-                    else if (state.view === 'week' || state.view === 'workweek') state.anchor = addDays(state.anchor, dir * 7);
-                    else if (state.view === 'month') {
-                        state.anchor = new Date(state.anchor.getFullYear(), state.anchor.getMonth() + dir, 1);
-                    }
+                    shiftPeriod(act === 'prev' ? -1 : 1);
                 }
-                loadEvents();
                 return;
             }
 
             const viewBtn = e.target.closest('[data-view]');
             if (viewBtn) {
                 const nextView = viewBtn.dataset.view;
+                closeMobileMenu();
                 if (VALID_VIEWS.includes(nextView) && nextView !== state.view) {
                     state.view = nextView;
                     localStorage.setItem(STORAGE_VIEW_KEY, nextView);
@@ -1529,6 +1687,8 @@
             },
             destroy() {
                 window.removeEventListener('domo:timer-completed', onTimerDone);
+                document.removeEventListener('click', onDocClickCloseMenu);
+                document.removeEventListener('keydown', onKeyCloseMenu);
                 if (state.nowTimerId) window.clearInterval(state.nowTimerId);
                 cleanupDrag();
             },

@@ -42,9 +42,9 @@ if (!empty($activeThemeMeta['has_layout_override']) && !empty($activeThemeSlug))
             <span><?= domo_e($item['label']) ?></span>
         </a>
     <?php endforeach; ?>
-    <button type="button" class="bottom-nav-item" id="bottomMoreBtn" aria-label="Tutti i moduli">
+    <button type="button" class="bottom-nav-item" id="bottomMoreBtn" aria-label="Menu completo">
         <?= domo_icon('menu') ?>
-        <span>Altro</span>
+        <span>Menu</span>
     </button>
 </nav>
 <?php endif; ?>
@@ -52,12 +52,19 @@ if (!empty($activeThemeMeta['has_layout_override']) && !empty($activeThemeSlug))
 <!-- Contenitore Toast -->
 <div class="toast-stack" id="toastStack" aria-live="polite" aria-atomic="true"></div>
 
-<script src="<?= domo_e(domo_url('assets/js/app.js?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/js/app.js') ?: '12'))) ?>" defer></script>
-<script src="<?= domo_e(domo_url('assets/js/timers.js?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/js/timers.js') ?: '1'))) ?>" defer></script>
-<script src="<?= domo_e(domo_url('assets/js/offline-queue.js?v=' . (string) (@filemtime(DOMO_ROOT . '/assets/js/offline-queue.js') ?: '12'))) ?>" defer></script>
+<?php
+$domoScriptUrl = static function (string $relPath): string {
+    $clean = ltrim($relPath, '/');
+    $full = DOMO_ROOT . '/' . $clean;
+    $ver = ((string) (@filemtime($full) ?: '28')) . '-' . ((string) (@filesize($full) ?: '0'));
+    return domo_url($clean . '?v=' . $ver);
+};
+?>
+<script src="<?= domo_e($domoScriptUrl('assets/js/app.js')) ?>" defer></script>
+<script src="<?= domo_e($domoScriptUrl('assets/js/timers.js')) ?>" defer></script>
+<script src="<?= domo_e($domoScriptUrl('assets/js/offline-queue.js')) ?>" defer></script>
 <?php foreach ($extraScripts as $scriptPath): ?>
-    <?php $sp = (string) $scriptPath; $spVer = (string) (@filemtime(DOMO_ROOT . '/' . ltrim($sp, '/')) ?: '12'); ?>
-    <script src="<?= domo_e(domo_url($sp . '?v=' . $spVer)) ?>" defer></script>
+    <script src="<?= domo_e($domoScriptUrl((string) $scriptPath)) ?>" defer></script>
 <?php endforeach; ?>
 </body>
 </html>

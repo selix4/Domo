@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v27 (Moduli Attivi della Casa + Gestione Utenti Compatta) */
-const DOMO_STATIC_CACHE = 'domo-static-v27';
-const DOMO_DATA_CACHE = 'domo-data-v27';
+/* Domo - Service Worker PWA v28 (Mobile Overhaul <= 768px + Google Calendar Mobile + Zero Overflow) */
+const DOMO_STATIC_CACHE = 'domo-static-v28';
+const DOMO_DATA_CACHE = 'domo-data-v28';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 
