@@ -5718,3 +5718,88 @@ body.has-active-timer .content-wrap {
         border-top: 1px dashed var(--domo-border-color);
     }
 }
+
+/* ==========================================================================
+ * DURATA STIMATA + AUTO-SYNC STORICO TIMER & DIALOGO ELIMINA RICORRENZE
+ * ========================================================================== */
+.est-timer-sync-box {
+    display: flex;
+    flex-direction: column;
+    gap: 0.48rem;
+    padding: 0.62rem 0.78rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+}
+
+.est-timer-hint {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    font-size: 0.81rem;
+    color: var(--domo-text-muted);
+}
+
+.est-timer-hint-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.est-timer-hint-btns .btn {
+    min-height: 28px;
+    padding: 0.18rem 0.58rem;
+    font-size: 0.75rem;
+}
+
+.domo-rec-opt {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-subtle);
+    cursor: pointer;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.domo-rec-opt:hover {
+    border-color: var(--domo-accent-primary);
+}
+
+.domo-rec-opt:has(input:checked) {
+    border-color: var(--domo-accent-primary);
+    background: var(--domo-accent-primary-soft);
+}
+
+.domo-rec-opt.is-danger:has(input:checked) {
+    border-color: var(--domo-danger);
+    background: var(--domo-danger-soft);
+}
+
+.domo-rec-opt input[type="radio"] {
+    margin-top: 3px;
+    accent-color: var(--domo-accent-primary);
+    flex-shrink: 0;
+}
+
+.domo-rec-opt.is-danger input[type="radio"] {
+    accent-color: var(--domo-danger);
+}
+
+.domo-rec-opt strong {
+    display: block;
+    font-size: 0.9rem;
+    color: var(--domo-text-primary);
+}
+
+.domo-rec-opt small {
+    display: block;
+    font-size: 0.78rem;
+    line-height: 1.32;
+    margin-top: 2px;
+}

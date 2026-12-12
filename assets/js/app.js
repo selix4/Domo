@@ -616,6 +616,107 @@
         initAppBadgeSync();
     }
 
+    // ------------------------------------------------------------------------
+    // Dialogo condiviso Eliminazione Granulare Ricorrenze (stile Google Calendar)
+    // Usato sia in Pulizie & Attivita Casa sia nel popover del Calendario.
+    // ------------------------------------------------------------------------
+    function confirmRecurrenceDelete(opts = {}) {
+        const title = String(opts.title || 'questa attivita');
+        const dateLabel = String(opts.dateLabel || '');
+        const isRecurring = Boolean(opts.isRecurring);
+
+        if (!isRecurring) {
+            const ok = window.confirm(`Eliminare "${title}"?`);
+            return Promise.resolve(ok ? 'all' : null);
+        }
+
+        let backdrop = document.getElementById('domoRecDeleteBackdrop');
+        if (!backdrop) {
+            backdrop = document.createElement('div');
+            backdrop.className = 'modal-backdrop';
+            backdrop.id = 'domoRecDeleteBackdrop';
+            backdrop.hidden = true;
+            backdrop.innerHTML = `
+                <div class="modal" style="max-width:450px;" role="dialog" aria-modal="true" aria-labelledby="domoRecDelTitle">
+                    <div class="modal-header">
+                        <h3 id="domoRecDelTitle">Elimina attivita ricorrente</h3>
+                        <button type="button" class="icon-btn" id="domoRecDelCloseBtn" aria-label="Chiudi">&times;</button>
+                    </div>
+                    <p class="muted" id="domoRecDelSub" style="font-size:0.86rem;margin:0 0 0.75rem;"></p>
+                    <form id="domoRecDelForm" class="stack-sm">
+                        <label class="domo-rec-opt">
+                            <input type="radio" name="domo_del_scope" value="single" checked>
+                            <div>
+                                <strong>Solo questa occorrenza</strong>
+                                <small class="muted">Elimina solo questa data, lasciando intatte le altre ripetizioni future e lo storico passato.</small>
+                            </div>
+                        </label>
+                        <label class="domo-rec-opt">
+                            <input type="radio" name="domo_del_scope" value="following">
+                            <div>
+                                <strong>Questa e le successive</strong>
+                                <small class="muted">Chiude la serie a partire da questa data eliminando tutte le future programmate (conserva lo storico passato).</small>
+                            </div>
+                        </label>
+                        <label class="domo-rec-opt is-danger">
+                            <input type="radio" name="domo_del_scope" value="all">
+                            <div>
+                                <strong>Tutta la serie</strong>
+                                <small class="muted">Elimina definitivamente l'intera serie ricorrente e tutte le relative occorrenze programmate.</small>
+                            </div>
+                        </label>
+                        <div class="toolbar" style="justify-content:flex-end;margin-top:0.5rem;">
+                            <button type="button" class="btn btn-ghost" id="domoRecDelCancelBtn">Annulla</button>
+                            <button type="submit" class="btn btn-danger">Elimina</button>
+                        </div>
+                    </form>
+                </div>
+            `;
+            document.body.appendChild(backdrop);
+        }
+
+        const subEl = backdrop.querySelector('#domoRecDelSub');
+        const formEl = backdrop.querySelector('#domoRecDelForm');
+        const closeBtn = backdrop.querySelector('#domoRecDelCloseBtn');
+        const cancelBtn = backdrop.querySelector('#domoRecDelCancelBtn');
+
+        subEl.textContent = dateLabel ? `"${title}" · ${dateLabel}` : `"${title}"`;
+        const firstRadio = formEl.querySelector('input[value="single"]');
+        if (firstRadio) firstRadio.checked = true;
+        backdrop.hidden = false;
+
+        return new Promise((resolve) => {
+            function finish(val) {
+                backdrop.hidden = true;
+                formEl.removeEventListener('submit', onSubmit);
+                closeBtn.removeEventListener('click', onCancel);
+                cancelBtn.removeEventListener('click', onCancel);
+                backdrop.removeEventListener('click', onBackdrop);
+                document.removeEventListener('keydown', onEsc);
+                resolve(val);
+            }
+            function onSubmit(e) {
+                e.preventDefault();
+                const checked = formEl.querySelector('input[name="domo_del_scope"]:checked');
+                finish(checked ? checked.value : 'single');
+            }
+            function onCancel() {
+                finish(null);
+            }
+            function onBackdrop(e) {
+                if (e.target === backdrop) finish(null);
+            }
+            function onEsc(e) {
+                if (e.key === 'Escape') finish(null);
+            }
+            formEl.addEventListener('submit', onSubmit);
+            closeBtn.addEventListener('click', onCancel);
+            cancelBtn.addEventListener('click', onCancel);
+            backdrop.addEventListener('click', onBackdrop);
+            document.addEventListener('keydown', onEsc);
+        });
+    }
+
     window.Domo = {
         url,
         csrfToken,
@@ -629,5 +730,6 @@
         openAttachmentsModal,
         annotateResponsiveTable,
         syncAppBadge,
+        confirmRecurrenceDelete,
     };
 })();

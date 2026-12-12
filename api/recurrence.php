@@ -17,6 +17,8 @@ declare(strict_types=1);
  *        Completa una singola occorrenza, registra lo storico ed estende la finestra mobile.
  * - POST action=skip_occurrence (domain, occurrence_id)
  *        Salta una singola occorrenza marcandola come eccezione ('skipped').
+ * - POST action=delete (domain, series_id, occurrence_id?, due_date?, scope: 'single'|'following'|'all')
+ *        Eliminazione granulare stile Google Calendar: singola occorrenza, questa e successive, o tutta la serie.
  */
 
 require_once dirname(__DIR__) . '/includes/helpers.php';
@@ -399,6 +401,152 @@ if ($method === 'POST') {
             'skipped' => true,
             'next_due_at' => $nextDate,
             'message' => 'Occorrenza saltata per questa data.',
+        ]);
+    }
+
+    // ------------------------------------------------------------------------
+    // 4. DELETE granulare (single | following | all) stile Google Calendar
+    // ------------------------------------------------------------------------
+    if ($action === 'delete') {
+        $scope = trim((string) ($data['scope'] ?? 'all'));
+        if (!in_array($scope, ['single', 'following', 'all'], true)) {
+            $scope = 'all';
+        }
+
+        $isRecurring = domo_series_is_recurring($domain, $seriesRow);
+        if (!$isRecurring) {
+            $scope = 'all';
+        }
+
+        $baseSched = domo_series_base_schedule($domain, $seriesRow);
+        $reqDate = trim((string) ($data['due_date'] ?? ''));
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqDate)) {
+            $reqDate = $baseSched['date'];
+        }
+
+        // Assicura che le occorrenze siano materializzate se la chiamata proviene dalla vista elenco (senza occurrence_id)
+        if ($scope !== 'all' && !$occRow) {
+            domo_recurrence_sync_series($pdo, $domain, $seriesRow, 90);
+            $findOcc = $pdo->prepare(
+                "SELECT * FROM task_occurrences
+                 WHERE domain = :dom AND series_id = :sid AND status = 'pending' AND due_date = :dd
+                 ORDER BY id ASC
+                 LIMIT 1"
+            );
+            $findOcc->execute([':dom' => $domain, ':sid' => $seriesId, ':dd' => $reqDate]);
+            $occRow = $findOcc->fetch() ?: null;
+            if (!$occRow) {
+                $findFirst = $pdo->prepare(
+                    "SELECT * FROM task_occurrences
+                     WHERE domain = :dom AND series_id = :sid AND status = 'pending'
+                     ORDER BY due_date ASC, id ASC
+                     LIMIT 1"
+                );
+                $findFirst->execute([':dom' => $domain, ':sid' => $seriesId]);
+                $occRow = $findFirst->fetch() ?: null;
+            }
+        }
+
+        $nextDate = null;
+        $seriesClosed = false;
+
+        $pdo->beginTransaction();
+        try {
+            if ($scope === 'single') {
+                if ($occRow) {
+                    $pdo->prepare(
+                        "UPDATE task_occurrences
+                         SET status = 'skipped', is_exception = 1, updated_at = :u
+                         WHERE id = :oid"
+                    )->execute([':u' => $now, ':oid' => (int) $occRow['id']]);
+                }
+
+                // Estende la finestra mobile se necessario prima di calcolare la prossima scadenza
+                domo_recurrence_sync_series($pdo, $domain, $seriesRow, 90);
+                $nextDate = domo_recurrence_advance_parent_from_occurrences($pdo, $domain, $seriesId);
+                $seriesClosed = ($nextDate === null);
+            } elseif ($scope === 'following') {
+                $pivotDate = $occRow ? (string) $occRow['due_date'] : $reqDate;
+                $pivotOrig = $occRow ? (string) $occRow['original_due_date'] : $pivotDate;
+                $prevDay = date('Y-m-d', strtotime($pivotDate . ' -1 day'));
+
+                // Elimina tutte le occorrenze future pendenti da questa data in avanti (preserva storico passato)
+                $pdo->prepare(
+                    "DELETE FROM task_occurrences
+                     WHERE domain = :dom AND series_id = :sid AND status = 'pending'
+                       AND (due_date >= :piv1 OR original_due_date >= :piv2)"
+                )->execute([
+                    ':dom' => $domain,
+                    ':sid' => $seriesId,
+                    ':piv1' => $pivotDate,
+                    ':piv2' => $pivotOrig,
+                ]);
+
+                // Imposta la fine serie al giorno precedente
+                $pdo->prepare(
+                    "UPDATE {$table}
+                     SET recurrence_end_mode = 'until_date',
+                         end_until_date = :until_d,
+                         end_after_count = NULL,
+                         updated_at = :u
+                     WHERE id = :id"
+                )->execute([
+                    ':until_d' => $prevDay,
+                    ':u' => $now,
+                    ':id' => $seriesId,
+                ]);
+
+                // Riallinea il padre: se non restano occorrenze pendenti prima del taglio, chiude/disattiva la serie
+                $nextDate = domo_recurrence_advance_parent_from_occurrences($pdo, $domain, $seriesId);
+                $seriesClosed = ($nextDate === null);
+                if ($seriesClosed && in_array($domain, ['cleaning', 'maintenance', 'garden'], true)) {
+                    try {
+                        $pdo->prepare('DELETE FROM active_timers WHERE domain = :dom AND task_id = :tid')
+                            ->execute([':dom' => $domain, ':tid' => $seriesId]);
+                    } catch (Throwable $e) {
+                    }
+                }
+            } else {
+                // 'all': elimina definitivamente la serie e tutte le occorrenze collegate
+                $pdo->prepare('DELETE FROM task_occurrences WHERE domain = :dom AND series_id = :sid')
+                    ->execute([':dom' => $domain, ':sid' => $seriesId]);
+                if (in_array($domain, ['cleaning', 'maintenance', 'garden'], true)) {
+                    try {
+                        $pdo->prepare('DELETE FROM active_timers WHERE domain = :dom AND task_id = :tid')
+                            ->execute([':dom' => $domain, ':tid' => $seriesId]);
+                    } catch (Throwable $e) {
+                    }
+                }
+                $pdo->prepare("DELETE FROM {$table} WHERE id = :id")->execute([':id' => $seriesId]);
+                $seriesClosed = true;
+            }
+
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            domo_json_error('Errore durante l\'eliminazione: ' . $e->getMessage(), 500);
+        }
+
+        $msg = match ($scope) {
+            'single' => $nextDate
+                ? 'Occorrenza eliminata. Prossima: ' . domo_format_date($nextDate) . '.'
+                : 'Occorrenza eliminata (fine serie raggiunta).',
+            'following' => $seriesClosed
+                ? 'Questa occorrenza e le successive eliminate (serie chiusa, storico conservato).'
+                : 'Occorrenze eliminate a partire da ' . domo_rec_nice_date($pivotDate ?? $reqDate) . ' (storico conservato).',
+            default => $isRecurring ? 'Intera serie ricorrente eliminata.' : 'Attivita eliminata.',
+        };
+
+        domo_json_ok([
+            'deleted' => true,
+            'scope' => $scope,
+            'domain' => $domain,
+            'series_id' => $seriesId,
+            'next_due_at' => $nextDate,
+            'series_closed' => $seriesClosed,
+            'message' => $msg,
         ]);
     }
 

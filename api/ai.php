@@ -1543,7 +1543,7 @@ if ($method === 'POST') {
 
         $cleanStats = domo_get_task_time_stats($pdo, 'cleaning');
         $cleanRows = $pdo->query(
-            'SELECT id, title, task_type, room, frequency_type, next_due_at, due_time, description
+            'SELECT id, title, task_type, room, frequency_type, next_due_at, due_time, estimated_minutes, auto_estimate_from_timer, description
              FROM cleaning_tasks
              WHERE is_active = 1
              ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC
@@ -1557,9 +1557,21 @@ if ($method === 'POST') {
             $tid = (int) $r['id'];
             $st = $cleanStats[$tid] ?? null;
             $hasHist = $st !== null && (int) $st['runs_count'] > 0;
-            $estMin = $hasHist
-                ? (int) $st['avg_minutes']
-                : domo_estimate_fallback_minutes('cleaning', (string) $r['title'], (string) ($r['frequency_type'] ?? ''));
+            $savedEst = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
+            $autoEst = !isset($r['auto_estimate_from_timer']) || (int) $r['auto_estimate_from_timer'] === 1;
+            if (!$autoEst && $savedEst > 0) {
+                $estMin = $savedEst;
+                $timeSrc = 'manual';
+            } elseif ($hasHist) {
+                $estMin = (int) $st['avg_minutes'];
+                $timeSrc = 'historical';
+            } elseif ($savedEst > 0) {
+                $estMin = $savedEst;
+                $timeSrc = 'estimated';
+            } else {
+                $estMin = domo_estimate_fallback_minutes('cleaning', (string) $r['title'], (string) ($r['frequency_type'] ?? ''));
+                $timeSrc = 'estimated';
+            }
             $days = domo_days_until((string) $r['next_due_at']);
             $tType = trim((string) ($r['task_type'] ?? '')) ?: 'Pulizia stanza';
             $tRoom = trim((string) ($r['room'] ?? ''));
@@ -1576,7 +1588,7 @@ if ($method === 'POST') {
                 'due_time' => $tTime,
                 'days_until' => $days,
                 'estimated_minutes' => $estMin,
-                'time_source' => $hasHist ? 'historical' : 'estimated',
+                'time_source' => $timeSrc,
                 'runs_count' => $hasHist ? (int) $st['runs_count'] : 0,
                 'last_minutes' => $hasHist ? (int) $st['last_minutes'] : null,
                 'description' => (string) ($r['description'] ?? ''),
@@ -1588,7 +1600,7 @@ if ($method === 'POST') {
         if ($includeOther && domo_can_view('maintenance', $currentUser)) {
             $maintStats = domo_get_task_time_stats($pdo, 'maintenance');
             $mStmt = $pdo->prepare(
-                "SELECT id, title, category, room, due_date, due_time, description
+                "SELECT id, title, category, room, due_date, due_time, estimated_minutes, auto_estimate_from_timer, description
                  FROM maintenance_items
                  WHERE status = 'pending' AND due_date <= :lim
                  ORDER BY due_date ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC
@@ -1599,9 +1611,21 @@ if ($method === 'POST') {
                 $tid = (int) $r['id'];
                 $st = $maintStats[$tid] ?? null;
                 $hasHist = $st !== null && (int) $st['runs_count'] > 0;
-                $estMin = $hasHist
-                    ? (int) $st['avg_minutes']
-                    : domo_estimate_fallback_minutes('maintenance', (string) $r['title']);
+                $savedEst = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
+                $autoEst = !isset($r['auto_estimate_from_timer']) || (int) $r['auto_estimate_from_timer'] === 1;
+                if (!$autoEst && $savedEst > 0) {
+                    $estMin = $savedEst;
+                    $timeSrc = 'manual';
+                } elseif ($hasHist) {
+                    $estMin = (int) $st['avg_minutes'];
+                    $timeSrc = 'historical';
+                } elseif ($savedEst > 0) {
+                    $estMin = $savedEst;
+                    $timeSrc = 'estimated';
+                } else {
+                    $estMin = domo_estimate_fallback_minutes('maintenance', (string) $r['title']);
+                    $timeSrc = 'estimated';
+                }
                 $entry = [
                     'task_id' => $tid,
                     'domain' => 'maintenance',
@@ -1613,7 +1637,7 @@ if ($method === 'POST') {
                     'due_time' => domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null),
                     'days_until' => domo_days_until((string) $r['due_date']),
                     'estimated_minutes' => $estMin,
-                    'time_source' => $hasHist ? 'historical' : 'estimated',
+                    'time_source' => $timeSrc,
                     'runs_count' => $hasHist ? (int) $st['runs_count'] : 0,
                     'last_minutes' => $hasHist ? (int) $st['last_minutes'] : null,
                     'description' => (string) ($r['description'] ?? ''),
@@ -1626,7 +1650,7 @@ if ($method === 'POST') {
         if ($includeOther && domo_can_view('garden', $currentUser)) {
             $gardenStats = domo_get_task_time_stats($pdo, 'garden');
             $gStmt = $pdo->prepare(
-                'SELECT id, title, zone_or_plant, activity_type, next_due_at, due_time, description
+                'SELECT id, title, zone_or_plant, activity_type, next_due_at, due_time, estimated_minutes, auto_estimate_from_timer, description
                  FROM garden_tasks
                  WHERE is_active = 1 AND next_due_at <= :lim
                  ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC
@@ -1637,9 +1661,21 @@ if ($method === 'POST') {
                 $tid = (int) $r['id'];
                 $st = $gardenStats[$tid] ?? null;
                 $hasHist = $st !== null && (int) $st['runs_count'] > 0;
-                $estMin = $hasHist
-                    ? (int) $st['avg_minutes']
-                    : domo_estimate_fallback_minutes('garden', (string) $r['title'], (string) ($r['activity_type'] ?? ''));
+                $savedEst = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
+                $autoEst = !isset($r['auto_estimate_from_timer']) || (int) $r['auto_estimate_from_timer'] === 1;
+                if (!$autoEst && $savedEst > 0) {
+                    $estMin = $savedEst;
+                    $timeSrc = 'manual';
+                } elseif ($hasHist) {
+                    $estMin = (int) $st['avg_minutes'];
+                    $timeSrc = 'historical';
+                } elseif ($savedEst > 0) {
+                    $estMin = $savedEst;
+                    $timeSrc = 'estimated';
+                } else {
+                    $estMin = domo_estimate_fallback_minutes('garden', (string) $r['title'], (string) ($r['activity_type'] ?? ''));
+                    $timeSrc = 'estimated';
+                }
                 $entry = [
                     'task_id' => $tid,
                     'domain' => 'garden',
@@ -1651,7 +1687,7 @@ if ($method === 'POST') {
                     'due_time' => domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null),
                     'days_until' => domo_days_until((string) $r['next_due_at']),
                     'estimated_minutes' => $estMin,
-                    'time_source' => $hasHist ? 'historical' : 'estimated',
+                    'time_source' => $timeSrc,
                     'runs_count' => $hasHist ? (int) $st['runs_count'] : 0,
                     'last_minutes' => $hasHist ? (int) $st['last_minutes'] : null,
                     'description' => (string) ($r['description'] ?? ''),

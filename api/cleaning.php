@@ -10,6 +10,7 @@ require_once dirname(__DIR__) . '/includes/helpers.php';
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
+domo_ensure_timer_schema($pdo);
 
 if ($method === 'GET') {
     domo_require_permission('cleaning', 'view', true);
@@ -75,6 +76,13 @@ if ($method === 'GET') {
         $it['task_type'] = trim((string) ($it['task_type'] ?? '')) ?: 'Pulizia stanza';
         $it['room'] = trim((string) ($it['room'] ?? ''));
         $it['due_time'] = domo_normalize_time($it['due_time'] !== null ? (string) $it['due_time'] : null);
+        $it['estimated_minutes'] = isset($it['estimated_minutes']) && (int) $it['estimated_minutes'] > 0
+            ? (int) $it['estimated_minutes']
+            : null;
+        $it['auto_estimate_from_timer'] = isset($it['auto_estimate_from_timer'])
+            ? ((int) $it['auto_estimate_from_timer'] === 1 ? 1 : 0)
+            : 1;
+        $it['is_recurring'] = true;
         $it['time_stats'] = $timeStats[$tid] ?? null;
     }
     unset($it);
@@ -104,6 +112,17 @@ if ($method === 'POST') {
         $rawDueTime = trim((string) ($data['due_time'] ?? ''));
         $dueTime = domo_normalize_time($rawDueTime);
         $remindDays = max(0, min(30, (int) ($data['remind_days_before'] ?? 0)));
+        $rawEstMin = isset($data['estimated_minutes']) ? trim((string) $data['estimated_minutes']) : '';
+        $estimatedMinutes = null;
+        if ($rawEstMin !== '') {
+            if (!is_numeric($rawEstMin) || (int) round((float) $rawEstMin) < 1 || (int) round((float) $rawEstMin) > 360) {
+                domo_json_error('La durata stimata deve essere compresa tra 1 e 360 minuti.', 422);
+            }
+            $estimatedMinutes = max(1, min(360, (int) round((float) $rawEstMin)));
+        }
+        $autoEstimate = array_key_exists('auto_estimate_from_timer', $data)
+            ? ((int) $data['auto_estimate_from_timer'] === 1 ? 1 : 0)
+            : 1;
         $isActive = (int) ($data['is_active'] ?? 1) === 1 ? 1 : 0;
 
         if ($title === '') {
@@ -145,6 +164,8 @@ if ($method === 'POST') {
                      next_due_at = :next_due,
                      due_time = :due_time,
                      remind_days_before = :remind,
+                     estimated_minutes = :est_min,
+                     auto_estimate_from_timer = :auto_est,
                      recurrence_end_mode = :rec_end_mode,
                      end_after_count = :end_after_count,
                      end_until_date = :end_until_date,
@@ -163,6 +184,8 @@ if ($method === 'POST') {
                 ':next_due' => $nextDueAt,
                 ':due_time' => $dueTime,
                 ':remind' => $remindDays,
+                ':est_min' => $estimatedMinutes,
+                ':auto_est' => $autoEstimate,
                 ':rec_end_mode' => $recEnd['mode'],
                 ':end_after_count' => $recEnd['after_count'],
                 ':end_until_date' => $recEnd['until_date'],
@@ -176,11 +199,13 @@ if ($method === 'POST') {
             $ins = $pdo->prepare(
                 'INSERT INTO cleaning_tasks
                     (title, task_type, room, description, frequency_type, interval_days, assigned_user_id,
-                     next_due_at, due_time, remind_days_before, recurrence_end_mode, end_after_count, end_until_date,
+                     next_due_at, due_time, remind_days_before, estimated_minutes, auto_estimate_from_timer,
+                     recurrence_end_mode, end_after_count, end_until_date,
                      is_active, created_by, created_at, updated_at)
                  VALUES
                     (:title, :task_type, :room, :description, :freq, :days, :assigned,
-                     :next_due, :due_time, :remind, :rec_end_mode, :end_after_count, :end_until_date,
+                     :next_due, :due_time, :remind, :est_min, :auto_est,
+                     :rec_end_mode, :end_after_count, :end_until_date,
                      :active, :created_by, :created_at, :updated_at)'
             );
             $ins->execute([
@@ -194,6 +219,8 @@ if ($method === 'POST') {
                 ':next_due' => $nextDueAt,
                 ':due_time' => $dueTime,
                 ':remind' => $remindDays,
+                ':est_min' => $estimatedMinutes,
+                ':auto_est' => $autoEstimate,
                 ':rec_end_mode' => $recEnd['mode'],
                 ':end_after_count' => $recEnd['after_count'],
                 ':end_until_date' => $recEnd['until_date'],
@@ -281,6 +308,9 @@ if ($method === 'POST') {
             $tRoom !== '' ? $tRoom : $tType
         );
         domo_clear_active_timer_for_task($pdo, (int) $currentUser['id'], 'cleaning', $id);
+        if ($durSec !== null) {
+            domo_sync_task_estimated_minutes_from_timers($pdo, 'cleaning', $id);
+        }
 
         domo_json_ok([
             'next_due_at' => $nextDue,

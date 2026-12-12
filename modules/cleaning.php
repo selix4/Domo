@@ -201,6 +201,10 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
                     <input type="time" id="cf_due_time" name="due_time">
                 </div>
                 <div class="field">
+                    <label for="cf_est_min">Durata stimata (minuti)</label>
+                    <input type="number" id="cf_est_min" name="estimated_minutes" min="1" max="360" placeholder="es. 20, 30, 45">
+                </div>
+                <div class="field">
                     <label for="cf_assigned">Assegnata a (opzionale)</label>
                     <select id="cf_assigned" name="assigned_user_id">
                         <option value="">— Chiunque in casa —</option>
@@ -213,6 +217,20 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
                     <label for="cf_remind">Avviso anticipo (giorni)</label>
                     <input type="number" id="cf_remind" name="remind_days_before" min="0" max="30" value="0">
                 </div>
+            </div>
+
+            <div class="est-timer-sync-box">
+                <div class="est-timer-hint" id="cf_timer_hint" hidden>
+                    <span id="cf_timer_hint_text"></span>
+                    <div class="est-timer-hint-btns">
+                        <button type="button" class="btn btn-soft btn-sm" id="cf_btn_use_avg">Usa media timer</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="cf_btn_use_last">Usa ultimo</button>
+                    </div>
+                </div>
+                <label class="checkbox-row" style="font-size:0.84rem;">
+                    <input type="checkbox" id="cf_auto_est" name="auto_estimate_from_timer" value="1" checked>
+                    <span>Aggiorna automaticamente la stima in base alla media dei timer</span>
+                </label>
             </div>
 
             <div class="field">
@@ -333,7 +351,11 @@ document.addEventListener('DOMContentLoaded', () => {
             const catLabel = it.room ? it.room : (tType !== 'Pulizia stanza' ? tType : 'Casa');
             const due = dueInfo(it.next_due_at);
             const timerBtn = (canOperate && window.DomoTimer) ? window.DomoTimer.renderStartButton('cleaning', it.id, it.title) : '';
-            const avgMin = it.time_stats && it.time_stats.avg_minutes ? ` (~${it.time_stats.avg_minutes}m)` : '';
+            const autoEst = Number(it.auto_estimate_from_timer ?? 1) === 1;
+            const histAvg = it.time_stats && it.time_stats.avg_minutes ? Number(it.time_stats.avg_minutes) : 0;
+            const estVal = Number(it.estimated_minutes || 0);
+            const shownMin = (!autoEst && estVal > 0) ? estVal : (histAvg > 0 ? histAvg : estVal);
+            const avgMin = shownMin > 0 ? ` (~${shownMin}m)` : '';
 
             return `
             <div class="mod-row${due.urgent ? ' is-urgent' : ''}">
@@ -403,6 +425,34 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('cf_days').value = item ? item.interval_days : 7;
         document.getElementById('cf_next_due').value = item ? item.next_due_at : new Date().toISOString().slice(0, 10);
         document.getElementById('cf_due_time').value = item && item.due_time ? item.due_time : '';
+
+        const estInp = document.getElementById('cf_est_min');
+        const autoChk = document.getElementById('cf_auto_est');
+        const hintBox = document.getElementById('cf_timer_hint');
+        const hintTxt = document.getElementById('cf_timer_hint_text');
+        const btnAvg = document.getElementById('cf_btn_use_avg');
+        const btnLast = document.getElementById('cf_btn_use_last');
+        const ts = item && item.time_stats && Number(item.time_stats.runs_count || 0) > 0 ? item.time_stats : null;
+        if (estInp) {
+            const prefillMin = item && item.estimated_minutes
+                ? Number(item.estimated_minutes)
+                : (ts && ts.avg_minutes ? Number(ts.avg_minutes) : '');
+            estInp.value = prefillMin !== '' ? String(prefillMin) : '';
+        }
+        if (autoChk) {
+            autoChk.checked = item ? Number(item.auto_estimate_from_timer ?? 1) === 1 : true;
+        }
+        if (hintBox && hintTxt) {
+            if (ts) {
+                hintTxt.textContent = `Storico timer: ultima ${ts.last_minutes} min • media ${ts.avg_minutes} min (${ts.runs_count} esec.)`;
+                hintBox.hidden = false;
+                if (btnAvg) btnAvg.onclick = () => { if (estInp) estInp.value = String(ts.avg_minutes); };
+                if (btnLast) btnLast.onclick = () => { if (estInp) estInp.value = String(ts.last_minutes); };
+            } else {
+                hintBox.hidden = true;
+            }
+        }
+
         document.getElementById('cf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('cf_remind').value = item ? item.remind_days_before : 0;
         document.getElementById('cf_end_mode').value = item && item.recurrence_end_mode ? item.recurrence_end_mode : 'never';
@@ -457,6 +507,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ev.preventDefault();
         const payload = Object.fromEntries(new FormData(ev.currentTarget).entries());
         payload.action = 'save';
+        payload.auto_estimate_from_timer = document.getElementById('cf_auto_est')?.checked ? 1 : 0;
         try {
             await Domo.api('api/cleaning.php', { method: 'POST', body: payload });
             Domo.closeModal('cleaningModal');
@@ -489,10 +540,28 @@ document.addEventListener('DOMContentLoaded', () => {
         const btnDel = ev.target.closest('[data-del]');
         if (btnDel) {
             const id = Number(btnDel.getAttribute('data-del'));
-            if (!window.confirm('Eliminare questa attivita casa?')) return;
+            const item = cache.find((x) => Number(x.id) === id);
+            const dateLbl = item && item.next_due_at
+                ? item.next_due_at.split('-').reverse().join('/') + (item.due_time ? ' · ore ' + item.due_time : '')
+                : '';
+            const scope = await Domo.confirmRecurrenceDelete({
+                title: item ? item.title : 'questa attivita casa',
+                dateLabel: dateLbl,
+                isRecurring: item ? (item.is_recurring !== false) : true,
+            });
+            if (!scope) return;
             try {
-                await Domo.api('api/cleaning.php', { method: 'POST', body: { action: 'delete', id } });
-                Domo.toast('Attivita eliminata.', 'success');
+                const res = await Domo.api('api/recurrence.php', {
+                    method: 'POST',
+                    body: {
+                        action: 'delete',
+                        domain: 'cleaning',
+                        series_id: id,
+                        due_date: item ? item.next_due_at : '',
+                        scope,
+                    },
+                });
+                Domo.toast(res.message || 'Attivita eliminata.', 'success');
                 load();
             } catch (err) {
                 Domo.toast(err.message, 'danger');

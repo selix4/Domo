@@ -75,6 +75,7 @@ return [
         'end_after_count' => 'Dopo N occorrenze',
         'end_until_date' => 'Fino a una data',
         'scope_title' => 'Sposta attivita ricorrente',
+        'delete_title' => 'Elimina attivita ricorrente',
         'scope_single' => 'Solo questa occorrenza',
         'scope_following' => 'Questa e le successive',
         'scope_all' => 'Tutta la serie',
@@ -86,6 +87,10 @@ return [
         'ref_avg' => 'Media',
         'alert_on' => 'Avvisa allo scadere',
         'alert_off' => 'Avviso off',
+        'estimated_label' => 'Durata stimata (minuti)',
+        'auto_estimate_label' => 'Aggiorna automaticamente la stima in base alla media dei timer',
+        'use_avg' => 'Usa media timer',
+        'use_last' => 'Usa ultimo',
     ],
     'house_modules' => [
         'title' => 'Moduli Attivi della Casa',

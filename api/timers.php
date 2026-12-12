@@ -171,13 +171,18 @@ if ($method === 'POST') {
         // Sostituisce eventuale timer precedente dello stesso utente (1 timer attivo per utente)
         $pdo->prepare('DELETE FROM active_timers WHERE user_id = :uid')->execute([':uid' => $userId]);
 
-        // Smart Countdown: se esiste storico cronometrato, preimposta conto alla rovescia (ultimo tempo o media storica)
+        // Smart Countdown: usa lo storico cronometrato (ultimo o media) oppure la durata stimata manuale del task
         $prefs = domo_get_user_timer_prefs($pdo, $userId);
         $allStats = domo_get_task_time_stats($pdo, $domain);
         $taskStats = $allStats[$taskId] ?? null;
+        $manualEstMin = isset($taskMeta['row']['estimated_minutes']) && (int) $taskMeta['row']['estimated_minutes'] > 0
+            ? max(1, min(360, (int) $taskMeta['row']['estimated_minutes']))
+            : 0;
+        $autoEstFlag = !isset($taskMeta['row']['auto_estimate_from_timer'])
+            || (int) $taskMeta['row']['auto_estimate_from_timer'] === 1;
 
         $reqMode = trim((string) ($data['countdown_mode'] ?? ''));
-        if ($taskStats !== null && (int) ($taskStats['runs_count'] ?? 0) > 0) {
+        if ($taskStats !== null && (int) ($taskStats['runs_count'] ?? 0) > 0 && ($autoEstFlag || $reqMode !== '')) {
             $cdMode = in_array($reqMode, ['last', 'avg', 'stopwatch'], true)
                 ? $reqMode
                 : $prefs['countdown_ref'];
@@ -186,6 +191,9 @@ if ($method === 'POST') {
                 'last' => max(60, (int) ($taskStats['last_seconds'] ?? ((int) $taskStats['last_minutes'] * 60))),
                 default => null,
             };
+        } elseif ($manualEstMin > 0 && $reqMode !== 'stopwatch') {
+            $cdMode = 'avg';
+            $targetSeconds = $manualEstMin * 60;
         } else {
             $cdMode = 'stopwatch';
             $targetSeconds = null;
@@ -476,6 +484,7 @@ if ($method === 'POST') {
 
             $pdo->prepare('DELETE FROM active_timers WHERE id = :id')->execute([':id' => (int) $timerRow['id']]);
             $pdo->commit();
+            $syncedEstMin = domo_sync_task_estimated_minutes_from_timers($pdo, $domain, $taskId);
             try {
                 domo_recurrence_rebuild_pending_for_series($pdo, $domain, $taskId, false);
             } catch (Throwable $e) {
@@ -494,6 +503,7 @@ if ($method === 'POST') {
             'task_title' => $taskMeta['title'],
             'duration_seconds' => $finalSeconds,
             'duration_minutes' => $finalMinutes,
+            'synced_estimated_minutes' => $syncedEstMin,
             'next_due_at' => $nextDue,
             'active_timer' => null,
             'message' => "Attivita completata e salvata ({$finalMinutes} min)!",

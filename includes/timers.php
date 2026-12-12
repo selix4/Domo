@@ -86,6 +86,22 @@ function domo_ensure_timer_schema(?PDO $pdo = null): bool
             if (!isset($uCols['timer_alert_on_zero'])) {
                 $pdo->exec('ALTER TABLE users ADD COLUMN timer_alert_on_zero INTEGER NOT NULL DEFAULT 0');
             }
+
+            // Durata stimata (estimated_minutes) + flag auto-sync da storico timer (SQLite)
+            foreach (['cleaning_tasks', 'maintenance_items', 'garden_tasks'] as $eTbl) {
+                $eCols = [];
+                foreach ($pdo->query("PRAGMA table_info({$eTbl})")->fetchAll() as $c) {
+                    $eCols[strtolower((string) ($c['name'] ?? ''))] = true;
+                }
+                if (!empty($eCols)) {
+                    if (!isset($eCols['estimated_minutes'])) {
+                        $pdo->exec("ALTER TABLE {$eTbl} ADD COLUMN estimated_minutes INTEGER NULL DEFAULT NULL");
+                    }
+                    if (!isset($eCols['auto_estimate_from_timer'])) {
+                        $pdo->exec("ALTER TABLE {$eTbl} ADD COLUMN auto_estimate_from_timer INTEGER NOT NULL DEFAULT 1");
+                    }
+                }
+            }
         } else {
             $pdo->exec('
                 CREATE TABLE IF NOT EXISTS `active_timers` (
@@ -142,6 +158,12 @@ function domo_ensure_timer_schema(?PDO $pdo = null): bool
             $addMyCol($pdo, 'active_timers', 'alert_on_zero', 'TINYINT(1) NOT NULL DEFAULT 0');
             $addMyCol($pdo, 'users', 'timer_countdown_ref', "VARCHAR(16) NOT NULL DEFAULT 'last'");
             $addMyCol($pdo, 'users', 'timer_alert_on_zero', 'TINYINT(1) NOT NULL DEFAULT 0');
+
+            // Durata stimata (estimated_minutes) + flag auto-sync da storico timer (MySQL)
+            foreach (['cleaning_tasks', 'maintenance_items', 'garden_tasks'] as $eTbl) {
+                $addMyCol($pdo, $eTbl, 'estimated_minutes', 'SMALLINT UNSIGNED NULL DEFAULT NULL');
+                $addMyCol($pdo, $eTbl, 'auto_estimate_from_timer', 'TINYINT(1) NOT NULL DEFAULT 1');
+            }
         }
 
         $ready = true;
@@ -160,6 +182,53 @@ function domo_ensure_timer_schema(?PDO $pdo = null): bool
 function domo_timer_supported_domains(): array
 {
     return ['cleaning', 'maintenance', 'garden'];
+}
+
+/**
+ * Aggiorna automaticamente `estimated_minutes` sul task sorgente usando la media storica
+ * dei timer registrati, se il flag `auto_estimate_from_timer` e attivo (1).
+ */
+function domo_sync_task_estimated_minutes_from_timers(PDO $pdo, string $domain, int $taskId): ?int
+{
+    if ($taskId <= 0 || !in_array($domain, domo_timer_supported_domains(), true)) {
+        return null;
+    }
+    if (!domo_ensure_timer_schema($pdo)) {
+        return null;
+    }
+
+    $table = match ($domain) {
+        'cleaning' => 'cleaning_tasks',
+        'maintenance' => 'maintenance_items',
+        'garden' => 'garden_tasks',
+        default => '',
+    };
+    if ($table === '') {
+        return null;
+    }
+
+    try {
+        $st = $pdo->prepare("SELECT auto_estimate_from_timer FROM {$table} WHERE id = :id LIMIT 1");
+        $st->execute([':id' => $taskId]);
+        $row = $st->fetch();
+        if (!$row || (int) ($row['auto_estimate_from_timer'] ?? 1) !== 1) {
+            return null;
+        }
+
+        $stats = domo_get_task_time_stats($pdo, $domain);
+        $ts = $stats[$taskId] ?? null;
+        if (!$ts || (int) ($ts['runs_count'] ?? 0) <= 0 || (int) ($ts['avg_minutes'] ?? 0) <= 0) {
+            return null;
+        }
+
+        $avgMin = max(1, min(360, (int) $ts['avg_minutes']));
+        $pdo->prepare("UPDATE {$table} SET estimated_minutes = :em, updated_at = :u WHERE id = :id")
+            ->execute([':em' => $avgMin, ':u' => domo_now(), ':id' => $taskId]);
+
+        return $avgMin;
+    } catch (Throwable $e) {
+        return null;
+    }
 }
 
 /**

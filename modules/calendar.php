@@ -124,6 +124,10 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
                     <input type="time" id="ctf_due_time" name="due_time">
                 </div>
                 <div class="field">
+                    <label for="ctf_est_min">Durata stimata (minuti)</label>
+                    <input type="number" id="ctf_est_min" name="estimated_minutes" min="1" max="360" placeholder="es. 20, 30, 45">
+                </div>
+                <div class="field">
                     <label for="ctf_assigned">Assegnata a (opzionale)</label>
                     <select id="ctf_assigned" name="assigned_user_id">
                         <option value="">— Chiunque in casa —</option>
@@ -132,6 +136,20 @@ $defaultTaskType = domo_lookup_default_label('household_task_type', 'Pulizia sta
                         <?php endforeach; ?>
                     </select>
                 </div>
+            </div>
+
+            <div class="est-timer-sync-box">
+                <div class="est-timer-hint" id="ctf_timer_hint" hidden>
+                    <span id="ctf_timer_hint_text"></span>
+                    <div class="est-timer-hint-btns">
+                        <button type="button" class="btn btn-soft btn-sm" id="ctf_btn_use_avg">Usa media timer</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="ctf_btn_use_last">Usa ultimo</button>
+                    </div>
+                </div>
+                <label class="checkbox-row" style="font-size:0.84rem;">
+                    <input type="checkbox" id="ctf_auto_est" name="auto_estimate_from_timer" value="1" checked>
+                    <span>Aggiorna automaticamente la stima in base alla media dei timer</span>
+                </label>
             </div>
 
             <div class="field">
@@ -192,6 +210,34 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('ctf_due_time').value = item
             ? (item.due_time || '')
             : (prefill && prefill.time ? prefill.time : '');
+
+        const ctfEst = document.getElementById('ctf_est_min');
+        const ctfAuto = document.getElementById('ctf_auto_est');
+        const ctfHint = document.getElementById('ctf_timer_hint');
+        const ctfHintTxt = document.getElementById('ctf_timer_hint_text');
+        const ctfBtnAvg = document.getElementById('ctf_btn_use_avg');
+        const ctfBtnLast = document.getElementById('ctf_btn_use_last');
+        const ctfTs = item && item.time_stats && Number(item.time_stats.runs_count || 0) > 0 ? item.time_stats : null;
+        if (ctfEst) {
+            const pMin = item && item.estimated_minutes
+                ? Number(item.estimated_minutes)
+                : (ctfTs && ctfTs.avg_minutes ? Number(ctfTs.avg_minutes) : '');
+            ctfEst.value = pMin !== '' ? String(pMin) : '';
+        }
+        if (ctfAuto) {
+            ctfAuto.checked = item ? Number(item.auto_estimate_from_timer ?? 1) === 1 : true;
+        }
+        if (ctfHint && ctfHintTxt) {
+            if (ctfTs) {
+                ctfHintTxt.textContent = `Storico timer: ultima ${ctfTs.last_minutes} min • media ${ctfTs.avg_minutes} min (${ctfTs.runs_count} esec.)`;
+                ctfHint.hidden = false;
+                if (ctfBtnAvg) ctfBtnAvg.onclick = () => { if (ctfEst) ctfEst.value = String(ctfTs.avg_minutes); };
+                if (ctfBtnLast) ctfBtnLast.onclick = () => { if (ctfEst) ctfEst.value = String(ctfTs.last_minutes); };
+            } else {
+                ctfHint.hidden = true;
+            }
+        }
+
         document.getElementById('ctf_assigned').value = item ? (item.assigned_user_id || '') : '';
         document.getElementById('ctf_end_mode').value = item && item.recurrence_end_mode ? item.recurrence_end_mode : 'never';
         document.getElementById('ctf_end_count').value = item && item.end_after_count ? item.end_after_count : 8;
@@ -209,6 +255,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ev.preventDefault();
         const payload = Object.fromEntries(new FormData(ev.currentTarget).entries());
         payload.action = 'save';
+        payload.auto_estimate_from_timer = document.getElementById('ctf_auto_est')?.checked ? 1 : 0;
         try {
             await Domo.api('api/cleaning.php', { method: 'POST', body: payload });
             Domo.closeModal('calTaskModal');

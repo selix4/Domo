@@ -1051,6 +1051,7 @@
                     btns.push(`<button type="button" class="btn btn-ghost" data-ev-act="skip">Salta questa volta</button>`);
                 }
                 btns.push(`<button type="button" class="btn btn-secondary" data-ev-act="edit">Modifica</button>`);
+                btns.push(`<button type="button" class="btn btn-danger" data-ev-act="delete">Elimina</button>`);
             }
             if (ev.page_url && ev.domain !== 'cleaning') {
                 btns.push(`<a class="btn btn-ghost" href="${escapeHtml(ev.page_url)}">Apri sezione →</a>`);
@@ -1144,6 +1145,43 @@
                         options.onEditEvent(ev);
                     } else if (ev.page_url) {
                         window.location.href = ev.page_url;
+                    }
+                });
+            }
+
+            const deleteBtn = actionsEl.querySelector('[data-ev-act="delete"]');
+            if (deleteBtn) {
+                deleteBtn.addEventListener('click', async () => {
+                    detailBackdrop.hidden = true;
+                    const dateLbl = formatShortDate(ev.date) + (ev.time ? ` · ore ${ev.time}` : ' · Tutto il giorno');
+                    const scope = window.Domo && typeof window.Domo.confirmRecurrenceDelete === 'function'
+                        ? await window.Domo.confirmRecurrenceDelete({
+                            title: ev.title,
+                            dateLabel: dateLbl,
+                            isRecurring: Boolean(ev.is_recurring),
+                        })
+                        : (window.confirm(`Eliminare "${ev.title}"?`) ? 'all' : null);
+                    if (!scope) return;
+
+                    try {
+                        const res = await Domo.api('api/recurrence.php', {
+                            method: 'POST',
+                            body: {
+                                action: 'delete',
+                                domain: ev.domain,
+                                series_id: ev.series_id || ev.id,
+                                occurrence_id: ev.occurrence_id || 0,
+                                due_date: ev.date,
+                                scope,
+                            },
+                        });
+                        Domo.toast(res.message || 'Attivita eliminata.', 'success');
+                        await loadEvents();
+                        if (typeof options.onDataChanged === 'function') {
+                            options.onDataChanged();
+                        }
+                    } catch (err) {
+                        Domo.toast(err.message || 'Impossibile eliminare attivita', 'danger');
                     }
                 });
             }

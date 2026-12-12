@@ -148,13 +148,20 @@ if ($method === 'GET') {
             $tRoom = trim((string) ($r['override_room'] !== null && $r['override_room'] !== '' ? $r['override_room'] : ($r['room'] ?? '')));
             $tTime = domo_normalize_time($r['occ_time'] !== null ? (string) $r['occ_time'] : null);
             $st = $stats[$id] ?? null;
-            $explicitDur = !empty($r['override_duration'])
-                ? (int) $r['override_duration']
-                : (isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0);
+            $autoEst = !isset($r['auto_estimate_from_timer']) || (int) $r['auto_estimate_from_timer'] === 1;
+            $savedEst = isset($r['estimated_minutes']) && (int) $r['estimated_minutes'] > 0 ? (int) $r['estimated_minutes'] : 0;
             $titleStr = trim((string) ($r['override_title'] ?? '')) !== '' ? (string) $r['override_title'] : (string) $r['title'];
-            $dur = $explicitDur > 0
-                ? $explicitDur
-                : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('cleaning', $titleStr, (string) ($r['frequency_type'] ?? '')));
+            if (!empty($r['override_duration'])) {
+                $dur = (int) $r['override_duration'];
+            } elseif (!$autoEst && $savedEst > 0) {
+                $dur = $savedEst;
+            } elseif ($st && (int) ($st['avg_minutes'] ?? 0) > 0) {
+                $dur = (int) $st['avg_minutes'];
+            } elseif ($savedEst > 0) {
+                $dur = $savedEst;
+            } else {
+                $dur = domo_estimate_fallback_minutes('cleaning', $titleStr, (string) ($r['frequency_type'] ?? ''));
+            }
 
             $events[] = [
                 'uid' => 'cleaning:' . $id . ':' . $occId,
@@ -195,6 +202,9 @@ if ($method === 'GET') {
                     'due_time' => domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null),
                     'assigned_user_id' => $r['assigned_user_id'] ? (int) $r['assigned_user_id'] : null,
                     'remind_days_before' => (int) ($r['remind_days_before'] ?? 0),
+                    'estimated_minutes' => $savedEst > 0 ? $savedEst : null,
+                    'auto_estimate_from_timer' => $autoEst ? 1 : 0,
+                    'time_stats' => $st,
                     'description' => (string) ($r['description'] ?? ''),
                     'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
                     'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
