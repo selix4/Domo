@@ -398,7 +398,7 @@ if ($method === 'POST') {
                 }
                 $pdo->prepare(
                     'INSERT INTO operational_history
-                        (domain, action_type, ref_id, title, details, performed_by, performed_by_name, performed_at, is_private, owner_user_id)
+                        (domain, action_type, entity_id, title, details, performed_by, performed_by_name, performed_at, is_private, owner_user_id)
                      VALUES
                         (\'personal_care\', \'completed\', :ref, :title, :det, :uid, :uname, :at, :priv, :owner)'
                 )->execute([

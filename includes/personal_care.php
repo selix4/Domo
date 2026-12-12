@@ -88,6 +88,114 @@ function domo_ensure_personal_care_schema(?PDO $pdo = null): bool
             $addSqliteCol($pdo, 'notification_settings', 'discreet_lockscreen', 'INTEGER NOT NULL DEFAULT 0');
             $addSqliteCol($pdo, 'operational_history', 'is_private', 'INTEGER NOT NULL DEFAULT 0');
             $addSqliteCol($pdo, 'operational_history', 'owner_user_id', 'INTEGER NULL DEFAULT NULL');
+
+            // Su SQLite rimuovi eventuale vecchio CHECK su operational_history.domain che esclude 'personal_care'
+            $ohSql = (string) ($pdo->query("SELECT sql FROM sqlite_master WHERE type='table' AND name='operational_history'")->fetchColumn() ?: '');
+            if ($ohSql !== '' && stripos($ohSql, 'CHECK') !== false && stripos($ohSql, 'personal_care') === false) {
+                $existingCols = array_map(
+                    static fn (array $c): string => (string) $c['name'],
+                    $pdo->query('PRAGMA table_info(operational_history)')->fetchAll()
+                );
+                $inTx = $pdo->inTransaction();
+                if (!$inTx) {
+                    $pdo->exec('PRAGMA foreign_keys = OFF');
+                    $pdo->beginTransaction();
+                }
+                try {
+                    $pdo->exec(
+                        "CREATE TABLE operational_history_pc_new (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            domain TEXT NOT NULL,
+                            action_type TEXT NOT NULL DEFAULT 'completed',
+                            entity_id INTEGER NULL DEFAULT NULL,
+                            title TEXT NOT NULL,
+                            details TEXT NULL DEFAULT NULL,
+                            duration_seconds INTEGER NULL DEFAULT NULL,
+                            duration_minutes INTEGER NULL DEFAULT NULL,
+                            room_or_zone TEXT NULL DEFAULT NULL,
+                            performed_by INTEGER NULL DEFAULT NULL,
+                            performed_by_name TEXT NULL DEFAULT NULL,
+                            performed_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                            is_demo INTEGER NOT NULL DEFAULT 0,
+                            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                            is_private INTEGER NOT NULL DEFAULT 0,
+                            owner_user_id INTEGER NULL DEFAULT NULL,
+                            FOREIGN KEY (performed_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+                        )"
+                    );
+                    $targetCols = [
+                        'id', 'domain', 'action_type', 'entity_id', 'title', 'details',
+                        'duration_seconds', 'duration_minutes', 'room_or_zone',
+                        'performed_by', 'performed_by_name', 'performed_at',
+                        'is_demo', 'created_at', 'is_private', 'owner_user_id',
+                    ];
+                    $copyCols = array_values(array_intersect($targetCols, $existingCols));
+                    $colList = implode(', ', $copyCols);
+                    $pdo->exec("INSERT INTO operational_history_pc_new ({$colList}) SELECT {$colList} FROM operational_history");
+                    $pdo->exec('DROP TABLE operational_history');
+                    $pdo->exec('ALTER TABLE operational_history_pc_new RENAME TO operational_history');
+                    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_history_domain_date ON operational_history(domain, performed_at)');
+                    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_history_domain_entity ON operational_history(domain, entity_id, performed_at)');
+                    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_history_user_date ON operational_history(performed_by, performed_at)');
+                    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_history_performed_at ON operational_history(performed_at)');
+                    if (!$inTx) {
+                        $pdo->commit();
+                        $pdo->exec('PRAGMA foreign_keys = ON');
+                    }
+                } catch (Throwable $e) {
+                    if (!$inTx && $pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    if (!$inTx) {
+                        $pdo->exec('PRAGMA foreign_keys = ON');
+                    }
+                }
+            }
+
+            // Su SQLite rimuovi eventuale vecchio CHECK su attachments.entity_type che esclude 'personal_care'
+            $attSql = (string) ($pdo->query("SELECT sql FROM sqlite_master WHERE type='table' AND name='attachments'")->fetchColumn() ?: '');
+            if ($attSql !== '' && stripos($attSql, 'CHECK') !== false && stripos($attSql, 'personal_care') === false) {
+                $inTx = $pdo->inTransaction();
+                if (!$inTx) {
+                    $pdo->exec('PRAGMA foreign_keys = OFF');
+                    $pdo->beginTransaction();
+                }
+                try {
+                    $pdo->exec(
+                        "CREATE TABLE attachments_pc_new (
+                            id INTEGER PRIMARY KEY AUTOINCREMENT,
+                            entity_type TEXT NOT NULL,
+                            entity_id INTEGER NOT NULL,
+                            original_name TEXT NOT NULL,
+                            stored_name TEXT NOT NULL UNIQUE,
+                            mime_type TEXT NOT NULL,
+                            file_size INTEGER NOT NULL DEFAULT 0,
+                            notes TEXT NULL DEFAULT NULL,
+                            uploaded_by INTEGER NULL DEFAULT NULL,
+                            created_at TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                            FOREIGN KEY (uploaded_by) REFERENCES users(id) ON DELETE SET NULL ON UPDATE CASCADE
+                        )"
+                    );
+                    $pdo->exec(
+                        'INSERT INTO attachments_pc_new (id, entity_type, entity_id, original_name, stored_name, mime_type, file_size, notes, uploaded_by, created_at)
+                         SELECT id, entity_type, entity_id, original_name, stored_name, mime_type, file_size, notes, uploaded_by, created_at FROM attachments'
+                    );
+                    $pdo->exec('DROP TABLE attachments');
+                    $pdo->exec('ALTER TABLE attachments_pc_new RENAME TO attachments');
+                    $pdo->exec('CREATE INDEX IF NOT EXISTS idx_attachments_entity ON attachments(entity_type, entity_id)');
+                    if (!$inTx) {
+                        $pdo->commit();
+                        $pdo->exec('PRAGMA foreign_keys = ON');
+                    }
+                } catch (Throwable $e) {
+                    if (!$inTx && $pdo->inTransaction()) {
+                        $pdo->rollBack();
+                    }
+                    if (!$inTx) {
+                        $pdo->exec('PRAGMA foreign_keys = ON');
+                    }
+                }
+            }
         } else {
             $pdo->exec(
                 "CREATE TABLE IF NOT EXISTS `personal_care_schedules` (
@@ -150,6 +258,23 @@ function domo_ensure_personal_care_schema(?PDO $pdo = null): bool
             $addMysqlCol($pdo, 'notification_settings', 'discreet_lockscreen', 'TINYINT(1) NOT NULL DEFAULT 0');
             $addMysqlCol($pdo, 'operational_history', 'is_private', 'TINYINT(1) NOT NULL DEFAULT 0');
             $addMysqlCol($pdo, 'operational_history', 'owner_user_id', 'INT UNSIGNED NULL DEFAULT NULL');
+            try {
+                $ohDomType = (string) ($pdo->query(
+                    "SELECT DATA_TYPE FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'operational_history' AND COLUMN_NAME = 'domain'"
+                )->fetchColumn() ?: '');
+                if (strtolower($ohDomType) === 'enum') {
+                    $pdo->exec('ALTER TABLE `operational_history` MODIFY COLUMN `domain` VARCHAR(40) NOT NULL');
+                }
+                $attType = (string) ($pdo->query(
+                    "SELECT DATA_TYPE FROM information_schema.COLUMNS
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'attachments' AND COLUMN_NAME = 'entity_type'"
+                )->fetchColumn() ?: '');
+                if (strtolower($attType) === 'enum') {
+                    $pdo->exec('ALTER TABLE `attachments` MODIFY COLUMN `entity_type` VARCHAR(40) NOT NULL');
+                }
+            } catch (Throwable $e) {
+            }
         }
 
         // Popola le categorie iniziali in lookup_options se non ancora presenti
@@ -429,7 +554,7 @@ function domo_personal_care_decrement_stock(PDO $pdo, array $item, int $actorId,
                 "INSERT INTO shopping_items
                     (product_id, item_name, category, quantity, unit, priority, status, source_type, notes, added_by, created_at, updated_at)
                  VALUES
-                    (:prod, :nm, :cat, 1, :unit, 'high', 'pending', 'pantry_low', :notes, :uid, :c, :u)"
+                    (:prod, :nm, :cat, 1, :unit, 'high', 'pending', 'auto_threshold', :notes, :uid, :c, :u)"
             );
             $insShop->execute([
                 ':prod' => ($isPrivate && $discreetReorder) ? null : ($pRow['product_id'] ?: null),
@@ -542,7 +667,7 @@ function domo_personal_care_complete_item(PDO $pdo, array $item, array $actor, s
 
     $pdo->prepare(
         'INSERT INTO operational_history
-            (domain, action_type, ref_id, title, details, performed_by, performed_by_name, performed_at, is_private, owner_user_id)
+            (domain, action_type, entity_id, title, details, performed_by, performed_by_name, performed_at, is_private, owner_user_id)
          VALUES
             (\'personal_care\', \'completed\', :ref, :title, :det, :uid, :uname, :at, :priv, :owner)'
     )->execute([
