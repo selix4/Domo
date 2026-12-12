@@ -21,6 +21,7 @@ $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $currentUser = domo_require_auth(true);
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
+domo_ensure_lookup_mapping_schema($pdo);
 
 $validDomains = array_keys(domo_lookup_domains());
 
@@ -82,6 +83,8 @@ function domo_lookup_propagate_rename(PDO $pdo, string $domain, string $oldLabel
     } elseif ($domain === 'pantry_location') {
         $pdo->prepare('UPDATE pantry_items SET location = :n WHERE location = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
         $pdo->prepare('UPDATE products SET default_location = :n WHERE default_location = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
+        $pdo->prepare("UPDATE lookup_options SET default_target_label = :n WHERE domain = 'shopping_category' AND default_target_label = :o")
+            ->execute([':n' => $newLabel, ':o' => $oldLabel]);
     } elseif ($domain === 'house_room') {
         $pdo->prepare('UPDATE cleaning_tasks SET room = :n WHERE room = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
         $pdo->prepare('UPDATE maintenance_items SET room = :n WHERE room = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
@@ -117,6 +120,7 @@ if ($method === 'GET') {
         domo_json_ok([
             'domain' => $domain,
             'items' => $items,
+            'pantry_locations' => $domain === 'shopping_category' ? domo_lookup_labels('pantry_location', true) : [],
         ]);
     }
 
@@ -155,6 +159,7 @@ if ($method === 'POST') {
         $domain = trim((string) ($data['domain'] ?? ''));
         $label = trim((string) ($data['label'] ?? ''));
         $iconOrColor = trim((string) ($data['icon_or_color'] ?? ''));
+        $targetLabel = trim((string) ($data['default_target_label'] ?? ''));
 
         if (!in_array($domain, $validDomains, true)) {
             domo_json_error('Dominio non valido.', 422);
@@ -164,6 +169,7 @@ if ($method === 'POST') {
         }
         $label = mb_substr($label, 0, 100);
         $iconOrColor = $iconOrColor !== '' ? mb_substr($iconOrColor, 0, 40) : null;
+        $targetLabelClean = ($domain === 'shopping_category' && $targetLabel !== '') ? mb_substr($targetLabel, 0, 100) : null;
 
         // Se esiste gia (case-insensitive), riattivala se era disattivata oppure restituiscila
         $chk = $pdo->prepare('SELECT * FROM lookup_options WHERE domain = :d AND LOWER(label) = LOWER(:lbl) LIMIT 1');
@@ -174,10 +180,13 @@ if ($method === 'POST') {
         if ($existing) {
             if ((int) $existing['is_active'] === 0) {
                 $upd = $pdo->prepare(
-                    'UPDATE lookup_options SET is_active = 1, icon_or_color = COALESCE(:ic, icon_or_color), updated_at = :now WHERE id = :id'
+                    'UPDATE lookup_options SET is_active = 1, icon_or_color = COALESCE(:ic, icon_or_color), default_target_label = COALESCE(:tgt, default_target_label), updated_at = :now WHERE id = :id'
                 );
-                $upd->execute([':ic' => $iconOrColor, ':now' => $now, ':id' => (int) $existing['id']]);
+                $upd->execute([':ic' => $iconOrColor, ':tgt' => $targetLabelClean, ':now' => $now, ':id' => (int) $existing['id']]);
                 $existing['is_active'] = 1;
+                if ($targetLabelClean !== null) {
+                    $existing['default_target_label'] = $targetLabelClean;
+                }
                 domo_json_ok(['item' => $existing, 'reactivated' => true]);
             }
             domo_json_error('Questa voce esiste gia in questo elenco.', 409, ['item' => $existing]);
@@ -190,13 +199,14 @@ if ($method === 'POST') {
             : ((int) $maxSortStmt->fetchColumn() + 10);
 
         $ins = $pdo->prepare(
-            'INSERT INTO lookup_options (domain, label, icon_or_color, sort_order, is_active, created_at, updated_at)
-             VALUES (:domain, :label, :icon_or_color, :sort_order, 1, :created_at, :updated_at)'
+            'INSERT INTO lookup_options (domain, label, icon_or_color, default_target_label, sort_order, is_active, created_at, updated_at)
+             VALUES (:domain, :label, :icon_or_color, :target_label, :sort_order, 1, :created_at, :updated_at)'
         );
         $ins->execute([
             ':domain' => $domain,
             ':label' => $label,
             ':icon_or_color' => $iconOrColor,
+            ':target_label' => $targetLabelClean,
             ':sort_order' => $sortOrder,
             ':created_at' => $now,
             ':updated_at' => $now,
@@ -209,11 +219,38 @@ if ($method === 'POST') {
         domo_json_ok(['item' => $stmtNew->fetch()], 201);
     }
 
+    if ($action === 'set_target_mapping') {
+        $id = (int) ($data['id'] ?? 0);
+        $targetLabel = trim((string) ($data['default_target_label'] ?? ''));
+        if ($id <= 0) {
+            domo_json_error('ID voce non valido.', 422);
+        }
+        $stmt = $pdo->prepare('SELECT id, domain, label FROM lookup_options WHERE id = :id LIMIT 1');
+        $stmt->execute([':id' => $id]);
+        $current = $stmt->fetch();
+        if (!$current || (string) $current['domain'] !== 'shopping_category') {
+            domo_json_error('Mappatura disponibile solo per i reparti/categorie spesa.', 422);
+        }
+        $cleanTarget = $targetLabel !== '' ? mb_substr($targetLabel, 0, 100) : null;
+        $upd = $pdo->prepare('UPDATE lookup_options SET default_target_label = :tgt, updated_at = :now WHERE id = :id');
+        $upd->execute([':tgt' => $cleanTarget, ':now' => domo_now(), ':id' => $id]);
+        domo_json_ok([
+            'updated' => true,
+            'id' => $id,
+            'default_target_label' => $cleanTarget,
+            'message' => $cleanTarget !== null
+                ? ($current['label'] . ' → ' . $cleanTarget)
+                : ($current['label'] . ' → Automatica (' . domo_default_pantry_location() . ')'),
+        ]);
+    }
+
     if ($action === 'update') {
         $id = (int) ($data['id'] ?? 0);
         $label = trim((string) ($data['label'] ?? ''));
         $iconOrColor = trim((string) ($data['icon_or_color'] ?? ''));
         $isActive = isset($data['is_active']) ? ((int) $data['is_active'] === 1 ? 1 : 0) : null;
+        $hasTargetParam = array_key_exists('default_target_label', $data);
+        $targetRaw = $hasTargetParam ? trim((string) ($data['default_target_label'] ?? '')) : null;
 
         if ($id <= 0 || $label === '') {
             domo_json_error('Dati voce non validi.', 422);
@@ -239,10 +276,14 @@ if ($method === 'POST') {
 
         $pdo->beginTransaction();
         try {
+            $nextTarget = $domain === 'shopping_category'
+                ? ($hasTargetParam ? ($targetRaw !== '' ? mb_substr($targetRaw, 0, 100) : null) : ($current['default_target_label'] ?? null))
+                : ($current['default_target_label'] ?? null);
             $upd = $pdo->prepare(
                 'UPDATE lookup_options
                  SET label = :label,
                      icon_or_color = :ic,
+                     default_target_label = :tgt,
                      sort_order = :sort,
                      is_active = :active,
                      updated_at = :now
@@ -251,6 +292,7 @@ if ($method === 'POST') {
             $upd->execute([
                 ':label' => $label,
                 ':ic' => $iconOrColor !== '' ? mb_substr($iconOrColor, 0, 40) : null,
+                ':tgt' => $nextTarget,
                 ':sort' => isset($data['sort_order']) ? (int) $data['sort_order'] : (int) $current['sort_order'],
                 ':active' => $isActive ?? (int) $current['is_active'],
                 ':now' => domo_now(),

@@ -13,7 +13,8 @@ $aiEnabled = domo_ai_is_available($currentUser);
 $categories = domo_default_categories();
 $locations = domo_pantry_locations();
 $defaultCategory = domo_lookup_default_label('shopping_category', 'Altro');
-$defaultLocation = domo_lookup_default_label('pantry_location', 'Dispensa cucina');
+$defaultLocation = domo_default_pantry_location();
+$categoryLocationMap = domo_category_pantry_location_map();
 ?>
 
 <section class="card">
@@ -181,6 +182,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const canAddPantry = <?= $canAddPantry ? 'true' : 'false' ?>;
     const defaultCategory = <?= json_encode($defaultCategory, JSON_UNESCAPED_UNICODE) ?>;
     const defaultLocation = <?= json_encode($defaultLocation, JSON_UNESCAPED_UNICODE) ?>;
+    const pantryLocationsList = <?= json_encode(array_values($locations), JSON_UNESCAPED_UNICODE) ?>;
+    const categoryLocationMap = <?= json_encode($categoryLocationMap, JSON_UNESCAPED_UNICODE) ?>;
 
     const tbody = document.getElementById('productsTableBody');
     const searchInput = document.getElementById('prodSearch');
@@ -283,13 +286,27 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('pf_name').value = prod ? prod.name : '';
         document.getElementById('pf_brand').value = prod ? (prod.brand || '') : '';
         document.getElementById('pf_ean').value = prod ? (prod.ean || '') : prefillEan;
-        ensureSelectValue('pf_category', prod ? (prod.category || defaultCategory) : defaultCategory);
+        const initCat = prod ? (prod.category || defaultCategory) : defaultCategory;
+        ensureSelectValue('pf_category', initCat);
         document.getElementById('pf_is_food').value = prod ? String(prod.is_food) : '1';
-        ensureSelectValue('pf_location', prod ? (prod.default_location || defaultLocation) : defaultLocation);
+        const initLoc = prod
+            ? (prod.default_location || categoryLocationMap[initCat] || defaultLocation)
+            : (categoryLocationMap[initCat] || defaultLocation);
+        ensureSelectValue('pf_location', initLoc);
         document.getElementById('pf_unit').value = prod ? (prod.default_unit || 'pz') : 'pz';
         document.getElementById('pf_threshold').value = prod ? prod.default_min_threshold : 1;
         document.getElementById('pf_notes').value = prod ? (prod.notes || '') : '';
         Domo.openModal('productModal');
+    }
+
+    const pfCatEl = document.getElementById('pf_category');
+    if (pfCatEl) {
+        pfCatEl.addEventListener('change', () => {
+            if (Number(document.getElementById('pf_id')?.value || 0) === 0) {
+                const mapped = categoryLocationMap[pfCatEl.value] || defaultLocation;
+                ensureSelectValue('pf_location', mapped);
+            }
+        });
     }
 
     async function runLookup(ean) {
@@ -316,6 +333,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             <div style="margin-top:0.3rem;display:flex;gap:0.4rem;flex-wrap:wrap;">
                                 <code>${esc(p.ean)}</code>
                                 <span class="badge badge-neutral">${esc(p.category)}</span>
+                                <span class="badge badge-info">&#128230; ${esc(res.resolved_location || p.default_location || defaultLocation)}</span>
                                 ${sourceBadge(res.source)}
                                 ${savedMsg}
                             </div>
@@ -369,31 +387,46 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function quickAddToPantry(p) {
+        const targetLoc = p.resolved_location || (p.default_location && p.default_location.toLowerCase() !== 'dispensa' ? p.default_location : '') || categoryLocationMap[p.category] || defaultLocation;
         try {
-            await Domo.api('api/pantry.php', {
+            const res = await Domo.api('api/pantry.php', {
                 method: 'POST',
                 body: {
-                    action: 'save',
+                    action: 'cashier_scan_add',
                     product_id: p.id,
                     custom_name: p.name,
-                    location: p.default_location || 'dispensa',
+                    category: p.category || '',
+                    is_food: p.is_food ?? 1,
+                    location: targetLoc,
                     quantity: 1,
                     unit: p.default_unit || 'pz',
                     min_threshold: p.default_min_threshold ?? 1,
-                    auto_reorder: 1,
                 },
             });
-            Domo.toast(`"${p.name}" caricato in Dispensa (${p.default_location}).`, 'success');
+            Domo.toast(`"${p.name}" caricato in Dispensa (📦 ${res.location || targetLoc}).`, 'success');
         } catch (err) {
             Domo.toast(err.message, 'danger');
         }
     }
 
-    document.getElementById('btnScanProduct').addEventListener('click', () => {
-        if (window.DomoBarcodeScanner) {
+    function openCashierScanner() {
+        if (!window.DomoBarcodeScanner) return;
+        if (canAddShopping || canAddPantry) {
+            window.DomoBarcodeScanner.open({
+                mode: 'cashier',
+                defaultTarget: canAddPantry ? 'pantry' : 'shopping',
+                canShopping: canAddShopping,
+                canPantry: canAddPantry,
+                locations: pantryLocationsList,
+                categoryLocationMap,
+                onItemCommitted: () => loadProducts(),
+            });
+        } else {
             window.DomoBarcodeScanner.open({ onDetected: (ean) => runLookup(ean) });
         }
-    });
+    }
+
+    document.getElementById('btnScanProduct').addEventListener('click', openCashierScanner);
 
     document.getElementById('eanQuickForm').addEventListener('submit', (ev) => {
         ev.preventDefault();
@@ -491,9 +524,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Se aperto dal pulsante centrale Barcode della bottom-bar mobile (?scan=1)
     if (new URLSearchParams(window.location.search).get('scan') === '1') {
         window.setTimeout(() => {
-            if (window.DomoBarcodeScanner) {
-                window.DomoBarcodeScanner.open({ onDetected: (ean) => runLookup(ean) });
-            }
+            openCashierScanner();
         }, 180);
     }
 });

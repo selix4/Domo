@@ -12,6 +12,8 @@ $aiEnabled = domo_ai_is_available($currentUser);
 $canViewPantry = domo_can_view('pantry', $currentUser);
 $categories = domo_default_categories();
 $locations = domo_pantry_locations();
+$defaultPantryLocation = domo_default_pantry_location();
+$categoryLocationMap = domo_category_pantry_location_map();
 ?>
 
 <div id="shoppingOfflineBanner" class="offline-banner" hidden>
@@ -80,6 +82,17 @@ $locations = domo_pantry_locations();
     <div class="card"><p class="muted">Caricamento lista della spesa...</p></div>
 </section>
 
+<section class="card" id="pantryMovedBanner" hidden>
+    <div class="card-header">
+        <div>
+            <h3>&#128230; Caricati in Dispensa</h3>
+            <p class="muted" style="font-size:0.82rem;margin:0.1rem 0 0;">Ubicazione assegnata automaticamente per reparto: clicca sul badge per cambiarla al volo.</p>
+        </div>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseMovedBanner">Chiudi</button>
+    </div>
+    <div id="pantryMovedList" class="bc-moved-list"></div>
+</section>
+
 <section class="card" id="shoppingPurchasedCard" hidden>
     <div class="card-header">
         <h3>Acquistati (<span id="purchasedCount">0</span>)</h3>
@@ -141,11 +154,16 @@ $locations = domo_pantry_locations();
 document.addEventListener('DOMContentLoaded', () => {
     const canOperate = <?= $canOperate ? 'true' : 'false' ?>;
     const canMovePantry = <?= $canMovePantry ? 'true' : 'false' ?>;
+    const defaultPantryLocation = <?= json_encode($defaultPantryLocation, JSON_UNESCAPED_UNICODE) ?>;
+    const categoryLocationMap = <?= json_encode($categoryLocationMap, JSON_UNESCAPED_UNICODE) ?>;
+    let pantryLocations = <?= json_encode(array_values($locations), JSON_UNESCAPED_UNICODE) ?>;
 
     const pendingContainer = document.getElementById('shoppingPendingContainer');
     const purchasedCard = document.getElementById('shoppingPurchasedCard');
     const purchasedList = document.getElementById('shoppingPurchasedList');
     const purchasedCount = document.getElementById('purchasedCount');
+    const movedBanner = document.getElementById('pantryMovedBanner');
+    const movedListEl = document.getElementById('pantryMovedList');
 
     const shopOptsToggle = document.getElementById('btnShopOptsToggle');
     const shopExtrasEl = document.getElementById('shopQuickExtras');
@@ -176,6 +194,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await Domo.api('api/shopping.php');
             pendingItems = res.pending || [];
             purchasedItems = res.purchased || [];
+            if (Array.isArray(res.pantry_locations) && res.pantry_locations.length) {
+                pantryLocations = res.pantry_locations;
+            }
             if (window.DomoOffline) {
                 window.DomoOffline.saveShoppingSnapshot({ pending: pendingItems, purchased: purchasedItems });
             }
@@ -248,13 +269,18 @@ document.addEventListener('DOMContentLoaded', () => {
         purchasedCount.textContent = purchasedItems.length;
         purchasedCard.hidden = purchasedItems.length === 0;
         if (purchasedItems.length) {
-            purchasedList.innerHTML = purchasedItems.map((it) => `
+            purchasedList.innerHTML = purchasedItems.map((it) => {
+                const targetLoc = it.resolved_location || it.product_default_location || categoryLocationMap[it.category] || defaultPantryLocation;
+                return `
                 <div class="shop-row is-done">
                     <button type="button" class="shop-check is-checked" data-toggle="${it.id}" ${canOperate ? '' : 'disabled'} aria-label="Rimetti in lista">
                         <span class="check-circle">&#10003;</span>
                     </button>
                     <div class="shop-body">
-                        <strong>${esc(it.item_name)}</strong>
+                        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                            <strong>${esc(it.item_name)}</strong>
+                            ${canMovePantry ? `<button type="button" class="bc-loc-pill-btn" data-move="${it.id}" title="Destinazione automatica in Dispensa (clicca per cambiare)">&#128230; ${esc(targetLoc)}</button>` : ''}
+                        </div>
                         <small class="muted">
                             ${fmtQty(it.quantity)} ${esc(it.unit)} · Acquistato da ${esc(it.purchased_by_name || 'Casa')}
                         </small>
@@ -266,7 +292,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         </div>
                     ` : ''}
                 </div>
-            `).join('');
+                `;
+            }).join('');
         }
     }
 
@@ -311,38 +338,66 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function showMovedSummary(movedItems) {
+        if (!movedBanner || !movedListEl || !Array.isArray(movedItems) || !movedItems.length) return;
+        movedListEl.innerHTML = movedItems.map((m) => {
+            const opts = pantryLocations.slice();
+            if (m.location && !opts.includes(m.location)) opts.push(m.location);
+            return `
+                <div class="bc-moved-item">
+                    <div class="bc-moved-item-main">
+                        <strong>${esc(m.item_name)}</strong>
+                        <small class="muted">${fmtQty(m.quantity)} ${esc(m.unit)}</small>
+                    </div>
+                    <label class="bc-loc-chip" title="Clicca per cambiare ubicazione in Dispensa">
+                        <span>&#128230;</span>
+                        <select data-moved-reloc="${m.pantry_item_id}" aria-label="Ubicazione di ${esc(m.item_name)}">
+                            ${opts.map((l) => `<option value="${esc(l)}"${l === m.location ? ' selected' : ''}>${esc(l)}</option>`).join('')}
+                        </select>
+                    </label>
+                </div>
+            `;
+        }).join('');
+        movedBanner.hidden = false;
+    }
+
+    const btnCloseMoved = document.getElementById('btnCloseMovedBanner');
+    if (btnCloseMoved && movedBanner) {
+        btnCloseMoved.addEventListener('click', () => { movedBanner.hidden = true; });
+    }
+    if (movedListEl) {
+        movedListEl.addEventListener('change', async (ev) => {
+            const sel = ev.target.closest('[data-moved-reloc]');
+            if (!sel) return;
+            const id = Number(sel.getAttribute('data-moved-reloc'));
+            const newLoc = sel.value;
+            sel.disabled = true;
+            try {
+                const res = await Domo.api('api/pantry.php', {
+                    method: 'POST',
+                    body: { action: 'change_location', id, location: newLoc },
+                });
+                Domo.toast(res.message || `Spostato in ${newLoc}.`, 'success');
+            } catch (err) {
+                Domo.toast(err.message || 'Errore cambio ubicazione.', 'danger');
+            } finally {
+                sel.disabled = false;
+            }
+        });
+    }
+
     const btnScan = document.getElementById('btnScanToShop');
     if (btnScan) {
         btnScan.addEventListener('click', () => {
             if (!window.DomoBarcodeScanner) return;
             window.DomoBarcodeScanner.open({
-                onDetected: async (ean) => {
-                    try {
-                        const res = await Domo.api('api/barcode.php?ean=' + encodeURIComponent(ean));
-                        if (res.found && res.product) {
-                            await Domo.api('api/shopping.php', {
-                                method: 'POST',
-                                body: {
-                                    action: 'add',
-                                    product_id: res.product.id || null,
-                                    item_name: res.product.name,
-                                    category: res.product.category || 'Altro',
-                                    unit: res.product.default_unit || 'pz',
-                                    quantity: 1,
-                                    source_type: 'barcode',
-                                },
-                            });
-                            Domo.toast(`"${res.product.name}" aggiunto alla spesa!`, 'success');
-                            loadShopping();
-                        } else {
-                            document.getElementById('shopQuickName').value = '';
-                            document.getElementById('shopQuickName').focus();
-                            Domo.toast(`EAN ${ean} non trovato: inserisci il nome manualmente.`, 'warning');
-                        }
-                    } catch (err) {
-                        Domo.toast(err.message, 'danger');
-                    }
-                },
+                mode: 'cashier',
+                defaultTarget: 'shopping',
+                canShopping: canOperate,
+                canPantry: canMovePantry,
+                locations: pantryLocations,
+                categoryLocationMap,
+                onItemCommitted: () => loadShopping(),
             });
         });
     }
@@ -403,7 +458,7 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('mp_id').value = item.id;
             document.getElementById('mp_label').textContent = `${item.item_name} (${fmtQty(item.quantity)} ${item.unit})`;
             const mpLoc = document.getElementById('mp_location');
-            const defaultLoc = item.product_default_location || (mpLoc.options[0] ? mpLoc.options[0].value : 'Dispensa cucina');
+            const defaultLoc = item.resolved_location || item.product_default_location || categoryLocationMap[item.category] || defaultPantryLocation;
             if (!Array.from(mpLoc.options).some((o) => o.value === defaultLoc)) {
                 const o = document.createElement('option');
                 o.value = defaultLoc;
@@ -439,9 +494,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const payload = Object.fromEntries(fd.entries());
             payload.action = 'move_to_pantry';
             try {
-                await Domo.api('api/shopping.php', { method: 'POST', body: payload });
+                const res = await Domo.api('api/shopping.php', { method: 'POST', body: payload });
                 Domo.closeModal('movePantryModal');
-                Domo.toast('Articolo spostato in Dispensa!', 'success');
+                Domo.toast(`Articolo spostato in Dispensa (📦 ${res.location || payload.location})!`, 'success');
+                if (Array.isArray(res.moved_items) && res.moved_items.length) {
+                    showMovedSummary(res.moved_items);
+                }
                 loadShopping();
             } catch (err) {
                 Domo.toast(err.message, 'danger');
@@ -456,6 +514,9 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const res = await Domo.api('api/shopping.php', { method: 'POST', body: { action: 'move_to_pantry' } });
                 Domo.toast(`${res.moved || 0} articoli spostati in Dispensa.`, 'success');
+                if (Array.isArray(res.moved_items) && res.moved_items.length) {
+                    showMovedSummary(res.moved_items);
+                }
                 loadShopping();
             } catch (err) {
                 Domo.toast(err.message, 'danger');

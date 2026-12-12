@@ -194,12 +194,13 @@ if ($method === 'POST') {
         $openedAt = trim((string) ($data['opened_at'] ?? ''));
         $notes = trim((string) ($data['notes'] ?? ''));
 
-        if ($productId !== null && $customName === '') {
-            $pStmt = $pdo->prepare('SELECT name, default_unit, default_location, default_min_threshold FROM products WHERE id = :id LIMIT 1');
+        $prodRow = null;
+        if ($productId !== null) {
+            $pStmt = $pdo->prepare('SELECT name, category, is_food, default_unit, default_location, default_min_threshold FROM products WHERE id = :id LIMIT 1');
             $pStmt->execute([':id' => $productId]);
-            $pRow = $pStmt->fetch();
-            if ($pRow) {
-                $customName = (string) $pRow['name'];
+            $prodRow = $pStmt->fetch() ?: null;
+            if ($prodRow && $customName === '') {
+                $customName = (string) $prodRow['name'];
             }
         }
 
@@ -207,7 +208,13 @@ if ($method === 'POST') {
             domo_json_error('Inserisci il nome dell\'articolo in dispensa.', 422);
         }
         if ($location === '') {
-            $location = domo_lookup_default_label('pantry_location', 'Dispensa cucina');
+            $location = domo_resolve_pantry_location(
+                null,
+                $prodRow && !empty($prodRow['default_location']) ? (string) $prodRow['default_location'] : null,
+                $prodRow && !empty($prodRow['category']) ? (string) $prodRow['category'] : (string) ($data['category'] ?? ''),
+                $prodRow && isset($prodRow['is_food']) ? ((int) $prodRow['is_food'] === 1) : null,
+                $pdo
+            );
         }
         $location = mb_substr($location, 0, 80);
         if ($expiryDate !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $expiryDate)) {
@@ -291,6 +298,167 @@ if ($method === 'POST') {
         ]);
     }
 
+    if ($action === 'cashier_scan_add') {
+        $productId = !empty($data['product_id']) ? (int) $data['product_id'] : null;
+        $customName = trim((string) ($data['custom_name'] ?? ''));
+        $manualLoc = trim((string) ($data['location'] ?? ''));
+        $category = trim((string) ($data['category'] ?? ''));
+        $qtyAdd = max(0.01, (float) str_replace(',', '.', (string) ($data['quantity'] ?? '1')));
+        $unit = trim((string) ($data['unit'] ?? ''));
+        $minThreshold = isset($data['min_threshold']) && $data['min_threshold'] !== ''
+            ? max(0.0, (float) str_replace(',', '.', (string) $data['min_threshold']))
+            : null;
+        $isFoodParam = array_key_exists('is_food', $data) ? ((int) $data['is_food'] === 1) : null;
+
+        $prodRow = null;
+        if ($productId !== null) {
+            $pStmt = $pdo->prepare('SELECT * FROM products WHERE id = :id LIMIT 1');
+            $pStmt->execute([':id' => $productId]);
+            $prodRow = $pStmt->fetch() ?: null;
+            if ($prodRow) {
+                if ($customName === '') {
+                    $customName = (string) $prodRow['name'];
+                }
+                if ($category === '') {
+                    $category = (string) ($prodRow['category'] ?? '');
+                }
+                if ($unit === '') {
+                    $unit = (string) ($prodRow['default_unit'] ?? 'pz');
+                }
+                if ($minThreshold === null) {
+                    $minThreshold = (float) ($prodRow['default_min_threshold'] ?? 1.0);
+                }
+                if ($isFoodParam === null && isset($prodRow['is_food'])) {
+                    $isFoodParam = ((int) $prodRow['is_food']) === 1;
+                }
+            }
+        }
+
+        if ($customName === '') {
+            domo_json_error('Nome articolo mancante per lo scarico in Dispensa.', 422);
+        }
+        if ($unit === '') {
+            $unit = 'pz';
+        }
+        if ($minThreshold === null) {
+            $minThreshold = 1.0;
+        }
+
+        $resolvedLoc = domo_resolve_pantry_location(
+            $manualLoc !== '' ? $manualLoc : null,
+            $prodRow && !empty($prodRow['default_location']) ? (string) $prodRow['default_location'] : null,
+            $category,
+            $isFoodParam,
+            $pdo
+        );
+
+        $now = domo_now();
+        $existing = null;
+        if ($productId !== null) {
+            $chk = $pdo->prepare(
+                'SELECT * FROM pantry_items
+                 WHERE product_id = :pid AND location = :loc AND expiry_date IS NULL
+                 ORDER BY id DESC LIMIT 1'
+            );
+            $chk->execute([':pid' => $productId, ':loc' => $resolvedLoc]);
+            $existing = $chk->fetch() ?: null;
+        } else {
+            $chk = $pdo->prepare(
+                'SELECT * FROM pantry_items
+                 WHERE LOWER(custom_name) = LOWER(:nm) AND location = :loc AND expiry_date IS NULL
+                 ORDER BY id DESC LIMIT 1'
+            );
+            $chk->execute([':nm' => $customName, ':loc' => $resolvedLoc]);
+            $existing = $chk->fetch() ?: null;
+        }
+
+        $merged = false;
+        if ($existing) {
+            $newQty = round(((float) $existing['quantity']) + $qtyAdd, 2);
+            $pdo->prepare('UPDATE pantry_items SET quantity = :q, updated_by = :uid, updated_at = :now WHERE id = :id')
+                ->execute([
+                    ':q' => $newQty,
+                    ':uid' => (int) $currentUser['id'],
+                    ':now' => $now,
+                    ':id' => (int) $existing['id'],
+                ]);
+            $itemId = (int) $existing['id'];
+            $merged = true;
+        } else {
+            $ins = $pdo->prepare(
+                'INSERT INTO pantry_items
+                    (product_id, custom_name, location, quantity, unit, min_threshold, auto_reorder,
+                     expiry_date, opened_at, notes, updated_by, created_at, updated_at)
+                 VALUES
+                    (:product_id, :custom_name, :location, :quantity, :unit, :min_threshold, 1,
+                     NULL, NULL, NULL, :updated_by, :created_at, :updated_at)'
+            );
+            $ins->execute([
+                ':product_id' => $productId,
+                ':custom_name' => mb_substr($customName, 0, 191),
+                ':location' => $resolvedLoc,
+                ':quantity' => $qtyAdd,
+                ':unit' => mb_substr($unit, 0, 30),
+                ':min_threshold' => $minThreshold,
+                ':updated_by' => (int) $currentUser['id'],
+                ':created_at' => $now,
+                ':updated_at' => $now,
+            ]);
+            $itemId = (int) $pdo->lastInsertId();
+            $newQty = $qtyAdd;
+        }
+
+        domo_log_history(
+            'pantry',
+            'restocked',
+            $itemId,
+            'Scarico scanner: ' . $customName,
+            '+' . domo_format_qty($qtyAdd) . ' ' . $unit . ' in ' . $resolvedLoc,
+            $currentUser
+        );
+
+        $rowStmt = $pdo->prepare('SELECT * FROM pantry_items WHERE id = :id LIMIT 1');
+        $rowStmt->execute([':id' => $itemId]);
+        $savedItem = $rowStmt->fetch();
+
+        domo_json_ok([
+            'item' => $savedItem,
+            'pantry_item_id' => $itemId,
+            'location' => $resolvedLoc,
+            'merged' => $merged,
+            'quantity_added' => $qtyAdd,
+            'new_quantity' => $newQty,
+        ]);
+    }
+
+    if ($action === 'change_location') {
+        $id = (int) ($data['id'] ?? 0);
+        $newLoc = trim((string) ($data['location'] ?? ''));
+        if ($id <= 0 || $newLoc === '') {
+            domo_json_error('Specifica un articolo e una nuova ubicazione validi.', 422);
+        }
+        $newLoc = mb_substr($newLoc, 0, 80);
+        $chk = $pdo->prepare('SELECT id, custom_name, location FROM pantry_items WHERE id = :id LIMIT 1');
+        $chk->execute([':id' => $id]);
+        $row = $chk->fetch();
+        if (!$row) {
+            domo_json_error('Articolo dispensa non trovato.', 404);
+        }
+        $pdo->prepare('UPDATE pantry_items SET location = :loc, updated_by = :uid, updated_at = :now WHERE id = :id')
+            ->execute([
+                ':loc' => $newLoc,
+                ':uid' => (int) $currentUser['id'],
+                ':now' => domo_now(),
+                ':id' => $id,
+            ]);
+        domo_json_ok([
+            'updated' => true,
+            'id' => $id,
+            'location' => $newLoc,
+            'message' => $row['custom_name'] . ' spostato in ' . $newLoc . '.',
+        ]);
+    }
+
     if ($action === 'adjust') {
         $id = (int) ($data['id'] ?? 0);
         if ($id <= 0) {
@@ -328,6 +496,167 @@ if ($method === 'POST') {
         domo_json_ok([
             'item' => $item,
             'auto_reordered' => $reordered,
+        ]);
+    }
+
+    if ($action === 'cashier_scan_add') {
+        $productId = !empty($data['product_id']) ? (int) $data['product_id'] : null;
+        $customName = trim((string) ($data['custom_name'] ?? ''));
+        $manualLoc = trim((string) ($data['location'] ?? ''));
+        $category = trim((string) ($data['category'] ?? ''));
+        $qtyAdd = max(0.01, (float) str_replace(',', '.', (string) ($data['quantity'] ?? '1')));
+        $unit = trim((string) ($data['unit'] ?? ''));
+        $minThreshold = isset($data['min_threshold']) && $data['min_threshold'] !== ''
+            ? max(0.0, (float) str_replace(',', '.', (string) $data['min_threshold']))
+            : null;
+        $isFoodParam = array_key_exists('is_food', $data) ? ((int) $data['is_food'] === 1) : null;
+
+        $prodRow = null;
+        if ($productId !== null) {
+            $pStmt = $pdo->prepare('SELECT * FROM products WHERE id = :id LIMIT 1');
+            $pStmt->execute([':id' => $productId]);
+            $prodRow = $pStmt->fetch() ?: null;
+            if ($prodRow) {
+                if ($customName === '') {
+                    $customName = (string) $prodRow['name'];
+                }
+                if ($category === '') {
+                    $category = (string) ($prodRow['category'] ?? '');
+                }
+                if ($unit === '') {
+                    $unit = (string) ($prodRow['default_unit'] ?? 'pz');
+                }
+                if ($minThreshold === null) {
+                    $minThreshold = (float) ($prodRow['default_min_threshold'] ?? 1.0);
+                }
+                if ($isFoodParam === null && isset($prodRow['is_food'])) {
+                    $isFoodParam = ((int) $prodRow['is_food']) === 1;
+                }
+            }
+        }
+
+        if ($customName === '') {
+            domo_json_error('Nome articolo mancante per lo scarico in Dispensa.', 422);
+        }
+        if ($unit === '') {
+            $unit = 'pz';
+        }
+        if ($minThreshold === null) {
+            $minThreshold = 1.0;
+        }
+
+        $resolvedLoc = domo_resolve_pantry_location(
+            $manualLoc !== '' ? $manualLoc : null,
+            $prodRow && !empty($prodRow['default_location']) ? (string) $prodRow['default_location'] : null,
+            $category,
+            $isFoodParam,
+            $pdo
+        );
+
+        $now = domo_now();
+        $existing = null;
+        if ($productId !== null) {
+            $chk = $pdo->prepare(
+                'SELECT * FROM pantry_items
+                 WHERE product_id = :pid AND location = :loc AND expiry_date IS NULL
+                 ORDER BY id DESC LIMIT 1'
+            );
+            $chk->execute([':pid' => $productId, ':loc' => $resolvedLoc]);
+            $existing = $chk->fetch() ?: null;
+        } else {
+            $chk = $pdo->prepare(
+                'SELECT * FROM pantry_items
+                 WHERE LOWER(custom_name) = LOWER(:nm) AND location = :loc AND expiry_date IS NULL
+                 ORDER BY id DESC LIMIT 1'
+            );
+            $chk->execute([':nm' => $customName, ':loc' => $resolvedLoc]);
+            $existing = $chk->fetch() ?: null;
+        }
+
+        $merged = false;
+        if ($existing) {
+            $newQty = round(((float) $existing['quantity']) + $qtyAdd, 2);
+            $pdo->prepare('UPDATE pantry_items SET quantity = :q, updated_by = :uid, updated_at = :now WHERE id = :id')
+                ->execute([
+                    ':q' => $newQty,
+                    ':uid' => (int) $currentUser['id'],
+                    ':now' => $now,
+                    ':id' => (int) $existing['id'],
+                ]);
+            $itemId = (int) $existing['id'];
+            $merged = true;
+        } else {
+            $ins = $pdo->prepare(
+                'INSERT INTO pantry_items
+                    (product_id, custom_name, location, quantity, unit, min_threshold, auto_reorder,
+                     expiry_date, opened_at, notes, updated_by, created_at, updated_at)
+                 VALUES
+                    (:product_id, :custom_name, :location, :quantity, :unit, :min_threshold, 1,
+                     NULL, NULL, NULL, :updated_by, :created_at, :updated_at)'
+            );
+            $ins->execute([
+                ':product_id' => $productId,
+                ':custom_name' => mb_substr($customName, 0, 191),
+                ':location' => $resolvedLoc,
+                ':quantity' => $qtyAdd,
+                ':unit' => mb_substr($unit, 0, 30),
+                ':min_threshold' => $minThreshold,
+                ':updated_by' => (int) $currentUser['id'],
+                ':created_at' => $now,
+                ':updated_at' => $now,
+            ]);
+            $itemId = (int) $pdo->lastInsertId();
+            $newQty = $qtyAdd;
+        }
+
+        domo_log_history(
+            'pantry',
+            'restocked',
+            $itemId,
+            'Scarico scanner: ' . $customName,
+            '+' . domo_format_qty($qtyAdd) . ' ' . $unit . ' in ' . $resolvedLoc,
+            $currentUser
+        );
+
+        $rowStmt = $pdo->prepare('SELECT * FROM pantry_items WHERE id = :id LIMIT 1');
+        $rowStmt->execute([':id' => $itemId]);
+        $savedItem = $rowStmt->fetch();
+
+        domo_json_ok([
+            'item' => $savedItem,
+            'pantry_item_id' => $itemId,
+            'location' => $resolvedLoc,
+            'merged' => $merged,
+            'quantity_added' => $qtyAdd,
+            'new_quantity' => $newQty,
+        ]);
+    }
+
+    if ($action === 'change_location') {
+        $id = (int) ($data['id'] ?? 0);
+        $newLoc = trim((string) ($data['location'] ?? ''));
+        if ($id <= 0 || $newLoc === '') {
+            domo_json_error('Specifica un articolo e una nuova ubicazione validi.', 422);
+        }
+        $newLoc = mb_substr($newLoc, 0, 80);
+        $chk = $pdo->prepare('SELECT id, custom_name, location FROM pantry_items WHERE id = :id LIMIT 1');
+        $chk->execute([':id' => $id]);
+        $row = $chk->fetch();
+        if (!$row) {
+            domo_json_error('Articolo dispensa non trovato.', 404);
+        }
+        $pdo->prepare('UPDATE pantry_items SET location = :loc, updated_by = :uid, updated_at = :now WHERE id = :id')
+            ->execute([
+                ':loc' => $newLoc,
+                ':uid' => (int) $currentUser['id'],
+                ':now' => domo_now(),
+                ':id' => $id,
+            ]);
+        domo_json_ok([
+            'updated' => true,
+            'id' => $id,
+            'location' => $newLoc,
+            'message' => $row['custom_name'] . ' spostato in ' . $newLoc . '.',
         ]);
     }
 

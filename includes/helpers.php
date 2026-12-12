@@ -529,6 +529,100 @@ function domo_ensure_schedule_schema(?PDO $pdo = null): bool
 }
 
 /**
+ * Migrazione idempotente a runtime (MySQL + SQLite) per la colonna
+ * lookup_options.default_target_label (associazione shopping_category -> pantry_location).
+ */
+function domo_ensure_lookup_mapping_schema(?PDO $pdo = null): bool
+{
+    static $checked = false;
+    static $ready = false;
+    if ($checked) {
+        return $ready;
+    }
+    $checked = true;
+
+    try {
+        $pdo ??= domo_db();
+        $driver = domo_db_driver();
+
+        if ($driver === 'sqlite') {
+            $cols = $pdo->query('PRAGMA table_info(lookup_options)')->fetchAll();
+            $exists = false;
+            foreach ($cols as $c) {
+                if (strtolower((string) ($c['name'] ?? '')) === 'default_target_label') {
+                    $exists = true;
+                    break;
+                }
+            }
+            if (!$exists) {
+                $pdo->exec('ALTER TABLE lookup_options ADD COLUMN default_target_label TEXT NULL DEFAULT NULL');
+            }
+        } else {
+            $st = $pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'lookup_options' AND COLUMN_NAME = 'default_target_label'"
+            );
+            $st->execute();
+            if ((int) $st->fetchColumn() === 0) {
+                $pdo->exec('ALTER TABLE `lookup_options` ADD COLUMN `default_target_label` VARCHAR(100) NULL DEFAULT NULL AFTER `icon_or_color`');
+            }
+        }
+
+        // Seed idempotente delle mappature logiche iniziali solo per le righe ancora NULL
+        $locRows = $pdo->query(
+            "SELECT label FROM lookup_options WHERE domain = 'pantry_location' AND is_active = 1 ORDER BY sort_order ASC, label ASC"
+        )->fetchAll();
+        $activeLocs = array_map(static fn (array $r): string => (string) $r['label'], $locRows);
+        $pickLoc = static function (array $candidates, string $fallback) use ($activeLocs): string {
+            foreach ($candidates as $cand) {
+                foreach ($activeLocs as $al) {
+                    if (mb_strtolower($al) === mb_strtolower($cand)) {
+                        return $al;
+                    }
+                }
+            }
+            foreach ($activeLocs as $al) {
+                if (mb_strtolower($al) === mb_strtolower($fallback)) {
+                    return $al;
+                }
+            }
+            return $fallback;
+        };
+
+        $locFrigo = $pickLoc(['Frigorifero'], 'Frigorifero');
+        $locFreezer = $pickLoc(['Freezer'], 'Freezer');
+        $locDispensa = $pickLoc(['Dispensa cucina', 'Dispensa'], 'Dispensa cucina');
+        $locRipostiglio = $pickLoc(['Ripostiglio', 'Lavanderia'], $locDispensa);
+
+        $catRows = $pdo->query(
+            "SELECT id, label FROM lookup_options WHERE domain = 'shopping_category' AND (default_target_label IS NULL OR default_target_label = '')"
+        )->fetchAll();
+
+        if (!empty($catRows)) {
+            $upd = $pdo->prepare('UPDATE lookup_options SET default_target_label = :tgt WHERE id = :id');
+            foreach ($catRows as $cr) {
+                $low = mb_strtolower(trim((string) $cr['label']));
+                $target = $locDispensa;
+                if (preg_match('/(latticin|frigo|uova|carne|pesce|ortofrutt|frutta|verdur|salum|formagg)/u', $low)) {
+                    $target = $locFrigo;
+                } elseif (preg_match('/(surgelat|freezer|gelat|congelat)/u', $low)) {
+                    $target = $locFreezer;
+                } elseif (preg_match('/(detersiv|puliz|igiene|cura persona|lavander|giardin)/u', $low)) {
+                    $target = $locRipostiglio;
+                }
+                $upd->execute([':tgt' => $target, ':id' => (int) $cr['id']]);
+            }
+        }
+
+        $ready = true;
+    } catch (Throwable $e) {
+        $ready = false;
+    }
+
+    return $ready;
+}
+
+/**
  * Carica le voci configurabili dalla tabella centralizzata lookup_options.
  *
  * @return list<array<string, mixed>>
@@ -538,9 +632,14 @@ function domo_get_lookups(string $domain, bool $onlyActive = true): array
     if ($domain === 'household_task_type') {
         domo_ensure_schedule_schema();
     }
-    $sql = 'SELECT id, domain, label, icon_or_color, sort_order, is_active
+    $hasMapCol = domo_ensure_lookup_mapping_schema();
+    $selectCols = $hasMapCol
+        ? 'id, domain, label, icon_or_color, default_target_label, sort_order, is_active'
+        : 'id, domain, label, icon_or_color, sort_order, is_active';
+
+    $sql = "SELECT {$selectCols}
             FROM lookup_options
-            WHERE domain = :domain';
+            WHERE domain = :domain";
     if ($onlyActive) {
         $sql .= ' AND is_active = 1';
     }
@@ -548,7 +647,14 @@ function domo_get_lookups(string $domain, bool $onlyActive = true): array
 
     $stmt = domo_db()->prepare($sql);
     $stmt->execute([':domain' => $domain]);
-    return $stmt->fetchAll();
+    $rows = $stmt->fetchAll();
+    if (!$hasMapCol) {
+        foreach ($rows as &$r) {
+            $r['default_target_label'] = null;
+        }
+        unset($r);
+    }
+    return $rows;
 }
 
 /**
@@ -565,12 +671,144 @@ function domo_lookup_labels(string $domain, bool $onlyActive = true): array
 }
 
 /**
- * Restituisce la prima etichetta attiva di un dominio lookup (con fallback sicuro).
+ * Restituisce l'etichetta predefinita di un dominio lookup:
+ * se $fallback e tra le voci attive, la preferisce (evitando di ricadere sempre sulla prima riga come "Frigorifero").
  */
 function domo_lookup_default_label(string $domain, string $fallback = 'Altro'): string
 {
     $labels = domo_lookup_labels($domain, true);
+    foreach ($labels as $lbl) {
+        if (mb_strtolower($lbl) === mb_strtolower($fallback)) {
+            return $lbl;
+        }
+    }
     return $labels[0] ?? $fallback;
+}
+
+/**
+ * Ubicazione di fallback sicura per la Dispensa (preferisce sempre "Dispensa cucina", mai "Frigorifero").
+ */
+function domo_default_pantry_location(): string
+{
+    $labels = domo_lookup_labels('pantry_location', true);
+    foreach (['Dispensa cucina', 'Dispensa', 'Altro'] as $preferred) {
+        foreach ($labels as $lbl) {
+            if (mb_strtolower($lbl) === mb_strtolower($preferred)) {
+                return $lbl;
+            }
+        }
+    }
+    return $labels[0] ?? 'Dispensa cucina';
+}
+
+/**
+ * Restituisce la mappa [categoria_spesa => ubicazione_dispensa_predefinita] da lookup_options.
+ *
+ * @return array<string, string>
+ */
+function domo_category_pantry_location_map(?PDO $pdo = null): array
+{
+    domo_ensure_lookup_mapping_schema($pdo);
+    $activeLocs = domo_lookup_labels('pantry_location', true);
+    $activeLocByLow = [];
+    foreach ($activeLocs as $al) {
+        $activeLocByLow[mb_strtolower($al)] = $al;
+    }
+    $fallbackLoc = domo_default_pantry_location();
+
+    $map = [];
+    foreach (domo_get_lookups('shopping_category', true) as $catRow) {
+        $catLbl = (string) $catRow['label'];
+        $rawTarget = trim((string) ($catRow['default_target_label'] ?? ''));
+        if ($rawTarget !== '' && isset($activeLocByLow[mb_strtolower($rawTarget)])) {
+            $map[$catLbl] = $activeLocByLow[mb_strtolower($rawTarget)];
+        } elseif ($rawTarget !== '') {
+            $map[$catLbl] = $rawTarget;
+        } else {
+            $map[$catLbl] = $fallbackLoc;
+        }
+    }
+    return $map;
+}
+
+/**
+ * Risolve l'ubicazione di destinazione in Dispensa seguendo la priorita:
+ * 1. Ubicazione manuale scelta esplicitamente dall'utente al momento dello scarico
+ * 2. Ubicazione specifica salvata sul prodotto nel Catalogo Privato (products.default_location)
+ * 3. Ubicazione predefinita associata al Reparto/Categoria (shopping_category -> pantry_location)
+ * 4. Fallback sicuro: "Dispensa cucina" (mai ciecamente la prima voce della lista come "Frigorifero").
+ */
+function domo_resolve_pantry_location(
+    ?string $manualLocation = null,
+    ?string $productDefaultLocation = null,
+    ?string $category = null,
+    ?bool $isFood = null,
+    ?PDO $pdo = null
+): string {
+    domo_ensure_lookup_mapping_schema($pdo);
+    $activeLocs = domo_lookup_labels('pantry_location', true);
+    $canonical = static function (string $loc) use ($activeLocs): string {
+        $trimmed = trim($loc);
+        foreach ($activeLocs as $al) {
+            if (mb_strtolower($al) === mb_strtolower($trimmed)) {
+                return $al;
+            }
+        }
+        return $trimmed;
+    };
+
+    // 1. Ubicazione manuale esplicita
+    if ($manualLocation !== null && trim($manualLocation) !== '') {
+        return mb_substr($canonical($manualLocation), 0, 80);
+    }
+
+    // 2. Ubicazione specifica del prodotto nel Catalogo Privato
+    $prodLoc = trim((string) ($productDefaultLocation ?? ''));
+    if ($prodLoc !== '' && mb_strtolower($prodLoc) !== 'dispensa') {
+        return mb_substr($canonical($prodLoc), 0, 80);
+    }
+
+    // 3. Mappatura configurabile Reparto Spesa -> Ubicazione Dispensa
+    $cat = trim((string) ($category ?? ''));
+    if ($cat !== '') {
+        $map = domo_category_pantry_location_map($pdo);
+        foreach ($map as $catKey => $targetLoc) {
+            if (mb_strtolower($catKey) === mb_strtolower($cat) && trim($targetLoc) !== '') {
+                return mb_substr($canonical($targetLoc), 0, 80);
+            }
+        }
+
+        // Euristica coerente se la categoria non e presente in lookup_options
+        $low = mb_strtolower($cat);
+        if (preg_match('/(latticin|frigo|uova|carne|pesce|ortofrutt|frutta|verdur|salum|formagg)/u', $low)) {
+            return $canonical('Frigorifero');
+        }
+        if (preg_match('/(surgelat|freezer|gelat|congelat)/u', $low)) {
+            return $canonical('Freezer');
+        }
+        if (preg_match('/(detersiv|puliz|igiene|cura persona|lavander|giardin)/u', $low)) {
+            foreach (['Ripostiglio', 'Lavanderia'] as $cand) {
+                foreach ($activeLocs as $al) {
+                    if (mb_strtolower($al) === mb_strtolower($cand)) {
+                        return $al;
+                    }
+                }
+            }
+        }
+    }
+
+    if ($isFood === false) {
+        foreach (['Ripostiglio', 'Lavanderia'] as $cand) {
+            foreach ($activeLocs as $al) {
+                if (mb_strtolower($al) === mb_strtolower($cand)) {
+                    return $al;
+                }
+            }
+        }
+    }
+
+    // 4. Fallback sicuro: Dispensa cucina
+    return domo_default_pantry_location();
 }
 
 /**

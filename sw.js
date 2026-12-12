@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v31 (Modulo Cura della Persona con Privacy Granulare e Push Discreto) */
-const DOMO_STATIC_CACHE = 'domo-static-v31';
-const DOMO_DATA_CACHE = 'domo-data-v31';
+/* Domo - Service Worker PWA v32 (Scanner Modalita Cassa + Mappatura Reparto -> Ubicazione Dispensa) */
+const DOMO_STATIC_CACHE = 'domo-static-v32';
+const DOMO_DATA_CACHE = 'domo-data-v32';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 

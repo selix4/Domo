@@ -13,10 +13,16 @@ $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
 
 /**
- * Sposta una singola voce acquistata in dispensa (creando o incrementando un lotto).
+ * Sposta una singola voce acquistata in dispensa (creando o incrementando un lotto)
+ * rispettando la priorita ubicazione:
+ * 1. Scelta manuale esplicita ($locationOverride)
+ * 2. Ubicazione predefinita del prodotto in Catalogo Privato (products.default_location)
+ * 3. Mappatura Reparto Spesa -> Ubicazione Dispensa (lookup_options)
+ * 4. Fallback sicuro "Dispensa cucina".
  *
  * @param array<string, mixed> $item
  * @param array<string, mixed> $actor
+ * @return array{pantry_item_id: int, location: string, item_name: string, quantity: float, unit: string}
  */
 function domo_move_shopping_item_to_pantry(
     PDO $pdo,
@@ -24,24 +30,42 @@ function domo_move_shopping_item_to_pantry(
     array $actor,
     ?string $locationOverride = null,
     ?string $expiryDate = null
-): int {
+): array {
     $productId = !empty($item['product_id']) ? (int) $item['product_id'] : null;
-    $location = ($locationOverride !== null && trim($locationOverride) !== '')
-        ? mb_substr(trim($locationOverride), 0, 80)
-        : domo_lookup_default_label('pantry_location', 'Dispensa cucina');
+    $prodDefaultLoc = null;
+    $prodCategory = null;
+    $prodIsFood = null;
     $minThreshold = 1.0;
 
     if ($productId !== null) {
-        $pStmt = $pdo->prepare('SELECT default_location, default_min_threshold FROM products WHERE id = :id LIMIT 1');
+        $pStmt = $pdo->prepare('SELECT default_location, default_min_threshold, category, is_food FROM products WHERE id = :id LIMIT 1');
         $pStmt->execute([':id' => $productId]);
         $prod = $pStmt->fetch();
         if ($prod) {
-            if ($locationOverride === null && !empty($prod['default_location'])) {
-                $location = (string) $prod['default_location'];
+            if (!empty($prod['default_location'])) {
+                $prodDefaultLoc = (string) $prod['default_location'];
+            }
+            if (!empty($prod['category'])) {
+                $prodCategory = (string) $prod['category'];
+            }
+            if (isset($prod['is_food'])) {
+                $prodIsFood = ((int) $prod['is_food']) === 1;
             }
             $minThreshold = (float) ($prod['default_min_threshold'] ?? 1.0);
         }
     }
+
+    $effectiveCat = trim((string) ($item['category'] ?? '')) !== ''
+        ? (string) $item['category']
+        : ($prodCategory ?? '');
+
+    $location = domo_resolve_pantry_location(
+        $locationOverride,
+        $prodDefaultLoc,
+        $effectiveCat,
+        $prodIsFood,
+        $pdo
+    );
 
     $now = domo_now();
     $qty = max(0.01, (float) ($item['quantity'] ?? 1));
@@ -51,19 +75,24 @@ function domo_move_shopping_item_to_pantry(
 
     // Se proviene da un lotto dispensa specifico e non stiamo specificando una nuova scadenza diversa, incrementa quel lotto
     if ($pantryItemId !== null && $cleanExpiry === null) {
-        $chk = $pdo->prepare('SELECT id, quantity FROM pantry_items WHERE id = :id LIMIT 1');
+        $chk = $pdo->prepare('SELECT id, quantity, location FROM pantry_items WHERE id = :id LIMIT 1');
         $chk->execute([':id' => $pantryItemId]);
         $existing = $chk->fetch();
         if ($existing) {
+            $nextLoc = ($locationOverride !== null && trim($locationOverride) !== '')
+                ? $location
+                : ((string) ($existing['location'] ?: $location));
             $upd = $pdo->prepare(
-                'UPDATE pantry_items SET quantity = :qty, updated_by = :uid, updated_at = :now WHERE id = :id'
+                'UPDATE pantry_items SET quantity = :qty, location = :loc, updated_by = :uid, updated_at = :now WHERE id = :id'
             );
             $upd->execute([
                 ':qty' => round(((float) $existing['quantity']) + $qty, 2),
+                ':loc' => $nextLoc,
                 ':uid' => (int) $actor['id'],
                 ':now' => $now,
                 ':id' => $pantryItemId,
             ]);
+            $location = $nextLoc;
             $targetPantryId = $pantryItemId;
         } else {
             $pantryItemId = null;
@@ -121,7 +150,13 @@ function domo_move_shopping_item_to_pantry(
         $actor
     );
 
-    return $targetPantryId;
+    return [
+        'pantry_item_id' => $targetPantryId,
+        'location' => $location,
+        'item_name' => (string) $item['item_name'],
+        'quantity' => $qty,
+        'unit' => $unit,
+    ];
 }
 
 // ----------------------------------------------------------------------------
@@ -153,6 +188,13 @@ if ($method === 'GET') {
     $purchased = [];
 
     foreach ($rows as $row) {
+        $row['resolved_location'] = domo_resolve_pantry_location(
+            null,
+            !empty($row['product_default_location']) ? (string) $row['product_default_location'] : null,
+            (string) ($row['category'] ?? ''),
+            null,
+            $pdo
+        );
         if ($row['status'] === 'pending') {
             $pending[] = $row;
         } else {
@@ -163,6 +205,7 @@ if ($method === 'GET') {
     domo_json_ok([
         'pending' => $pending,
         'purchased' => $purchased,
+        'pantry_locations' => domo_lookup_labels('pantry_location', true),
     ]);
 }
 
@@ -240,7 +283,13 @@ if ($method === 'POST') {
             ':updated_at' => $now,
         ]);
 
-        domo_json_ok(['id' => (int) $pdo->lastInsertId()]);
+        domo_json_ok([
+            'id' => (int) $pdo->lastInsertId(),
+            'item_name' => mb_substr($itemName, 0, 191),
+            'category' => mb_substr($category, 0, 80),
+            'quantity' => $quantity,
+            'unit' => mb_substr($unit, 0, 30),
+        ]);
     }
 
     if ($action === 'toggle') {
@@ -340,19 +389,26 @@ if ($method === 'POST') {
             if (!$item) {
                 domo_json_error('Voce non trovata.', 404);
             }
-            $pantryId = domo_move_shopping_item_to_pantry($pdo, $item, $currentUser, $location, $expiry);
-            domo_json_ok(['moved' => 1, 'pantry_item_id' => $pantryId]);
+            $movedInfo = domo_move_shopping_item_to_pantry($pdo, $item, $currentUser, $location, $expiry);
+            domo_json_ok([
+                'moved' => 1,
+                'pantry_item_id' => $movedInfo['pantry_item_id'],
+                'location' => $movedInfo['location'],
+                'moved_items' => [$movedInfo],
+            ]);
         }
 
         // Spostamento in blocco di tutte le voci 'purchased'
         $items = $pdo->query("SELECT * FROM shopping_items WHERE status = 'purchased'")->fetchAll();
-        $moved = 0;
+        $movedItems = [];
         foreach ($items as $item) {
-            domo_move_shopping_item_to_pantry($pdo, $item, $currentUser, null, null);
-            $moved++;
+            $movedItems[] = domo_move_shopping_item_to_pantry($pdo, $item, $currentUser, null, null);
         }
 
-        domo_json_ok(['moved' => $moved]);
+        domo_json_ok([
+            'moved' => count($movedItems),
+            'moved_items' => $movedItems,
+        ]);
     }
 
     if ($action === 'clear_purchased') {

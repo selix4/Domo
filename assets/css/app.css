@@ -5946,3 +5946,408 @@ body.has-active-timer .content-wrap {
         grid-template-columns: 1fr;
     }
 }
+
+/* ============================================================================
+ * Scanner Barcode "Modalita Cassa" + Mappatura Reparto -> Ubicazione Dispensa
+ * ============================================================================ */
+.bc-modal {
+    max-width: 540px;
+}
+
+.bc-cashier-controls {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.7rem 0.8rem;
+    border-radius: var(--domo-radius-sm, 10px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+}
+
+.bc-target-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.bc-target-switch {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    gap: 3px;
+}
+
+.bc-target-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-text-muted);
+    font-family: inherit;
+    font-size: 0.82rem;
+    font-weight: 700;
+    padding: 0.36rem 0.72rem;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease;
+    white-space: nowrap;
+}
+
+.bc-target-btn.is-active[data-bc-target="shopping"] {
+    background: var(--mod-shopping);
+    color: var(--mod-shopping-ink);
+}
+
+.bc-target-btn.is-active[data-bc-target="pantry"] {
+    background: var(--mod-pantry);
+    color: var(--mod-pantry-ink);
+}
+
+.bc-qty-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.bc-mult-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+}
+
+.bc-mult-btn {
+    appearance: none;
+    min-width: 40px;
+    min-height: 36px;
+    padding: 0.2rem 0.52rem;
+    border-radius: 8px;
+    border: 1px solid var(--domo-border-strong);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.14s ease;
+}
+
+.bc-mult-btn:hover {
+    border-color: var(--domo-accent-primary);
+}
+
+.bc-mult-btn.is-active {
+    background: var(--domo-accent-primary);
+    color: var(--domo-accent-primary-text);
+    border-color: var(--domo-accent-primary);
+}
+
+.bc-qty-manual {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.bc-qty-manual input[type="number"] {
+    width: 66px;
+    min-height: 36px;
+    padding: 0.25rem 0.45rem;
+    text-align: center;
+    font-weight: 700;
+    border-radius: 8px;
+    border: 1px solid var(--domo-border-strong);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+}
+
+.bc-lock-btn {
+    appearance: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    border: 1px solid var(--domo-border-strong);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+}
+
+.bc-lock-btn.is-locked {
+    background: var(--domo-accent-primary-soft);
+    border-color: var(--domo-accent-primary);
+}
+
+.bc-ask-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--domo-text-primary);
+    cursor: pointer;
+    user-select: none;
+}
+
+.bc-ask-toggle input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--domo-accent-primary);
+    flex-shrink: 0;
+}
+
+.bc-scanner-stage {
+    position: relative;
+    min-height: 210px;
+}
+
+.bc-confirm-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    background: rgba(15, 23, 42, 0.72);
+    backdrop-filter: blur(3px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.65rem;
+    border-radius: inherit;
+}
+
+.bc-confirm-overlay[hidden] {
+    display: none;
+}
+
+.bc-confirm-card {
+    width: 100%;
+    max-width: 440px;
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    border: 1px solid var(--domo-border-strong);
+    border-radius: var(--domo-radius-card, 14px);
+    padding: 0.85rem 0.95rem;
+    box-shadow: var(--domo-shadow-elevated);
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.bc-confirm-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.bc-confirm-title {
+    font-weight: 800;
+    font-size: 0.98rem;
+    line-height: 1.25;
+}
+
+.bc-confirm-sub {
+    font-size: 0.78rem;
+}
+
+.bc-confirm-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.bc-confirm-inline-row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-end;
+}
+
+.bc-confirm-qty-field {
+    width: 96px;
+    flex-shrink: 0;
+}
+
+.bc-confirm-qty-field input {
+    font-weight: 800;
+    font-size: 1.05rem;
+    text-align: center;
+}
+
+.bc-confirm-loc-field {
+    flex: 1;
+    min-width: 0;
+}
+
+.bc-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.45rem;
+    margin-top: 0.15rem;
+}
+
+.bc-session-log {
+    padding: 0.6rem 0.75rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.bc-session-log-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-size: 0.8rem;
+}
+
+.bc-session-items {
+    display: flex;
+    flex-direction: column;
+    gap: 0.32rem;
+    max-height: 150px;
+    overflow-y: auto;
+}
+
+.bc-session-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.28rem 0.45rem;
+    border-radius: 7px;
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    font-size: 0.82rem;
+}
+
+.bc-session-qty {
+    font-weight: 800;
+    color: var(--domo-accent-primary);
+    flex-shrink: 0;
+}
+
+.bc-session-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+}
+
+.bc-loc-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    padding: 0.14rem 0.4rem;
+    border-radius: 999px;
+    background: var(--mod-pantry-soft);
+    border: 1px solid var(--mod-pantry-border);
+    color: var(--mod-pantry);
+    font-size: 0.76rem;
+    font-weight: 700;
+    flex-shrink: 0;
+    cursor: pointer;
+}
+
+.bc-loc-chip select {
+    appearance: auto;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    font-size: 0.76rem;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 0;
+    min-height: 22px;
+    max-width: 140px;
+}
+
+.bc-loc-pill-btn {
+    appearance: none;
+    border: 1px solid var(--mod-pantry-border);
+    background: var(--mod-pantry-soft);
+    color: var(--mod-pantry);
+    border-radius: 999px;
+    padding: 0.12rem 0.5rem;
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.bc-loc-pill-btn:hover {
+    background: var(--mod-pantry);
+    color: var(--mod-pantry-ink);
+}
+
+.bc-moved-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.bc-moved-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+}
+
+.bc-moved-item-main {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+.lk-target-select {
+    min-width: 165px;
+    max-width: 220px;
+    font-size: 0.83rem;
+}
+
+@media (max-width: 768px) {
+    .bc-modal {
+        padding: 0.85rem;
+    }
+
+    .bc-qty-bar {
+        gap: 0.4rem;
+    }
+
+    .bc-mult-btn {
+        min-width: 36px;
+        min-height: 36px;
+        padding: 0.18rem 0.42rem;
+    }
+
+    .bc-confirm-inline-row {
+        flex-wrap: wrap;
+    }
+
+    .bc-confirm-qty-field {
+        width: 86px;
+    }
+
+    .lk-target-select {
+        min-width: 130px;
+        max-width: 100%;
+    }
+}

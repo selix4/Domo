@@ -155,22 +155,11 @@ function domo_guess_category(string $rawText, bool $isFood): string
 }
 
 /**
- * Suggerisce ubicazione dispensa di default in base alla categoria (dinamica da lookup_options).
+ * Suggerisce ubicazione dispensa di default in base alla categoria (mappatura configurabile in lookup_options).
  */
 function domo_guess_location(string $category, bool $isFood): string
 {
-    $preferred = match ($category) {
-        'Latticini e Uova', 'Ortofrutta', 'Carne', 'Pesce' => 'Frigorifero',
-        'Surgelati' => 'Freezer',
-        'Detersivi e Pulizia', 'Igiene Persona', 'Giardino' => 'Ripostiglio',
-        default => $isFood ? 'Dispensa cucina' : 'Ripostiglio',
-    };
-
-    $active = domo_lookup_labels('pantry_location', true);
-    if (in_array($preferred, $active, true)) {
-        return $preferred;
-    }
-    return $active[0] ?? $preferred;
+    return domo_resolve_pantry_location(null, null, $category, $isFood);
 }
 
 /**
@@ -286,11 +275,21 @@ if ($method === 'GET') {
         $local = $stmt->fetch();
 
         if ($local) {
+            $resolvedLoc = domo_resolve_pantry_location(
+                null,
+                $local['default_location'] !== null ? (string) $local['default_location'] : null,
+                (string) ($local['category'] ?? ''),
+                isset($local['is_food']) ? ((int) $local['is_food'] === 1) : null,
+                $pdo
+            );
+            $local['resolved_location'] = $resolvedLoc;
             domo_json_ok([
                 'found' => true,
                 'source' => 'local',
                 'saved_automatically' => false,
                 'product' => $local,
+                'resolved_location' => $resolvedLoc,
+                'pantry_locations' => domo_lookup_labels('pantry_location', true),
             ]);
         }
 
@@ -301,6 +300,10 @@ if ($method === 'GET') {
             domo_json_ok([
                 'found' => false,
                 'ean' => $eanParam,
+                'default_location' => domo_default_pantry_location(),
+                'pantry_locations' => domo_lookup_labels('pantry_location', true),
+                'categories' => domo_default_categories(),
+                'category_location_map' => domo_category_pantry_location_map($pdo),
                 'message' => $netError !== null
                     ? ('Errore di connessione verso i database esterni: ' . $netError)
                     : 'Prodotto non trovato nei database esterni. Puoi inserirlo manualmente nel catalogo privato.',
@@ -343,11 +346,22 @@ if ($method === 'GET') {
             $savedAuto = true;
         }
 
+        $resolvedLocExt = domo_resolve_pantry_location(
+            null,
+            isset($external['default_location']) ? (string) $external['default_location'] : null,
+            (string) ($external['category'] ?? ''),
+            isset($external['is_food']) ? ((int) $external['is_food'] === 1) : null,
+            $pdo
+        );
+        $external['resolved_location'] = $resolvedLocExt;
+
         domo_json_ok([
             'found' => true,
             'source' => $external['lookup_source'] ?? 'external',
             'saved_automatically' => $savedAuto,
             'product' => $external,
+            'resolved_location' => $resolvedLocExt,
+            'pantry_locations' => domo_lookup_labels('pantry_location', true),
         ]);
     }
 
@@ -431,7 +445,7 @@ if ($method === 'POST') {
             domo_json_error('Il nome del prodotto e obbligatorio.', 422);
         }
         if ($location === '') {
-            $location = domo_lookup_default_label('pantry_location', 'Dispensa cucina');
+            $location = domo_resolve_pantry_location(null, null, $category, $isFood === 1, $pdo);
         }
         $location = mb_substr($location, 0, 80);
 

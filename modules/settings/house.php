@@ -84,7 +84,8 @@ $optionalModulesState = domo_get_house_modules_state(true);
     <p class="muted" id="lookupDomainDesc" style="font-size:0.86rem;margin-bottom:0.75rem;"></p>
 
     <form id="lookupCreateForm" class="toolbar-group" style="margin-bottom:0.9rem;">
-        <input type="text" id="lookupNewLabel" class="input-inline" style="flex:1;min-width:220px;" required maxlength="100" placeholder="Aggiungi nuova voce...">
+        <input type="text" id="lookupNewLabel" class="input-inline" style="flex:1;min-width:200px;" required maxlength="100" placeholder="Aggiungi nuova voce...">
+        <select id="lookupNewTargetLoc" class="select-inline" hidden aria-label="Destinazione predefinita in Dispensa" title="Destinazione predefinita in Dispensa"></select>
         <input type="color" id="lookupNewColor" value="#0b6e7c" title="Colore badge" style="width:44px;height:38px;padding:0.15rem;border:1px solid var(--domo-border-strong);border-radius:8px;background:var(--domo-bg-surface);">
         <button type="submit" class="btn btn-primary btn-sm">
             <?= domo_icon('plus') ?> Aggiungi
@@ -97,13 +98,14 @@ $optionalModulesState = domo_get_house_modules_state(true);
                 <tr>
                     <th style="width:88px;">Ordine</th>
                     <th>Nome</th>
+                    <th id="lookupTargetColHead" hidden>Destinazione predefinita in Dispensa</th>
                     <th>Utilizzo</th>
                     <th>Stato</th>
                     <th style="text-align:right;">Azioni</th>
                 </tr>
             </thead>
             <tbody id="lookupTableBody">
-                <tr><td colspan="5" class="muted">Caricamento classificazioni...</td></tr>
+                <tr><td colspan="6" class="muted">Caricamento classificazioni...</td></tr>
             </tbody>
         </table>
     </div>
@@ -121,6 +123,11 @@ $optionalModulesState = domo_get_house_modules_state(true);
                 <label for="le_label">Nome *</label>
                 <input type="text" id="le_label" required maxlength="100">
             </div>
+            <div class="field" id="le_target_wrap" hidden>
+                <label for="le_target_loc">Destinazione predefinita in Dispensa</label>
+                <select id="le_target_loc"></select>
+                <small class="muted" style="font-size:0.78rem;">Usata automaticamente allo scarico da Scanner EAN e Lista Spesa.</small>
+            </div>
             <div class="field">
                 <label for="le_color">Colore badge</label>
                 <input type="color" id="le_color" value="#0b6e7c" style="height:42px;padding:0.2rem;">
@@ -136,13 +143,19 @@ $optionalModulesState = domo_get_house_modules_state(true);
 <script>
 document.addEventListener('DOMContentLoaded', () => {
     const lookupDomainsMeta = <?= json_encode($lookupDomains, JSON_UNESCAPED_UNICODE) ?>;
+    const defaultPantryFallback = <?= json_encode(domo_default_pantry_location(), JSON_UNESCAPED_UNICODE) ?>;
     let activeDomain = 'house_room';
     let lookupItems = [];
+    let pantryLocations = [];
 
     const tbody = document.getElementById('lookupTableBody');
     const descEl = document.getElementById('lookupDomainDesc');
     const newLabelInp = document.getElementById('lookupNewLabel');
     const newColorInp = document.getElementById('lookupNewColor');
+    const newTargetSel = document.getElementById('lookupNewTargetLoc');
+    const targetColHead = document.getElementById('lookupTargetColHead');
+    const editTargetWrap = document.getElementById('le_target_wrap');
+    const editTargetSel = document.getElementById('le_target_loc');
 
     function esc(s) {
         const d = document.createElement('div');
@@ -150,10 +163,29 @@ document.addEventListener('DOMContentLoaded', () => {
         return d.innerHTML;
     }
 
+    function buildLocationOptionsHtml(selectedVal) {
+        const sel = selectedVal || '';
+        const list = pantryLocations.slice();
+        if (sel && !list.includes(sel)) list.push(sel);
+        const opts = [`<option value="">Automatica (${esc(defaultPantryFallback)})</option>`];
+        list.forEach((loc) => {
+            opts.push(`<option value="${esc(loc)}"${loc === sel ? ' selected' : ''}>${esc(loc)}</option>`);
+        });
+        return opts.join('');
+    }
+
     function syncDomainHeader() {
         const meta = lookupDomainsMeta[activeDomain] || {};
         descEl.textContent = meta.description || '';
         newLabelInp.placeholder = meta.placeholder || 'Nuova voce...';
+        const isShopCat = activeDomain === 'shopping_category';
+        if (targetColHead) targetColHead.hidden = !isShopCat;
+        if (newTargetSel) {
+            newTargetSel.hidden = !isShopCat;
+            if (isShopCat) {
+                newTargetSel.innerHTML = buildLocationOptionsHtml('');
+            }
+        }
     }
 
     async function loadLookups() {
@@ -161,6 +193,10 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await Domo.api(`api/lookups.php?domain=${encodeURIComponent(activeDomain)}&include_inactive=1&with_usage=1`);
             lookupItems = res.items || [];
+            if (Array.isArray(res.pantry_locations) && res.pantry_locations.length) {
+                pantryLocations = res.pantry_locations;
+            }
+            syncDomainHeader();
             renderLookups();
         } catch (err) {
             Domo.toast(err.message, 'danger');
@@ -168,8 +204,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function renderLookups() {
+        const isShopCat = activeDomain === 'shopping_category';
+        const colSpan = isShopCat ? 6 : 5;
         if (!lookupItems.length) {
-            tbody.innerHTML = '<tr><td colspan="5" class="muted">Nessuna voce configurata in questa sezione.</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="${colSpan}" class="muted">Nessuna voce configurata in questa sezione.</td></tr>`;
             return;
         }
         tbody.innerHTML = lookupItems.map((it, idx) => `
@@ -184,6 +222,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         <strong>${esc(it.label)}</strong>
                     </div>
                 </td>
+                ${isShopCat ? `
+                <td>
+                    <select class="select-inline lk-target-select" data-lk-target="${it.id}" aria-label="Destinazione in Dispensa per ${esc(it.label)}">
+                        ${buildLocationOptionsHtml(it.default_target_label || '')}
+                    </select>
+                </td>` : ''}
                 <td><span class="badge badge-neutral">${Number(it.usage_count || 0)} record</span></td>
                 <td>
                     <span class="badge ${Number(it.is_active) === 1 ? 'badge-success' : 'badge-warning'}">
@@ -216,11 +260,12 @@ document.addEventListener('DOMContentLoaded', () => {
         ev.preventDefault();
         const label = newLabelInp.value.trim();
         if (!label) return;
+        const body = { action: 'create', domain: activeDomain, label, icon_or_color: newColorInp.value };
+        if (activeDomain === 'shopping_category' && newTargetSel) {
+            body.default_target_label = newTargetSel.value;
+        }
         try {
-            await Domo.api('api/lookups.php', {
-                method: 'POST',
-                body: { action: 'create', domain: activeDomain, label, icon_or_color: newColorInp.value },
-            });
+            await Domo.api('api/lookups.php', { method: 'POST', body });
             newLabelInp.value = '';
             Domo.toast(`"${label}" aggiunta.`, 'success');
             loadLookups();
@@ -231,21 +276,43 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('lookupEditForm').addEventListener('submit', async (ev) => {
         ev.preventDefault();
+        const body = {
+            action: 'update',
+            id: Number(document.getElementById('le_id').value),
+            label: document.getElementById('le_label').value.trim(),
+            icon_or_color: document.getElementById('le_color').value,
+        };
+        if (activeDomain === 'shopping_category' && editTargetSel) {
+            body.default_target_label = editTargetSel.value;
+        }
         try {
-            await Domo.api('api/lookups.php', {
-                method: 'POST',
-                body: {
-                    action: 'update',
-                    id: Number(document.getElementById('le_id').value),
-                    label: document.getElementById('le_label').value.trim(),
-                    icon_or_color: document.getElementById('le_color').value,
-                },
-            });
+            await Domo.api('api/lookups.php', { method: 'POST', body });
             Domo.closeModal('lookupEditModal');
-            Domo.toast('Voce rinominata e record collegati riallineati.', 'success');
+            Domo.toast('Voce aggiornata e record collegati riallineati.', 'success');
             loadLookups();
         } catch (err) {
             Domo.toast(err.message, 'danger');
+        }
+    });
+
+    tbody.addEventListener('change', async (ev) => {
+        const sel = ev.target.closest('[data-lk-target]');
+        if (!sel) return;
+        const id = Number(sel.getAttribute('data-lk-target'));
+        sel.disabled = true;
+        try {
+            const res = await Domo.api('api/lookups.php', {
+                method: 'POST',
+                body: { action: 'set_target_mapping', id, default_target_label: sel.value },
+            });
+            const found = lookupItems.find((x) => Number(x.id) === id);
+            if (found) found.default_target_label = sel.value || null;
+            Domo.toast(res.message || 'Destinazione Dispensa salvata.', 'success');
+        } catch (err) {
+            Domo.toast(err.message, 'danger');
+            loadLookups();
+        } finally {
+            sel.disabled = false;
         }
     });
 
@@ -269,6 +336,13 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('le_id').value = it.id;
             document.getElementById('le_label').value = it.label;
             document.getElementById('le_color').value = (it.icon_or_color && it.icon_or_color.startsWith('#')) ? it.icon_or_color : '#0b6e7c';
+            const isShopCat = activeDomain === 'shopping_category';
+            if (editTargetWrap && editTargetSel) {
+                editTargetWrap.hidden = !isShopCat;
+                if (isShopCat) {
+                    editTargetSel.innerHTML = buildLocationOptionsHtml(it.default_target_label || '');
+                }
+            }
             Domo.openModal('lookupEditModal');
             return;
         }

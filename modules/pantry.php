@@ -6,10 +6,12 @@ declare(strict_types=1);
  */
 
 $canOperate = domo_can_operate('pantry', $currentUser);
+$canAddShopping = domo_can_operate('shopping', $currentUser);
 $canManageLookups = domo_is_standard_or_admin($currentUser);
 $aiEnabled = domo_ai_is_available($currentUser);
 $locations = domo_pantry_locations();
-$defaultLocation = domo_lookup_default_label('pantry_location', 'Dispensa cucina');
+$defaultLocation = domo_default_pantry_location();
+$categoryLocationMap = domo_category_pantry_location_map();
 $productsList = domo_db()->query('SELECT id, name, brand, default_unit, default_location, default_min_threshold FROM products WHERE is_archived = 0 ORDER BY name ASC LIMIT 500')->fetchAll();
 ?>
 
@@ -399,20 +401,13 @@ document.addEventListener('DOMContentLoaded', () => {
         btnScan.addEventListener('click', () => {
             if (!window.DomoBarcodeScanner) return;
             window.DomoBarcodeScanner.open({
-                onDetected: async (ean) => {
-                    try {
-                        const res = await Domo.api('api/barcode.php?ean=' + encodeURIComponent(ean));
-                        if (res.found && res.product) {
-                            Domo.toast(`Trovato: ${res.product.name}`, 'success');
-                            openPantryForm(null, res.product);
-                        } else {
-                            Domo.toast('EAN non trovato: inserisci i dati manualmente.', 'warning');
-                            openPantryForm(null, { name: '', default_location: defaultLocation, default_unit: 'pz', default_min_threshold: 1 });
-                        }
-                    } catch (err) {
-                        Domo.toast(err.message, 'danger');
-                    }
-                },
+                mode: 'cashier',
+                defaultTarget: 'pantry',
+                canShopping: <?= $canAddShopping ? 'true' : 'false' ?>,
+                canPantry: canOperate,
+                locations: Object.values(locationsMap),
+                categoryLocationMap: <?= json_encode($categoryLocationMap, JSON_UNESCAPED_UNICODE) ?>,
+                onItemCommitted: () => loadPantry(),
             });
         });
     }
