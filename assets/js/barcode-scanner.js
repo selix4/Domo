@@ -139,7 +139,7 @@
                                 <button type="button" class="bc-mult-btn" data-bc-mult="6">6&times;</button>
                             </div>
                             <div class="bc-qty-manual">
-                                <input type="number" id="bcQtyInput" min="0.1" step="1" value="1" aria-label="Quantita pre-scansione" title="Quantita pre-scansione">
+                                <input type="number" id="bcQtyInput" min="0.01" step="any" value="1" aria-label="Quantita pre-scansione" title="Quantita pre-scansione">
                                 <button type="button" class="bc-lock-btn" id="bcLockQtyBtn" title="Mantieni quantita tra le scansioni" aria-pressed="false">&#128275;</button>
                             </div>
                         </div>
@@ -172,7 +172,7 @@
                                     <div class="bc-confirm-inline-row">
                                         <div class="field bc-confirm-qty-field">
                                             <label for="bcOvQty">Quantit&agrave;</label>
-                                            <input type="number" id="bcOvQty" min="0.1" step="0.1" value="1" required>
+                                            <input type="number" id="bcOvQty" min="0.01" step="any" value="1" required>
                                         </div>
                                         <div class="field bc-confirm-loc-field" id="bcOvLocWrap" hidden>
                                             <label for="bcOvLocation">&#128230; Ubicazione Dispensa</label>

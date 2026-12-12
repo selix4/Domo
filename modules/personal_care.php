@@ -224,7 +224,7 @@ if ($canViewPantry) {
                     </div>
                     <div class="field">
                         <label for="pcf_dose_qty">Dose scaricata a ogni "Preso"</label>
-                        <input type="number" id="pcf_dose_qty" name="dose_quantity" step="0.5" min="0.1" max="100" value="1">
+                        <input type="number" id="pcf_dose_qty" name="dose_quantity" step="any" min="0.01" max="100" value="1">
                     </div>
                 </div>
                 <label class="checkbox-row" style="font-size:0.82rem;">
