@@ -11,7 +11,8 @@ $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $pdo = domo_db();
 
 if ($method === 'GET') {
-    domo_require_permission('history', 'view', true);
+    $currentUser = domo_require_permission('history', 'view', true);
+    domo_ensure_personal_care_schema($pdo);
 
     $domain = trim((string) ($_GET['domain'] ?? ''));
     $userId = (int) ($_GET['user_id'] ?? 0);
@@ -23,7 +24,14 @@ if ($method === 'GET') {
     $where = [];
     $params = [];
 
-    if (in_array($domain, ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden'], true)) {
+    // Privacy rigorosa: nessuna voce privata di Cura Persona e mai visibile ad altri utenti (neanche admin)
+    $where[] = '(COALESCE(is_private, 0) = 0 OR owner_user_id = :hist_self_uid)';
+    $params[':hist_self_uid'] = (int) $currentUser['id'];
+    if (!domo_can_view('personal_care', $currentUser)) {
+        $where[] = "domain <> 'personal_care'";
+    }
+
+    if (in_array($domain, ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'personal_care'], true)) {
         $where[] = 'domain = :domain';
         $params[':domain'] = $domain;
     }

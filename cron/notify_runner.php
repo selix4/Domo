@@ -347,8 +347,9 @@ if (!$isCli) {
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
 domo_ensure_webpush_schema($pdo);
+domo_ensure_personal_care_schema($pdo);
 $activeRecDomains = array_values(array_filter(
-    ['cleaning', 'maintenance', 'garden', 'pets'],
+    ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'],
     static fn (string $d): bool => domo_is_house_module_enabled($d)
 ));
 if (!empty($activeRecDomains)) {
@@ -493,6 +494,14 @@ $petRows = domo_is_house_module_enabled('pets')
     : [];
 $gardenRows = domo_is_house_module_enabled('garden')
     ? $pdo->query('SELECT * FROM garden_tasks WHERE is_active = 1')->fetchAll()
+    : [];
+$personalCareRows = domo_is_house_module_enabled('personal_care')
+    ? $pdo->query(
+        'SELECT s.*, COALESCE(u.display_name, u.username) AS owner_name
+         FROM personal_care_schedules s
+         INNER JOIN users u ON u.id = s.owner_user_id
+         WHERE s.is_active = 1 AND u.is_active = 1'
+    )->fetchAll()
     : [];
 
 $stats = ['users_checked' => 0, 'sent' => 0, 'failed' => 0, 'skipped' => 0];
@@ -653,6 +662,47 @@ foreach ($userRows as $row) {
         }
     }
 
+    // 5b. Cura della Persona (rispetta rigorosamente is_private, owner_user_id e modalita discreta)
+    $notifyPc = !isset($row['notify_personal_care']) || (int) $row['notify_personal_care'] === 1;
+    $discreetLock = (int) ($row['discreet_lockscreen'] ?? 0) === 1;
+    if ($notifyPc && domo_can_view('personal_care', $userObj)) {
+        foreach ($personalCareRows as $pc) {
+            if (!domo_personal_care_can_view_item($pc, $userObj)) {
+                continue;
+            }
+            $remind = max(0, (int) ($pc['remind_days_before'] ?? 0));
+            $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
+            $dueDay = substr((string) $pc['next_due_at'], 0, 10);
+            $dueTime = domo_normalize_time($pc['due_time'] !== null ? (string) $pc['due_time'] : null);
+            if ($dueTime === null) {
+                $hm = substr((string) $pc['next_due_at'], 11, 5);
+                if ($hm !== '' && $hm !== '00:00') {
+                    $dueTime = domo_normalize_time($hm);
+                }
+            }
+            if ($dueDay <= $thresholdDate && domo_is_time_ready_for_today($dueDay, $dueTime, $remind, $today, $nowTime)) {
+                $isOwn = (int) $pc['owner_user_id'] === $userId;
+                $isPriv = (int) ($pc['is_private'] ?? 1) === 1;
+                $pcTitle = $isOwn
+                    ? ('Cura Persona: ' . (string) $pc['title'])
+                    : ('Cura Persona (' . $pc['owner_name'] . '): ' . (string) $pc['title']);
+                $pcMsg = 'Quando: ' . domo_format_date($dueDay) . ($dueTime ? ' · Ore ' . $dueTime : '')
+                    . (!empty($pc['dosage_or_notes']) ? ' · ' . $pc['dosage_or_notes'] : '');
+                $events[] = [
+                    'domain' => 'personal_care',
+                    'ref_id' => (int) $pc['id'],
+                    'key' => 'personal_care:' . $pc['id'] . ':' . $dueDay . ($dueTime ? ':' . $dueTime : ''),
+                    'title' => $pcTitle,
+                    'message' => $pcMsg,
+                    'priority' => 'urgent',
+                    'url' => './index.php?page=personal_care',
+                    'is_private' => $isPriv,
+                    'discreet' => $discreetLock,
+                ];
+            }
+        }
+    }
+
     $userBadgeCount = in_array('webpush', $channels, true)
         ? domo_count_user_open_today_tasks($pdo, $userObj)
         : 0;
@@ -668,21 +718,31 @@ foreach ($userRows as $row) {
                 $wpPayload = domo_build_webpush_payload($pdo, $userObj, $ev + ['badge_count' => $userBadgeCount]);
                 $res = domo_dispatch_webpush($row['webpush_subscription'] ?? null, $wpPayload, $userId);
             } else {
+                $useDiscreetText = !empty($ev['discreet']) && !empty($ev['is_private']);
+                $sendTitle = $useDiscreetText ? 'Promemoria personale su Domo' : $ev['title'];
+                $sendMsg = $useDiscreetText ? 'Apri Domo per consultare o confermare il tuo promemoria personale.' : $ev['message'];
                 $res = match ($ch) {
                     'email' => domo_dispatch_email(
                         (string) ($row['email_address'] ?: $row['email']),
-                        '[Domo] ' . $ev['title'],
-                        $ev['title'] . "\n\n" . $ev['message']
+                        '[Domo] ' . $sendTitle,
+                        $sendTitle . "\n\n" . $sendMsg
                     ),
                     'telegram' => domo_dispatch_telegram(
                         (string) ($row['telegram_bot_token'] ?? ''),
                         (string) ($row['telegram_chat_id'] ?? ''),
-                        "🏠 Domo\n" . $ev['title'] . "\n" . $ev['message']
+                        "🏠 Domo\n" . $sendTitle . "\n" . $sendMsg
                     ),
-                    'whatsapp' => domo_dispatch_whatsapp($row, '[Domo] ' . $ev['title'], $ev['message']),
+                    'whatsapp' => domo_dispatch_whatsapp($row, '[Domo] ' . $sendTitle, $sendMsg),
                     default => ['ok' => false, 'error' => 'Canale sconosciuto'],
                 };
             }
+
+            $logTitle = (!empty($ev['is_private']) || !empty($ev['discreet']))
+                ? 'Promemoria personale (protetto da privacy)'
+                : $ev['title'];
+            $logMsg = (!empty($ev['is_private']) || !empty($ev['discreet']))
+                ? ''
+                : $ev['message'];
 
             domo_record_notification_log(
                 $pdo,
@@ -693,8 +753,8 @@ foreach ($userRows as $row) {
                 $ev['key'],
                 $today,
                 $res['ok'] ? 'sent' : 'failed',
-                $ev['title'],
-                $ev['message'],
+                $logTitle,
+                $logMsg,
                 $res['error']
             );
 
@@ -711,7 +771,7 @@ foreach ($userRows as $row) {
 try {
     $nowFull = domo_now();
     $snzStmt = $pdo->prepare(
-        'SELECT sn.*, u.role, ns.webpush_enabled, ns.webpush_subscription, ns.quiet_hours_start, ns.quiet_hours_end
+        'SELECT sn.*, u.role, ns.webpush_enabled, ns.webpush_subscription, ns.quiet_hours_start, ns.quiet_hours_end, ns.discreet_lockscreen
          FROM webpush_snoozes sn
          INNER JOIN users u ON u.id = sn.user_id
          INNER JOIN notification_settings ns ON ns.user_id = sn.user_id
@@ -731,14 +791,16 @@ try {
             continue;
         }
         $snUser = ['id' => $snUid, 'role' => (string) $sn['role']];
+        $snDiscreet = ($snDomain === 'personal_care' && (int) ($sn['discreet_lockscreen'] ?? 0) === 1);
         $snTitle = str_starts_with((string) $sn['title'], '⏰') ? (string) $sn['title'] : ('⏰ Promemoria: ' . $sn['title']);
         $snPayload = domo_build_webpush_payload($pdo, $snUser, [
-            'domain' => (string) $sn['domain'],
+            'domain' => $snDomain,
             'ref_id' => (int) $sn['ref_id'],
             'title' => $snTitle,
             'message' => (string) $sn['message'],
             'priority' => (string) $sn['priority'],
             'url' => (string) $sn['url'],
+            'discreet' => $snDiscreet,
         ]);
         $snRes = domo_dispatch_webpush((string) $sn['webpush_subscription'], $snPayload, $snUid);
         $pdo->prepare('UPDATE webpush_snoozes SET sent = 1 WHERE id = :id')->execute([':id' => (int) $sn['id']]);

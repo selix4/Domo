@@ -185,6 +185,17 @@ $houseModulesState = domo_get_house_modules_state(true);
                 </div>
             </div>
 
+            <!-- Delega Familiare / Caregiver opzionale per Cura Persona -->
+            <div id="pcDelegationSection" class="stack-sm" style="border-top:1px solid var(--border);padding-top:0.85rem;">
+                <div>
+                    <strong style="font-size:0.93rem;">Delega Familiare · Cura Persona (Caregiver)</strong>
+                    <p class="muted" style="font-size:0.8rem;margin-top:0.15rem;">
+                        Scegli di quali familiari questo utente puo gestire le voci <strong>condivise / non private</strong> (es. supporto a un genitore anziano o un figlio). Le voci marcate come <strong>&#128274; Private</strong> dall'interessato restano sempre inaccessibili a chiunque altro.
+                    </p>
+                </div>
+                <div id="pcDelegationList" class="pc-delegation-grid"></div>
+            </div>
+
             <div class="toolbar" style="justify-content:flex-end;">
                 <button type="button" class="btn btn-ghost" data-modal-close>Annulla</button>
                 <button type="submit" class="btn btn-primary">Salva utente</button>
@@ -263,6 +274,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? window.DomoAvatar.createPicker(document.getElementById('userAvatarPicker'), { type: 'user' })
         : null;
     let usersCache = [];
+    let allActiveUsersCache = [];
     let appBaseUrl = window.location.origin + (document.querySelector('meta[name="domo-base"]')?.getAttribute('content') || '');
     let activeInvite = null;
 
@@ -279,8 +291,16 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function permsSummary(u) {
-        if (u.role === 'admin') return '<span class="badge badge-primary">Controllo totale</span>';
-        if (u.role === 'standard') return '<span class="badge badge-info">Tutti i moduli + gestione limited</span>';
+        const delIds = Array.isArray(u.pc_delegated_owners) ? u.pc_delegated_owners : [];
+        const delBadge = delIds.length
+            ? `<span class="badge badge-mod-personal-care" title="Caregiver Cura Persona per ${delIds.length} familiari">Caregiver (${delIds.length})</span>`
+            : '';
+        if (u.role === 'admin') {
+            return `<div style="display:flex;gap:0.3rem;flex-wrap:wrap;"><span class="badge badge-primary">Controllo totale</span>${delBadge}</div>`;
+        }
+        if (u.role === 'standard') {
+            return `<div style="display:flex;gap:0.3rem;flex-wrap:wrap;"><span class="badge badge-info">Tutti i moduli + gestione limited</span>${delBadge}</div>`;
+        }
         const perms = u.permissions || {};
         const badges = [];
         Object.keys(modulesMeta).forEach((k) => {
@@ -296,6 +316,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         });
+        if (delBadge) badges.push(delBadge);
         return badges.length ? `<div style="display:flex;gap:0.3rem;flex-wrap:wrap;">${badges.join('')}</div>` : '<span class="muted">Nessun modulo abilitato</span>';
     }
 
@@ -303,6 +324,7 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const res = await Domo.api('api/users.php');
             usersCache = res.users || [];
+            allActiveUsersCache = res.all_active_users || usersCache;
             if (res.app_base_url) {
                 appBaseUrl = String(res.app_base_url).replace(/\/+$/, '');
             }
@@ -487,6 +509,22 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         syncPermSection();
+        const delListEl = document.getElementById('pcDelegationList');
+        if (delListEl) {
+            const targetUid = isEdit ? Number(u.id) : 0;
+            const selectedSet = new Set((isEdit && Array.isArray(u.pc_delegated_owners) ? u.pc_delegated_owners : []).map(Number));
+            const others = allActiveUsersCache.filter((x) => Number(x.id) !== targetUid);
+            if (!others.length) {
+                delListEl.innerHTML = '<span class="muted" style="font-size:0.8rem;">Nessun altro familiare attivo da delegare.</span>';
+            } else {
+                delListEl.innerHTML = others.map((x) => `
+                    <label class="checkbox-row pc-delegation-item">
+                        <input type="checkbox" class="pc-del-chk" value="${Number(x.id)}" ${selectedSet.has(Number(x.id)) ? 'checked' : ''}>
+                        <span>Puo gestire voci condivise di <strong>${esc(x.display_name || x.username)}</strong></span>
+                    </label>
+                `).join('');
+            }
+        }
         if (userAvatarPicker) {
             userAvatarPicker.setEntity(u || {});
         }
@@ -529,6 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.perm-select').forEach((sel) => {
             permissions[sel.getAttribute('data-module')] = sel.value;
         });
+        const pcDelegatedOwners = Array.from(document.querySelectorAll('.pc-del-chk:checked')).map((c) => Number(c.value));
 
         const isNew = Number(document.getElementById('uf_id').value || 0) === 0;
         const openInviteAfter = Boolean(document.getElementById('uf_open_invite')?.checked);
@@ -544,6 +583,7 @@ document.addEventListener('DOMContentLoaded', () => {
             is_active: Number(document.getElementById('uf_active').value),
             must_change_password: document.getElementById('uf_must_change').checked ? 1 : 0,
             permissions,
+            pc_delegated_owners: pcDelegatedOwners,
         };
 
         try {

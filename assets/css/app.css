@@ -77,6 +77,12 @@
     --mod-garden-border: rgba(21, 128, 61, 0.30);
     --mod-garden-ink: #ffffff;
 
+    --mod-personal-care: #e11d48;
+    --mod-personal-care-strong: #be123c;
+    --mod-personal-care-soft: rgba(225, 29, 72, 0.13);
+    --mod-personal-care-border: rgba(225, 29, 72, 0.30);
+    --mod-personal-care-ink: #ffffff;
+
     /* Superficie calda per Briefing Domestico */
     --domo-briefing-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.13) 0%, rgba(194, 65, 12, 0.08) 48%, var(--domo-bg-surface) 100%);
     --domo-briefing-border: rgba(194, 65, 12, 0.34);
@@ -5802,4 +5808,141 @@ body.has-active-timer .content-wrap {
     font-size: 0.78rem;
     line-height: 1.32;
     margin-top: 2px;
+}
+
+/* ============================================================================
+ * Modulo Cura della Persona (#e11d48 Rosa/Corallo + Privacy Granulare & Deleghe)
+ * ============================================================================ */
+.nav-link[data-mod="personal_care"]:hover,
+.nav-link[data-mod="personal_care"].is-active {
+    background: var(--mod-personal-care-soft);
+    color: var(--mod-personal-care);
+}
+.nav-link[data-mod="personal_care"].is-active {
+    box-shadow: inset 3px 0 0 var(--mod-personal-care);
+}
+.nav-link[data-mod="personal_care"] svg {
+    color: var(--mod-personal-care);
+}
+
+.topbar-mod-badge.mod-personal-care,
+.ops-card-icon.mod-personal-care {
+    background: var(--mod-personal-care);
+    color: var(--mod-personal-care-ink);
+    border-color: var(--mod-personal-care-border);
+}
+
+.badge-mod-personal-care {
+    background: var(--mod-personal-care-soft);
+    color: var(--mod-personal-care);
+    border: 1px solid var(--mod-personal-care-border);
+}
+
+.ops-cal3-dot.dot-personal_care {
+    background: var(--mod-personal-care);
+}
+
+.pc-privacy-box {
+    padding: 0.75rem 0.9rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--mod-personal-care-soft);
+    border: 1px solid var(--mod-personal-care-border);
+}
+
+.pc-badge-private {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.16rem 0.52rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    background: var(--mod-personal-care-soft);
+    color: var(--mod-personal-care);
+    border: 1px solid var(--mod-personal-care-border);
+    white-space: nowrap;
+}
+
+.pc-badge-shared {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.16rem 0.52rem;
+    border-radius: 999px;
+    font-size: 0.73rem;
+    font-weight: 700;
+    background: var(--domo-info-soft);
+    color: var(--domo-info);
+    border: 1px solid rgba(3, 105, 161, 0.25);
+    white-space: nowrap;
+}
+
+.pc-row-private {
+    border-left: 3px solid var(--mod-personal-care);
+}
+
+.pc-delegation-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 0.45rem;
+    margin-top: 0.35rem;
+}
+
+.pc-delegation-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.45rem 0.65rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    font-size: 0.84rem;
+    cursor: pointer;
+}
+
+.pc-delegation-item:has(input:checked) {
+    border-color: var(--mod-personal-care-border);
+    background: var(--mod-personal-care-soft);
+}
+
+.pc-summary-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    font-size: 0.8rem;
+    color: var(--domo-text-muted);
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+}
+
+@media (max-width: 768px) {
+    .pc-shell-card .mod-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.55rem;
+    }
+
+    .pc-shell-card .mod-header-title {
+        display: none;
+    }
+
+    .pc-shell-card .mod-header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    .pc-shell-card .mod-header-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-height: 38px;
+        font-size: 0.8rem;
+        padding: 0.35rem 0.55rem;
+    }
+
+    .pc-delegation-grid {
+        grid-template-columns: 1fr;
+    }
 }

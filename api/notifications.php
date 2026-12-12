@@ -11,6 +11,7 @@ require_once dirname(__DIR__) . '/cron/notify_runner.php';
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $currentUser = domo_require_auth(true);
 $pdo = domo_db();
+domo_ensure_personal_care_schema($pdo);
 $userId = (int) $currentUser['id'];
 
 /**
@@ -54,7 +55,7 @@ if ($method === 'GET') {
     }
     $calendarUrl = $baseUrl . '/calendar/feed.php?token=' . $calToken;
 
-    // Ultimi log notifiche
+    // Ultimi log notifiche (protegge la privacy delle voci Cura Persona di altri utenti anche verso l'Admin)
     if (domo_is_admin($currentUser)) {
         $logs = $pdo->query(
             'SELECT l.*, COALESCE(u.display_name, u.username) AS user_name
@@ -63,6 +64,13 @@ if ($method === 'GET') {
              ORDER BY l.created_at DESC, l.id DESC
              LIMIT 25'
         )->fetchAll();
+        foreach ($logs as &$logItem) {
+            if ((string) ($logItem['event_domain'] ?? '') === 'personal_care' && (int) ($logItem['user_id'] ?? 0) !== $userId) {
+                $logItem['title'] = 'Promemoria personale (protetto da privacy)';
+                $logItem['message'] = '';
+            }
+        }
+        unset($logItem);
     } else {
         $lStmt = $pdo->prepare(
             'SELECT l.*, COALESCE(u.display_name, u.username) AS user_name
@@ -254,6 +262,8 @@ if ($method === 'POST') {
                  notify_maintenance = :nm,
                  notify_pets = :np,
                  notify_garden = :ng,
+                 notify_personal_care = :npc,
+                 discreet_lockscreen = :dl,
                  pantry_expiry_days_before = :exp_days,
                  quiet_hours_start = :qs,
                  quiet_hours_end = :qe,
@@ -297,6 +307,8 @@ if ($method === 'POST') {
             ':nm' => (int) ($data['notify_maintenance'] ?? 0) === 1 ? 1 : 0,
             ':np' => (int) ($data['notify_pets'] ?? 0) === 1 ? 1 : 0,
             ':ng' => (int) ($data['notify_garden'] ?? 0) === 1 ? 1 : 0,
+            ':npc' => (int) ($data['notify_personal_care'] ?? 1) === 1 ? 1 : 0,
+            ':dl' => (int) ($data['discreet_lockscreen'] ?? 0) === 1 ? 1 : 0,
             ':exp_days' => max(0, min(60, (int) ($data['pantry_expiry_days_before'] ?? 3))),
             ':qs' => $qs !== '' ? $qs : null,
             ':qe' => $qe !== '' ? $qe : null,

@@ -219,6 +219,47 @@ if (domo_can_view('pantry', $user)) {
     }
 }
 
+// 6. Cura Persona (strettamente filtrata per privacy del proprietario del token)
+if (domo_can_view('personal_care', $user)) {
+    domo_ensure_personal_care_schema($pdo);
+    $visSql = domo_personal_care_visibility_sql('s', ':pc_uid');
+    $stmtPc = $pdo->prepare(
+        "SELECT s.id, s.owner_user_id, s.title, s.care_type, s.dosage_or_notes, s.next_due_at, s.due_time, s.is_private,
+                COALESCE(u.display_name, u.username) AS owner_name
+         FROM personal_care_schedules s
+         INNER JOIN users u ON u.id = s.owner_user_id
+         WHERE s.is_active = 1 AND u.is_active = 1 AND {$visSql}"
+    );
+    $stmtPc->execute([':pc_uid' => (int) $user['id']]);
+    foreach ($stmtPc->fetchAll() as $r) {
+        $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
+        if ($tTime === null) {
+            $hm = substr((string) ($r['next_due_at'] ?? ''), 11, 5);
+            if ($hm !== '' && $hm !== '00:00') {
+                $tTime = domo_normalize_time($hm);
+            }
+        }
+        $dateIso = substr((string) $r['next_due_at'], 0, 10);
+        $dtVal = $tTime !== null ? ($dateIso . ' ' . $tTime . ':00') : $dateIso;
+        $isOwn = (int) $r['owner_user_id'] === (int) $user['id'];
+        $prefix = $isOwn ? '[Cura Persona]' : '[Cura Persona · ' . $r['owner_name'] . ']';
+        $desc = trim((string) ($r['care_type'] ?? ''));
+        if (!empty($r['dosage_or_notes'])) {
+            $desc .= ($desc !== '' ? "\n" : '') . (string) $r['dosage_or_notes'];
+        }
+        domo_ics_add_event(
+            $lines,
+            'personal-care-' . $r['id'] . '-' . $dateIso . ($tTime ? '-' . str_replace(':', '', $tTime) : ''),
+            $prefix . ' ' . $r['title'],
+            $desc,
+            $dtVal,
+            $tTime === null,
+            30,
+            $tz
+        );
+    }
+}
+
 $lines[] = 'END:VCALENDAR';
 
 header('Content-Type: text/calendar; charset=utf-8');

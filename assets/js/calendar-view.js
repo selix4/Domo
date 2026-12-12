@@ -48,6 +48,12 @@
             svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="4" r="2"/><circle cx="18" cy="8" r="2"/><circle cx="20" cy="16" r="2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>',
             color: '#7e22ce',
         },
+        personal_care: {
+            label: 'Cura Persona',
+            icon: '❤️',
+            svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>',
+            color: '#e11d48',
+        },
     };
 
     const DAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
@@ -423,7 +429,7 @@
             : ['cleaning'];
 
         if (queryDomains === 'all') {
-            initialDomains = ['cleaning', 'maintenance', 'garden', 'pets'];
+            initialDomains = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'];
         } else if (queryDomains) {
             initialDomains = queryDomains.split(',').map((s) => s.trim()).filter((s) => DOMAIN_META[s]);
         } else {
@@ -440,7 +446,7 @@
             view: initialView,
             anchor: new Date(today.getFullYear(), today.getMonth(), today.getDate()),
             activeDomains: new Set(initialDomains),
-            allowedDomains: ['cleaning', 'maintenance', 'garden', 'pets'],
+            allowedDomains: ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'],
             events: [],
             eventsByUid: new Map(),
             loading: false,
@@ -1046,7 +1052,8 @@
                 btns.push(`<button type="button" class="btn btn-secondary" data-ev-act="timer">▶ Inizia timer</button>`);
             }
             if (ev.can_operate) {
-                btns.push(`<button type="button" class="btn btn-primary" data-ev-act="complete">✓ Segna completata</button>`);
+                const doneLabel = ev.domain === 'personal_care' ? '✓ Preso / Fatto' : '✓ Segna completata';
+                btns.push(`<button type="button" class="btn btn-primary" data-ev-act="complete">${doneLabel}</button>`);
                 if (ev.is_recurring && Number(ev.occurrence_id || 0) > 0) {
                     btns.push(`<button type="button" class="btn btn-ghost" data-ev-act="skip">Salta questa volta</button>`);
                 }
@@ -1091,6 +1098,9 @@
                             else if (ev.domain === 'pets') {
                                 endpoint = 'api/pets.php';
                                 actionName = 'complete_care';
+                            } else if (ev.domain === 'personal_care') {
+                                endpoint = 'api/personal_care.php';
+                                actionName = 'complete';
                             }
                             await Domo.api(endpoint, {
                                 method: 'POST',

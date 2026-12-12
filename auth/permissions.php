@@ -68,6 +68,12 @@ function domo_assignable_modules(): array
             'description' => 'Annaffiature, potature e cure stagionali',
             'page' => 'garden',
         ],
+        'personal_care' => [
+            'label' => 'Cura Persona',
+            'icon' => 'heart',
+            'description' => 'Terapie personali, farmaci, integratori, visite mediche, esami e benessere (privato o condiviso)',
+            'page' => 'personal_care',
+        ],
         'history' => [
             'label' => 'Storico',
             'icon' => 'clock',
@@ -359,7 +365,8 @@ function domo_visible_nav_modules(?array $user = null): array
     $canAnySchedule = domo_can_view('cleaning', $user)
         || domo_can_view('maintenance', $user)
         || domo_can_view('garden', $user)
-        || domo_can_view('pets', $user);
+        || domo_can_view('pets', $user)
+        || domo_can_view('personal_care', $user);
     $calendarInserted = false;
     $calendarNavItem = [
         'label' => 'Calendario',

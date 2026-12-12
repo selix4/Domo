@@ -257,6 +257,18 @@ function domo_count_user_open_today_tasks(PDO $pdo, array $user): int
             $count += (int) $st->fetchColumn();
         }
 
+        if (domo_can_view('personal_care', $user)) {
+            domo_ensure_personal_care_schema($pdo);
+            $visSql = domo_personal_care_visibility_sql('s', ':pc_uid');
+            $st = $pdo->prepare(
+                "SELECT COUNT(*) FROM personal_care_schedules s
+                 INNER JOIN users u ON u.id = s.owner_user_id
+                 WHERE s.is_active = 1 AND u.is_active = 1 AND {$visSql} AND s.next_due_at <= :dt"
+            );
+            $st->execute([':pc_uid' => $uid, ':dt' => $today . ' 23:59:59']);
+            $count += (int) $st->fetchColumn();
+        }
+
         if (domo_can_view('pantry', $user)) {
             $st = $pdo->prepare(
                 'SELECT COUNT(*) FROM pantry_items
@@ -283,6 +295,7 @@ function domo_webpush_target_url(string $domain, int $refId = 0): string
         'maintenance' => './index.php?page=maintenance',
         'garden' => './index.php?page=garden',
         'pets' => './index.php?page=pets&only_due=1#calendario-cure',
+        'personal_care' => './index.php?page=personal_care',
         'pantry' => './index.php?page=pantry',
         'shopping' => './index.php?page=shopping',
         default => './index.php?page=dashboard',
@@ -304,7 +317,12 @@ function domo_build_webpush_payload(PDO $pdo, array $user, array $ev): array
     $refId = (int) ($ev['ref_id'] ?? 0);
     $title = (string) ($ev['title'] ?? 'Domo');
     $body = (string) ($ev['message'] ?? $ev['body'] ?? 'Hai un nuovo promemoria per la casa.');
-    $priority = (string) ($ev['priority'] ?? ($domain === 'pets' ? 'urgent' : 'normal'));
+    $isDiscreet = !empty($ev['discreet']);
+    if ($isDiscreet) {
+        $title = 'Promemoria personale su Domo';
+        $body = 'Tocca per aprire o confermare su Domo.';
+    }
+    $priority = (string) ($ev['priority'] ?? (($domain === 'pets' || $domain === 'personal_care') ? 'urgent' : 'normal'));
     $isUrgent = ($priority === 'urgent' || $priority === 'high');
     $url = (string) ($ev['url'] ?? domo_webpush_target_url($domain, $refId));
 
@@ -329,11 +347,16 @@ function domo_build_webpush_payload(PDO $pdo, array $user, array $ev): array
     ], 172800);
 
     $actions = [];
-    $actionableDomains = ['cleaning', 'maintenance', 'garden', 'pets'];
+    $actionableDomains = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'];
     if (in_array($domain, $actionableDomains, true) && $refId > 0 && domo_can_operate($domain, $user)) {
+        $completeTitle = match ($domain) {
+            'pets' => '✓ Somministrato',
+            'personal_care' => '✓ Preso',
+            default => '✓ Segna fatto',
+        };
         $actions[] = [
             'action' => 'complete',
-            'title' => $domain === 'pets' ? '✓ Somministrato' : '✓ Segna fatto',
+            'title' => $completeTitle,
         ];
         $actions[] = [
             'action' => 'snooze',

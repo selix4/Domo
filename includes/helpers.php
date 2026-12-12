@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/auth/permissions.php';
 require_once __DIR__ . '/avatars.php';
 require_once __DIR__ . '/timers.php';
 require_once __DIR__ . '/recurrence.php';
+require_once __DIR__ . '/personal_care.php';
 
 /**
  * Escape sicuro per output HTML.
@@ -367,6 +368,12 @@ function domo_lookup_domains(): array
             'singular' => 'tipo attivita',
             'placeholder' => 'es. Vaccini, Terapie cicliche, Toelettatura, Pesatura...',
             'description' => 'Tipologie di interventi, terapie e scorte pianificabili nella sezione Animali.',
+        ],
+        'personal_care_type' => [
+            'title' => 'Tipi Cura della Persona',
+            'singular' => 'categoria cura persona',
+            'placeholder' => 'es. Terapie & Farmaci, Integratori, Visite, Esami, Dentista...',
+            'description' => 'Categorie di terapie, integratori, visite mediche, esami e benessere nella sezione Cura Persona.',
         ],
     ];
 }
@@ -974,6 +981,8 @@ function domo_icon(string $name, string $class = 'icon'): string
         'palette' => '<circle cx="13.5" cy="6.5" r="1"/><circle cx="17.5" cy="10.5" r="1"/><circle cx="8.5" cy="7.5" r="1"/><circle cx="6.5" cy="12.5" r="1"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.5-.7 1.5-1.5 0-.4-.1-.7-.4-1-.3-.3-.4-.6-.4-1 0-.8.7-1.5 1.5-1.5H16c3.3 0 6-2.7 6-6 0-5-4.5-9-10-9Z"/>',
         'bell' => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
         'shield' => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>',
+        'heart' => '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+        'lock' => '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
         'help' => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     ];
 
@@ -1286,6 +1295,14 @@ function domo_optional_house_modules(): array
             'description' => domo_t('house_modules.maintenance_desc', 'Scadenze casa, caldaia, filtri, impianti e interventi di manutenzione periodica.'),
             'setting_key' => 'module_enabled_maintenance',
             'mod_class' => 'mod-maintenance',
+        ],
+        'personal_care' => [
+            'key' => 'personal_care',
+            'label' => domo_t('house_modules.personal_care_label', 'Cura Persona'),
+            'icon' => 'heart',
+            'description' => domo_t('house_modules.personal_care_desc', 'Terapie personali, farmaci, integratori, visite mediche, analisi e benessere con privacy privata/condivisa.'),
+            'setting_key' => 'module_enabled_personal_care',
+            'mod_class' => 'mod-personal-care',
         ],
     ];
 }

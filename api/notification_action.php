@@ -147,7 +147,7 @@ if ($method === 'POST') {
             ]);
         }
 
-        if (!in_array($domain, ['cleaning', 'maintenance', 'garden', 'pets'], true) || $refId <= 0) {
+        if (!in_array($domain, ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'], true) || $refId <= 0) {
             domo_json_error('Questa notifica non supporta il completamento rapido.', 422);
         }
 
@@ -291,6 +291,20 @@ if ($method === 'POST') {
                 . (!empty($care['dosage_or_notes']) ? ' · ' . $care['dosage_or_notes'] : '')
                 . ($isRec ? ' · Prossima: ' . domo_format_datetime($nextDue) : '');
             domo_log_history('pets', 'administered', $refId, $completedTitle, $details, $user);
+        } elseif ($domain === 'personal_care') {
+            domo_ensure_personal_care_schema($pdo);
+            $stmt = $pdo->prepare('SELECT * FROM personal_care_schedules WHERE id = :id LIMIT 1');
+            $stmt->execute([':id' => $refId]);
+            $care = $stmt->fetch();
+            if (!$care) {
+                domo_json_error('Promemoria Cura Persona non trovato.', 404);
+            }
+            if (!domo_personal_care_can_operate_item($pdo, $care, $user)) {
+                domo_json_error('Permessi insufficienti o voce privata protetta.', 403);
+            }
+            $resPc = domo_personal_care_complete_item($pdo, $care, $user, 'Confermato da notifica rapida');
+            $completedTitle = ((int) ($care['is_private'] ?? 1) === 1) ? 'Promemoria personale' : (string) $care['title'];
+            $nextDueStr = (string) ($resPc['next_due_at'] ?? '');
         }
 
         // Annulla eventuali snooze ancora aperti sullo stesso elemento

@@ -26,8 +26,32 @@ function domo_attachment_module(string $entityType): ?string
     return match ($entityType) {
         'maintenance' => 'maintenance',
         'pet', 'pet_care' => 'pets',
+        'personal_care' => 'personal_care',
         default => null,
     };
+}
+
+/**
+ * Controllo privacy per singola voce allegato (obbligatorio su personal_care:
+ * verifica is_private + owner_user_id / delega anche per Admin).
+ *
+ * @param array<string, mixed> $user
+ */
+function domo_attachment_entity_authorized(PDO $pdo, string $entityType, int $entityId, array $user, bool $requireOperate = false): bool
+{
+    if ($entityType !== 'personal_care') {
+        return true;
+    }
+    domo_ensure_personal_care_schema($pdo);
+    $st = $pdo->prepare('SELECT * FROM personal_care_schedules WHERE id = :id LIMIT 1');
+    $st->execute([':id' => $entityId]);
+    $row = $st->fetch();
+    if (!$row) {
+        return false;
+    }
+    return $requireOperate
+        ? domo_personal_care_can_operate_item($pdo, $row, $user)
+        : domo_personal_care_can_view_item($row, $user);
 }
 
 // ----------------------------------------------------------------------------
@@ -47,7 +71,11 @@ if ($method === 'GET') {
         }
 
         $mod = domo_attachment_module((string) $att['entity_type']);
-        if ($mod === null || !domo_can_view($mod, $currentUser)) {
+        if (
+            $mod === null
+            || !domo_can_view($mod, $currentUser)
+            || !domo_attachment_entity_authorized($pdo, (string) $att['entity_type'], (int) $att['entity_id'], $currentUser, false)
+        ) {
             http_response_code(403);
             exit('Accesso negato a questo allegato.');
         }
@@ -80,7 +108,7 @@ if ($method === 'GET') {
     if ($mod === null || $entityId <= 0) {
         domo_json_error('Parametri scheda allegati non validi.', 422);
     }
-    if (!domo_can_view($mod, $currentUser)) {
+    if (!domo_can_view($mod, $currentUser) || !domo_attachment_entity_authorized($pdo, $entityType, $entityId, $currentUser, false)) {
         domo_json_error('Permessi insufficienti per visualizzare questi allegati.', 403);
     }
 
@@ -117,7 +145,7 @@ if ($method === 'POST') {
         if ($mod === null || $entityId <= 0) {
             domo_json_error('Scheda di destinazione non valida.', 422);
         }
-        if (!domo_can_operate($mod, $currentUser)) {
+        if (!domo_can_operate($mod, $currentUser) || !domo_attachment_entity_authorized($pdo, $entityType, $entityId, $currentUser, true)) {
             domo_json_error('Permessi insufficienti per caricare allegati in questo modulo.', 403);
         }
 
@@ -209,7 +237,11 @@ if ($method === 'POST') {
         }
 
         $mod = domo_attachment_module((string) $att['entity_type']);
-        if ($mod === null || !domo_can_operate($mod, $currentUser)) {
+        if (
+            $mod === null
+            || !domo_can_operate($mod, $currentUser)
+            || !domo_attachment_entity_authorized($pdo, (string) $att['entity_type'], (int) $att['entity_id'], $currentUser, true)
+        ) {
             domo_json_error('Permessi insufficienti per eliminare questo allegato.', 403);
         }
 

@@ -88,6 +88,12 @@
     --mod-garden-border: rgba(74, 222, 128, 0.36);
     --mod-garden-ink: #062111;
 
+    --mod-personal-care: #fb7185;
+    --mod-personal-care-strong: #f43f5e;
+    --mod-personal-care-soft: rgba(251, 113, 133, 0.18);
+    --mod-personal-care-border: rgba(251, 113, 133, 0.38);
+    --mod-personal-care-ink: #2b050d;
+
     /* Riquadro Briefing Domestico caldo oro/terracotta/salvia */
     --domo-briefing-bg: linear-gradient(132deg, rgba(233, 196, 106, 0.18) 0%, rgba(251, 146, 60, 0.12) 48%, #172b22 100%);
     --domo-briefing-border: rgba(233, 196, 106, 0.42);

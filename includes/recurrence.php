@@ -178,7 +178,7 @@ function domo_series_is_recurring(string $domain, array $row): bool
     if ($domain === 'garden') {
         return max(0, (int) ($row['interval_days'] ?? 0)) > 0;
     }
-    if ($domain === 'maintenance' || $domain === 'pets') {
+    if ($domain === 'maintenance' || $domain === 'pets' || $domain === 'personal_care') {
         return (int) ($row['is_recurring'] ?? 0) === 1
             && (string) ($row['recurrence_unit'] ?? 'none') !== 'none'
             && (int) ($row['recurrence_value'] ?? 0) > 0;
@@ -267,7 +267,7 @@ function domo_recurrence_next_date(string $domain, array $row, string $fromDate)
         );
     }
 
-    if ($domain === 'pets') {
+    if ($domain === 'pets' || $domain === 'personal_care') {
         $unit = (string) ($row['recurrence_unit'] ?? 'days');
         $val = max(1, (int) ($row['recurrence_value'] ?? 1));
         if ($unit === 'hours') {
@@ -301,6 +301,18 @@ function domo_series_base_schedule(string $domain, array $row): array
         return [
             'date' => substr($dt, 0, 10),
             'time' => ($hm === '' || $hm === '00:00') ? null : domo_normalize_time($hm),
+        ];
+    }
+    if ($domain === 'personal_care') {
+        $dt = (string) ($row['next_due_at'] ?? date('Y-m-d 09:00:00'));
+        $explicit = isset($row['due_time']) && $row['due_time'] !== null && trim((string) $row['due_time']) !== ''
+            ? domo_normalize_time((string) $row['due_time'])
+            : null;
+        $hm = substr($dt, 11, 5);
+        $fallback = ($hm === '' || $hm === '00:00') ? null : domo_normalize_time($hm);
+        return [
+            'date' => substr($dt, 0, 10),
+            'time' => $explicit ?? $fallback,
         ];
     }
     return [
@@ -482,6 +494,16 @@ function domo_recurrence_ensure_window(PDO $pdo, array $domains, ?string $target
             foreach ($rows as $r) {
                 domo_recurrence_sync_series($pdo, 'pets', $r, $windowDays, $targetEndDate);
             }
+        } elseif ($dom === 'personal_care') {
+            if (function_exists('domo_ensure_personal_care_schema')) {
+                domo_ensure_personal_care_schema($pdo);
+            }
+            $rows = $pdo->query(
+                'SELECT s.* FROM personal_care_schedules s INNER JOIN users u ON u.id = s.owner_user_id WHERE s.is_active = 1 AND u.is_active = 1'
+            )->fetchAll();
+            foreach ($rows as $r) {
+                domo_recurrence_sync_series($pdo, 'personal_care', $r, $windowDays, $targetEndDate);
+            }
         }
     }
 }
@@ -500,6 +522,7 @@ function domo_recurrence_rebuild_pending_for_series(PDO $pdo, string $domain, in
         'maintenance' => 'maintenance_items',
         'garden' => 'garden_tasks',
         'pets' => 'pet_care_schedules',
+        'personal_care' => 'personal_care_schedules',
         default => '',
     };
     if ($table === '') {
@@ -559,6 +582,10 @@ function domo_recurrence_advance_parent_from_occurrences(PDO $pdo, string $domai
             $dt = $nextDate . ' ' . ($nextTime ?: '00:00') . ':00';
             $pdo->prepare('UPDATE pet_care_schedules SET next_due_at = :dt, updated_at = :u WHERE id = :id')
                 ->execute([':dt' => $dt, ':u' => $now, ':id' => $seriesId]);
+        } elseif ($domain === 'personal_care') {
+            $dt = $nextDate . ' ' . ($nextTime ?: '00:00') . ':00';
+            $pdo->prepare('UPDATE personal_care_schedules SET next_due_at = :dt, due_time = :t, updated_at = :u WHERE id = :id')
+                ->execute([':dt' => $dt, ':t' => $nextTime, ':u' => $now, ':id' => $seriesId]);
         }
         return $nextDate;
     }
@@ -575,6 +602,9 @@ function domo_recurrence_advance_parent_from_occurrences(PDO $pdo, string $domai
             ->execute([':u' => $now, ':id' => $seriesId]);
     } elseif ($domain === 'pets') {
         $pdo->prepare('UPDATE pet_care_schedules SET is_active = 0, updated_at = :u WHERE id = :id')
+            ->execute([':u' => $now, ':id' => $seriesId]);
+    } elseif ($domain === 'personal_care') {
+        $pdo->prepare('UPDATE personal_care_schedules SET is_active = 0, updated_at = :u WHERE id = :id')
             ->execute([':u' => $now, ':id' => $seriesId]);
     }
 

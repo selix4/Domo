@@ -197,6 +197,7 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
                         'maintenance' => 'wrench',
                         'pets' => 'paw',
                         'garden' => 'leaf',
+                        'personal_care' => 'heart',
                     ];
                 ?>
                 <h1 class="topbar-title">

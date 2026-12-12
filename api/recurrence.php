@@ -48,6 +48,7 @@ function domo_rec_series_table(string $domain): string
         'maintenance' => 'maintenance_items',
         'garden' => 'garden_tasks',
         'pets' => 'pet_care_schedules',
+        'personal_care' => 'personal_care_schedules',
         default => '',
     };
 }
@@ -71,6 +72,9 @@ if ($method === 'GET') {
         $row = $st->fetch();
         if (!$row) {
             domo_json_error('Serie non trovata.', 404);
+        }
+        if ($domain === 'personal_care' && !domo_personal_care_can_view_item($row, $currentUser)) {
+            domo_json_error('Accesso negato a questa voce personale.', 403);
         }
 
         domo_recurrence_sync_series($pdo, $domain, $row, 90);
@@ -113,7 +117,7 @@ if ($method === 'POST') {
     if ($action === 'sync_window') {
         $reqDomains = is_array($data['domains'] ?? null)
             ? $data['domains']
-            : ['cleaning', 'maintenance', 'garden', 'pets'];
+            : ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'];
         $allowed = [];
         foreach ($reqDomains as $d) {
             $d = trim((string) $d);
@@ -156,6 +160,9 @@ if ($method === 'POST') {
     $seriesRow = $sSt->fetch();
     if (!$seriesRow) {
         domo_json_error('Serie attivita non trovata.', 404);
+    }
+    if ($domain === 'personal_care' && !domo_personal_care_can_operate_item($pdo, $seriesRow, $currentUser)) {
+        domo_json_error('Non hai i permessi per modificare questa voce personale.', 403);
     }
 
     // ------------------------------------------------------------------------
@@ -223,6 +230,10 @@ if ($method === 'POST') {
                     } elseif ($domain === 'garden') {
                         $pdo->prepare('UPDATE garden_tasks SET next_due_at = :d, due_time = :t, updated_at = :u WHERE id = :id')
                             ->execute([':d' => $newDate, ':t' => $finalTime, ':u' => $now, ':id' => $seriesId]);
+                    } elseif ($domain === 'personal_care') {
+                        $dtStr = $newDate . ' ' . ($finalTime ?: '00:00') . ':00';
+                        $pdo->prepare('UPDATE personal_care_schedules SET next_due_at = :dt, due_time = :t, updated_at = :u WHERE id = :id')
+                            ->execute([':dt' => $dtStr, ':t' => $finalTime, ':u' => $now, ':id' => $seriesId]);
                     }
                 }
             } elseif ($scope === 'following') {
@@ -247,6 +258,10 @@ if ($method === 'POST') {
                     $dtStr = $newDate . ' ' . ($finalTime ?: '00:00') . ':00';
                     $pdo->prepare('UPDATE pet_care_schedules SET next_due_at = :dt, updated_at = :u WHERE id = :id')
                         ->execute([':dt' => $dtStr, ':u' => $now, ':id' => $seriesId]);
+                } elseif ($domain === 'personal_care') {
+                    $dtStr = $newDate . ' ' . ($finalTime ?: '00:00') . ':00';
+                    $pdo->prepare('UPDATE personal_care_schedules SET next_due_at = :dt, due_time = :t, updated_at = :u WHERE id = :id')
+                        ->execute([':dt' => $dtStr, ':t' => $finalTime, ':u' => $now, ':id' => $seriesId]);
                 }
 
                 // Ricarica la serie aggiornata e rigenera da $newDate
@@ -258,6 +273,9 @@ if ($method === 'POST') {
                         $freshSeries['due_date'] = $newDate;
                     } elseif ($domain === 'pets') {
                         $freshSeries['next_due_at'] = $newDate . ' ' . ($finalTime ?: '00:00') . ':00';
+                    } elseif ($domain === 'personal_care') {
+                        $freshSeries['next_due_at'] = $newDate . ' ' . ($finalTime ?: '00:00') . ':00';
+                        $freshSeries['due_time'] = $finalTime;
                     } else {
                         $freshSeries['next_due_at'] = $newDate;
                     }
@@ -282,6 +300,10 @@ if ($method === 'POST') {
                     $dtStr = $shiftedAnchor . ' ' . ($finalTime ?: '00:00') . ':00';
                     $pdo->prepare('UPDATE pet_care_schedules SET next_due_at = :dt, updated_at = :u WHERE id = :id')
                         ->execute([':dt' => $dtStr, ':u' => $now, ':id' => $seriesId]);
+                } elseif ($domain === 'personal_care') {
+                    $dtStr = $shiftedAnchor . ' ' . ($finalTime ?: '00:00') . ':00';
+                    $pdo->prepare('UPDATE personal_care_schedules SET next_due_at = :dt, due_time = :t, updated_at = :u WHERE id = :id')
+                        ->execute([':dt' => $dtStr, ':t' => $finalTime, ':u' => $now, ':id' => $seriesId]);
                 }
 
                 domo_recurrence_rebuild_pending_for_series($pdo, $domain, $seriesId, true);
@@ -362,6 +384,33 @@ if ($method === 'POST') {
                     ->execute([':ca' => $now, ':cb' => $userId, ':u' => $now, ':id' => $seriesId]);
                 $det = $nextDate ? ('Prossima: ' . domo_format_date($nextDate)) : 'Ciclo completato';
                 domo_log_history('pets', 'administered', $seriesId, $title, $det, $currentUser);
+            } elseif ($domain === 'personal_care') {
+                domo_ensure_personal_care_schema($pdo);
+                $pdo->prepare('UPDATE personal_care_schedules SET last_done_at = :ca, last_done_by = :cb, updated_at = :u WHERE id = :id')
+                    ->execute([':ca' => $now, ':cb' => $userId, ':u' => $now, ':id' => $seriesId]);
+                $stockRes = domo_personal_care_decrement_stock($pdo, $seriesRow, $userId, $now);
+                $detParts = [
+                    'Categoria: ' . (string) ($seriesRow['care_type'] ?? 'Terapie & Farmaci'),
+                    $nextDate ? ('Prossima: ' . domo_format_date($nextDate)) : 'Ciclo completato',
+                ];
+                if ($stockRes['stock_message'] !== '') {
+                    $detParts[] = $stockRes['stock_message'];
+                }
+                $pdo->prepare(
+                    'INSERT INTO operational_history
+                        (domain, action_type, ref_id, title, details, performed_by, performed_by_name, performed_at, is_private, owner_user_id)
+                     VALUES
+                        (\'personal_care\', \'completed\', :ref, :title, :det, :uid, :uname, :at, :priv, :owner)'
+                )->execute([
+                    ':ref' => $seriesId,
+                    ':title' => mb_substr('Cura Persona: ' . $title, 0, 191),
+                    ':det' => implode(' · ', $detParts),
+                    ':uid' => $userId,
+                    ':uname' => (string) ($currentUser['display_name'] ?? $currentUser['username'] ?? 'Utente'),
+                    ':at' => $now,
+                    ':priv' => (int) ($seriesRow['is_private'] ?? 1),
+                    ':owner' => (int) ($seriesRow['owner_user_id'] ?? $userId),
+                ]);
             }
 
             $pdo->commit();

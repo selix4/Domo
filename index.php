@@ -45,6 +45,7 @@ $allowedPages = [
     'maintenance' => ['title' => 'Manutenzioni Casa', 'file' => __DIR__ . '/modules/maintenance.php'],
     'pets' => ['title' => 'Animali Domestici', 'file' => __DIR__ . '/modules/pets.php'],
     'garden' => ['title' => 'Giardino e Piante', 'file' => __DIR__ . '/modules/garden.php'],
+    'personal_care' => ['title' => 'Cura Persona', 'file' => __DIR__ . '/modules/personal_care.php'],
     'history' => ['title' => 'Storico Operativo', 'file' => __DIR__ . '/modules/history.php'],
     'users' => ['title' => 'Gestione Utenti', 'file' => __DIR__ . '/modules/users.php'],
     'settings' => ['title' => 'Impostazioni', 'file' => __DIR__ . '/modules/settings.php'],
@@ -75,7 +76,8 @@ $isAuthorized = match ($currentPage) {
     'calendar' => domo_can_view('cleaning', $currentUser)
         || domo_can_view('maintenance', $currentUser)
         || domo_can_view('garden', $currentUser)
-        || domo_can_view('pets', $currentUser),
+        || domo_can_view('pets', $currentUser)
+        || domo_can_view('personal_care', $currentUser),
     default => domo_can_view($currentPage, $currentUser),
 };
 
@@ -172,7 +174,7 @@ if ($currentPage === 'products' || $currentPage === 'shopping' || $currentPage =
         $extraScripts[] = 'assets/js/product-search.js';
     }
 }
-if (in_array($currentPage, ['pets', 'users', 'settings', 'dashboard'], true) && is_file(__DIR__ . '/assets/js/avatars.js')) {
+if (in_array($currentPage, ['pets', 'personal_care', 'users', 'settings', 'dashboard'], true) && is_file(__DIR__ . '/assets/js/avatars.js')) {
     $extraScripts[] = 'assets/js/avatars.js';
 }
 if ($currentPage === 'settings' && is_file(__DIR__ . '/assets/js/push.js')) {

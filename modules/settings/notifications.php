@@ -28,7 +28,18 @@ declare(strict_types=1);
                 <label class="checkbox-row"><input type="checkbox" id="ns_maintenance" value="1"> Manutenzioni casa</label>
                 <label class="checkbox-row"><input type="checkbox" id="ns_pets" value="1"> Cure e vaccini animali</label>
                 <label class="checkbox-row"><input type="checkbox" id="ns_garden" value="1"> Giardino e piante</label>
+                <label class="checkbox-row"><input type="checkbox" id="ns_personal_care" value="1" checked> Cura Persona (terapie e visite)</label>
             </div>
+        </div>
+
+        <div class="pc-privacy-box" style="margin:0;">
+            <label class="checkbox-row" style="font-weight:600;">
+                <input type="checkbox" id="ns_discreet_lockscreen" value="1">
+                <span>&#128274; Modalit&agrave; discreta su schermata di blocco (Cura Persona)</span>
+            </label>
+            <p class="muted" style="font-size:0.81rem;margin:0.25rem 0 0 1.55rem;">
+                Se attiva, le notifiche push per terapie e visite personali mostrano <strong>&ldquo;Promemoria personale su Domo&rdquo;</strong> invece del nome del farmaco o della visita (mantenendo il pulsante rapido <strong>&#10003; Preso</strong>).
+            </p>
         </div>
 
         <div class="form-grid">
@@ -223,6 +234,10 @@ document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('ns_maintenance').checked = Number(s.notify_maintenance) === 1;
             document.getElementById('ns_pets').checked = Number(s.notify_pets) === 1;
             document.getElementById('ns_garden').checked = Number(s.notify_garden) === 1;
+            const pcEl = document.getElementById('ns_personal_care');
+            if (pcEl) pcEl.checked = s.notify_personal_care === undefined || s.notify_personal_care === null ? true : Number(s.notify_personal_care) === 1;
+            const dlEl = document.getElementById('ns_discreet_lockscreen');
+            if (dlEl) dlEl.checked = Number(s.discreet_lockscreen || 0) === 1;
             document.getElementById('ns_exp_days').value = s.pantry_expiry_days_before ?? 3;
             document.getElementById('ns_q_start').value = s.quiet_hours_start ? s.quiet_hours_start.slice(0, 5) : '';
             document.getElementById('ns_q_end').value = s.quiet_hours_end ? s.quiet_hours_end.slice(0, 5) : '';
@@ -326,6 +341,8 @@ document.addEventListener('DOMContentLoaded', () => {
             notify_maintenance: document.getElementById('ns_maintenance').checked ? 1 : 0,
             notify_pets: document.getElementById('ns_pets').checked ? 1 : 0,
             notify_garden: document.getElementById('ns_garden').checked ? 1 : 0,
+            notify_personal_care: document.getElementById('ns_personal_care')?.checked ? 1 : 0,
+            discreet_lockscreen: document.getElementById('ns_discreet_lockscreen')?.checked ? 1 : 0,
             pantry_expiry_days_before: Number(document.getElementById('ns_exp_days').value || 3),
             quiet_hours_start: document.getElementById('ns_q_start').value,
             quiet_hours_end: document.getElementById('ns_q_end').value,

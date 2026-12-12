@@ -88,6 +88,12 @@
     --mod-garden-border: rgba(21, 128, 61, 0.28);
     --mod-garden-ink: #ffffff;
 
+    --mod-personal-care: #e11d48;
+    --mod-personal-care-strong: #be123c;
+    --mod-personal-care-soft: rgba(225, 29, 72, 0.11);
+    --mod-personal-care-border: rgba(225, 29, 72, 0.28);
+    --mod-personal-care-ink: #ffffff;
+
     /* Riquadro Briefing Domestico luminoso fiordaliso/menta */
     --domo-briefing-bg: linear-gradient(132deg, rgba(37, 99, 235, 0.11) 0%, rgba(16, 185, 129, 0.11) 50%, #ffffff 100%);
     --domo-briefing-border: rgba(37, 99, 235, 0.30);

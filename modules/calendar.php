@@ -8,7 +8,7 @@ declare(strict_types=1);
 $canOperateCleaning = domo_can_operate('cleaning', $currentUser);
 $canManageLookups = domo_is_standard_or_admin($currentUser);
 $enabledCalDomains = [];
-foreach (['cleaning', 'maintenance', 'garden', 'pets'] as $domKey) {
+foreach (['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'] as $domKey) {
     if (domo_can_view($domKey, $currentUser)) {
         $enabledCalDomains[] = $domKey;
     }

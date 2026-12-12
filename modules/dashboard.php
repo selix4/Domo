@@ -34,15 +34,17 @@ $canProducts = domo_can_view('products', $currentUser);
 $canCleaning = domo_can_view('cleaning', $currentUser);
 $canMaintenance = domo_can_view('maintenance', $currentUser);
 $canPets = domo_can_view('pets', $currentUser);
+$canPersonalCare = domo_can_view('personal_care', $currentUser);
 $canGarden = domo_can_view('garden', $currentUser);
 $canHistory = domo_can_view('history', $currentUser);
-$canCalendar = $canCleaning || $canMaintenance || $canGarden || $canPets;
+$canCalendar = $canCleaning || $canMaintenance || $canGarden || $canPets || $canPersonalCare;
 $aiEnabled = domo_ai_is_available($currentUser);
 
 $canOpCleaning = domo_can_operate('cleaning', $currentUser);
 $canOpMaint = domo_can_operate('maintenance', $currentUser);
 $canOpGarden = domo_can_operate('garden', $currentUser);
 $canOpPets = domo_can_operate('pets', $currentUser);
+$canOpPersonalCare = domo_can_operate('personal_care', $currentUser);
 $canOpShopping = domo_can_operate('shopping', $currentUser);
 
 $userId = (int) ($currentUser['id'] ?? 0);
@@ -277,6 +279,61 @@ if ($canPets) {
     }
 }
 
+// 6b. Cura della Persona (terapie/visite odierne o arretrate — filtro privacy rigoroso!)
+$personalCareTodayCount = 0;
+if ($canPersonalCare) {
+    domo_ensure_personal_care_schema($pdo);
+    $visSqlPc = domo_personal_care_visibility_sql('s', ':pc_uid');
+    $stmtPc = $pdo->prepare(
+        "SELECT s.*, COALESCE(u.display_name, u.username) AS owner_name
+         FROM personal_care_schedules s
+         INNER JOIN users u ON u.id = s.owner_user_id
+         WHERE s.is_active = 1 AND u.is_active = 1
+           AND {$visSqlPc}
+           AND s.next_due_at <= :limit_dt
+         ORDER BY s.next_due_at ASC"
+    );
+    $stmtPc->execute([
+        ':pc_uid' => $userId,
+        ':limit_dt' => $today . ' 23:59:59',
+    ]);
+    foreach ($stmtPc->fetchAll() as $row) {
+        $personalCareTodayCount++;
+        $sid = (int) $row['id'];
+        $dIso = substr((string) $row['next_due_at'], 0, 10);
+        $pTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
+        if ($pTime === null) {
+            $rawHm = substr((string) $row['next_due_at'], 11, 5);
+            if ($rawHm !== '' && $rawHm !== '00:00') {
+                $pTime = domo_normalize_time($rawHm);
+            }
+        }
+        $isOwn = (int) $row['owner_user_id'] === $userId;
+        $isPriv = (int) ($row['is_private'] ?? 1) === 1;
+        $pcTitle = $isOwn
+            ? ($isPriv ? '🔒 ' . (string) $row['title'] : (string) $row['title'])
+            : ((string) $row['owner_name'] . ': ' . (string) $row['title']);
+        $pcHref = domo_url('index.php?page=personal_care');
+        $canOpPcItem = $canOpPersonalCare && domo_personal_care_can_operate_item($pdo, $row, $currentUser);
+
+        $todayTasks[] = [
+            'task_id' => $sid,
+            'domain_key' => 'personal_care',
+            'domain' => 'Cura Persona',
+            'category_badge' => ($isPriv ? 'Privata · ' : ($isOwn ? 'Condivisa · ' : (string) $row['owner_name'] . ' · ')) . (string) ($row['care_type'] ?: 'Cura Persona'),
+            'title' => $pcTitle,
+            'date' => $dIso,
+            'is_overdue' => $dIso < $today,
+            'time' => $pTime,
+            'can_operate' => $canOpPcItem,
+            'can_timer' => false,
+            'done_label' => 'Preso',
+            'href' => $pcHref,
+        ];
+        $addCalPreview($dIso, 'personal_care', 'Cura Persona', $pcTitle, $pcHref, $pTime);
+    }
+}
+
 // Ordine cronologico rigoroso: priorita a quelle odierne con orario (07:45, 09:00...), poi generiche della giornata
 usort($todayTasks, static function (array $a, array $b): int {
     $hasTimeA = !empty($a['time']);
@@ -311,15 +368,22 @@ $todayCalCount = count($todayCalEvents);
 // 7. Riepilogo rapido ultime attivita svolte (usato come fallback quando AI BYOK non e attiva)
 $recentHistory = [];
 if (!$aiEnabled && $canHistory) {
-    $rawHistory = $pdo->query(
+    domo_ensure_personal_care_schema($pdo);
+    $stHist = $pdo->prepare(
         'SELECT id, domain, title, performed_by_name, performed_at
          FROM operational_history
+         WHERE (COALESCE(is_private, 0) = 0 OR owner_user_id = :hist_uid)
          ORDER BY performed_at DESC, id DESC
          LIMIT 20'
-    )->fetchAll();
+    );
+    $stHist->execute([':hist_uid' => $userId]);
+    $rawHistory = $stHist->fetchAll();
     foreach ($rawHistory as $hRow) {
         $hDom = (string) ($hRow['domain'] ?? '');
         if ($hDom !== '' && !domo_is_house_module_enabled($hDom)) {
+            continue;
+        }
+        if ($hDom !== '' && !domo_can_view($hDom, $currentUser)) {
             continue;
         }
         $recentHistory[] = $hRow;
@@ -500,7 +564,7 @@ $newTaskHref = $canCleaning
                                             data-domain="<?= domo_e($ev['domain_key']) ?>"
                                             data-id="<?= (int) $ev['task_id'] ?>"
                                             data-title="<?= domo_e($ev['title']) ?>"
-                                            title="Segna completata">&#10003; <?= domo_e(domo_t('dashboard.btn_quick_done', 'Spunta')) ?></button>
+                                            title="Segna completata">&#10003; <?= domo_e(!empty($ev['done_label']) ? (string) $ev['done_label'] : domo_t('dashboard.btn_quick_done', 'Spunta')) ?></button>
                                 </div>
                             <?php endif; ?>
                         </li>
@@ -865,6 +929,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 else if (domain === 'pets') {
                     endpoint = 'api/pets.php';
                     actionName = 'complete_care';
+                } else if (domain === 'personal_care') {
+                    endpoint = 'api/personal_care.php';
+                    actionName = 'complete';
                 }
 
                 await Domo.api(endpoint, {

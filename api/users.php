@@ -17,6 +17,43 @@ $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
 $currentUser = domo_require_auth(true);
 $pdo = domo_db();
 domo_ensure_avatar_columns($pdo);
+domo_ensure_personal_care_schema($pdo);
+
+/**
+ * Salva in modo transazionale le deleghe Caregiver Cura Persona per un utente delegato.
+ *
+ * @param list<int|string> $ownerIds
+ */
+function domo_save_pc_delegations(PDO $pdo, int $delegateUserId, array $ownerIds, int $actorId): void
+{
+    $pdo->prepare('DELETE FROM personal_care_delegations WHERE delegate_user_id = :duid')
+        ->execute([':duid' => $delegateUserId]);
+
+    $clean = [];
+    foreach ($ownerIds as $raw) {
+        $oid = (int) $raw;
+        if ($oid > 0 && $oid !== $delegateUserId) {
+            $clean[$oid] = true;
+        }
+    }
+    if (empty($clean)) {
+        return;
+    }
+
+    $now = domo_now();
+    $ins = $pdo->prepare(
+        'INSERT INTO personal_care_delegations (owner_user_id, delegate_user_id, can_operate, created_by, created_at)
+         VALUES (:oid, :duid, 1, :actor, :c)'
+    );
+    foreach (array_keys($clean) as $oid) {
+        $ins->execute([
+            ':oid' => $oid,
+            ':duid' => $delegateUserId,
+            ':actor' => $actorId,
+            ':c' => $now,
+        ]);
+    }
+}
 
 // ----------------------------------------------------------------------------
 // GET: Elenco utenti gestibili + matrice permessi granulari
@@ -55,13 +92,24 @@ if ($method === 'GET') {
         $users = $stmt->fetchAll();
     }
 
-    // Carica i permessi granulari per gli utenti limited
+    // Carica i permessi granulari per gli utenti limited e le deleghe Caregiver Cura Persona
     $permRows = $pdo->query('SELECT user_id, module_key, permission_level FROM user_permissions')->fetchAll();
     $permsByUser = [];
     foreach ($permRows as $pr) {
         $uid = (int) $pr['user_id'];
         $permsByUser[$uid][(string) $pr['module_key']] = (string) $pr['permission_level'];
     }
+
+    $delRows = $pdo->query('SELECT owner_user_id, delegate_user_id FROM personal_care_delegations WHERE can_operate = 1')->fetchAll();
+    $delByDelegate = [];
+    foreach ($delRows as $dr) {
+        $duid = (int) $dr['delegate_user_id'];
+        $delByDelegate[$duid][] = (int) $dr['owner_user_id'];
+    }
+
+    $allActiveUsers = $pdo->query(
+        'SELECT id, username, display_name FROM users WHERE is_active = 1 ORDER BY display_name ASC, username ASC'
+    )->fetchAll();
 
     $assignableKeys = array_keys(domo_assignable_modules());
     foreach ($users as &$u) {
@@ -75,6 +123,7 @@ if ($method === 'GET') {
         $u['avatar_value'] = $av['avatar_value'];
         $u['avatar_color'] = $av['avatar_color'];
         $u['avatar_url'] = $av['avatar_url'];
+        $u['pc_delegated_owners'] = $delByDelegate[$uid] ?? [];
 
         $map = [];
         foreach ($assignableKeys as $mk) {
@@ -97,6 +146,7 @@ if ($method === 'GET') {
 
     domo_json_ok([
         'users' => $users,
+        'all_active_users' => $allActiveUsers,
         'modules' => domo_assignable_modules(),
         'allowed_roles' => domo_allowed_roles_to_assign($currentUser),
         'app_base_url' => $appBaseUrl,
@@ -206,6 +256,8 @@ if ($method === 'POST') {
         $isActive = (int) ($data['is_active'] ?? 1) === 1 ? 1 : 0;
         $mustChange = (int) ($data['must_change_password'] ?? 0) === 1 ? 1 : 0;
         $permissions = is_array($data['permissions'] ?? null) ? $data['permissions'] : [];
+        $hasDelegations = array_key_exists('pc_delegated_owners', $data) && is_array($data['pc_delegated_owners']);
+        $pcDelegatedOwners = $hasDelegations ? $data['pc_delegated_owners'] : [];
 
         if ($displayName === '') {
             $displayName = $username;
@@ -294,6 +346,9 @@ if ($method === 'POST') {
                 if ($role === 'limited') {
                     domo_save_user_permissions($id, $permissions, (int) $currentUser['id']);
                 }
+                if ($hasDelegations) {
+                    domo_save_pc_delegations($pdo, $id, $pcDelegatedOwners, (int) $currentUser['id']);
+                }
 
                 $pdo->commit();
             } catch (Throwable $e) {
@@ -361,6 +416,9 @@ if ($method === 'POST') {
 
             if ($role === 'limited') {
                 domo_save_user_permissions($newUserId, $permissions, (int) $currentUser['id']);
+            }
+            if ($hasDelegations) {
+                domo_save_pc_delegations($pdo, $newUserId, $pcDelegatedOwners, (int) $currentUser['id']);
             }
 
             $pdo->commit();

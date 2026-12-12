@@ -99,7 +99,7 @@ if ($method === 'GET') {
     }
 
     // Domini che l'utente puo visualizzare
-    $allCandidates = ['cleaning', 'maintenance', 'garden', 'pets'];
+    $allCandidates = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'];
     $allowedDomains = [];
     foreach ($allCandidates as $dom) {
         if (domo_can_view($dom, $currentUser)) {
@@ -394,6 +394,74 @@ if ($method === 'GET') {
         }
     }
 
+    // 5. Cura della Persona (strettamente filtrata per privacy del singolo utente!)
+    if (in_array('personal_care', $activeDomains, true)) {
+        domo_ensure_personal_care_schema($pdo);
+        $visSql = domo_personal_care_visibility_sql('pc', ':pc_uid');
+        $stmt = $pdo->prepare(
+            "SELECT o.id AS occ_id, o.occurrence_index, o.due_date AS occ_date, o.due_time AS occ_time,
+                    o.is_exception, o.override_title,
+                    pc.*, COALESCE(u.display_name, u.username) AS owner_name
+             FROM task_occurrences o
+             INNER JOIN personal_care_schedules pc ON pc.id = o.series_id
+             INNER JOIN users u ON u.id = pc.owner_user_id
+             WHERE o.domain = 'personal_care' AND o.status = 'pending' AND pc.is_active = 1 AND u.is_active = 1
+               AND {$visSql}
+               AND o.due_date BETWEEN :s AND :e
+             ORDER BY o.due_date ASC, CASE WHEN o.due_time IS NULL OR o.due_time = '' THEN 1 ELSE 0 END ASC, o.due_time ASC"
+        );
+        $stmt->execute([
+            ':pc_uid' => (int) $currentUser['id'],
+            ':s' => $start,
+            ':e' => $end,
+        ]);
+        foreach ($stmt->fetchAll() as $r) {
+            $id = (int) $r['id'];
+            $occId = (int) $r['occ_id'];
+            $tTime = domo_normalize_time($r['occ_time'] !== null ? (string) $r['occ_time'] : null);
+            $isOwn = (int) $r['owner_user_id'] === (int) $currentUser['id'];
+            $isPriv = (int) ($r['is_private'] ?? 1) === 1;
+            $baseTitle = trim((string) ($r['override_title'] ?? '')) !== ''
+                ? (string) $r['override_title']
+                : (string) $r['title'];
+            $titleStr = $isOwn
+                ? ($isPriv ? '🔒 ' . $baseTitle : $baseTitle)
+                : ($r['owner_name'] . ': ' . $baseTitle);
+            $canOpItem = domo_personal_care_can_operate_item($pdo, $r, $currentUser);
+
+            $events[] = [
+                'uid' => 'personal_care:' . $id . ':' . $occId,
+                'id' => $id,
+                'series_id' => $id,
+                'occurrence_id' => $occId,
+                'occurrence_index' => (int) ($r['occurrence_index'] ?? 1),
+                'is_recurring' => domo_series_is_recurring('personal_care', $r),
+                'is_exception' => (int) ($r['is_exception'] ?? 0) === 1,
+                'recurrence_end_mode' => (string) ($r['recurrence_end_mode'] ?? 'never'),
+                'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
+                'end_until_date' => $r['end_until_date'] ?: null,
+                'domain' => 'personal_care',
+                'domain_label' => 'Cura Persona',
+                'task_type' => (string) ($r['care_type'] ?? 'Terapie & Farmaci'),
+                'color' => '#e11d48',
+                'title' => $titleStr,
+                'subtitle' => ($isPriv ? 'Privata · ' : ($isOwn ? 'Condivisa · ' : $r['owner_name'] . ' · ')) . (string) ($r['care_type'] ?? 'Cura Persona'),
+                'room' => $isOwn ? ($isPriv ? 'Privata' : 'Condivisa') : (string) $r['owner_name'],
+                'date' => (string) $r['occ_date'],
+                'time' => $tTime,
+                'all_day' => $tTime === null,
+                'duration_minutes' => 30,
+                'time_stats' => null,
+                'description' => (string) ($r['dosage_or_notes'] ?? ''),
+                'assigned_name' => (string) ($r['owner_name'] ?? ''),
+                'can_operate' => $canOpItem,
+                'can_timer' => false,
+                'can_resize' => false,
+                'page_url' => domo_url('index.php?page=personal_care'),
+            ];
+        }
+    }
+
     // Ordine cronologico globale (data ASC -> orario ASC -> tutto il giorno)
     usort($events, static function (array $a, array $b): int {
         $c = strcmp((string) $a['date'], (string) $b['date']);
@@ -427,7 +495,7 @@ if ($method === 'POST') {
     $domain = trim((string) ($data['domain'] ?? ''));
     $id = (int) ($data['id'] ?? 0);
 
-    if (!in_array($domain, ['cleaning', 'maintenance', 'garden', 'pets'], true) || $id <= 0) {
+    if (!in_array($domain, ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'], true) || $id <= 0) {
         domo_json_error('Evento o modulo non valido.', 422);
     }
     domo_require_permission($domain, 'operate', true);
@@ -526,6 +594,31 @@ if ($method === 'POST') {
 
             $upd = $pdo->prepare('UPDATE garden_tasks SET next_due_at = :d, due_time = :t, updated_at = :now WHERE id = :id');
             $upd->execute([':d' => $newDate, ':t' => $finalTime, ':now' => $now, ':id' => $id]);
+        } elseif ($domain === 'personal_care') {
+            domo_ensure_personal_care_schema($pdo);
+            $sel = $pdo->prepare('SELECT * FROM personal_care_schedules WHERE id = :id LIMIT 1');
+            $sel->execute([':id' => $id]);
+            $row = $sel->fetch();
+            if (!$row) {
+                domo_json_error('Promemoria Cura Persona non trovato.', 404);
+            }
+            if (!domo_personal_care_can_operate_item($pdo, $row, $currentUser)) {
+                domo_json_error('Non hai i permessi per modificare questa voce personale.', 403);
+            }
+            $prevDate = substr((string) $row['next_due_at'], 0, 10);
+            $prevTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
+            if ($prevTime === null) {
+                $rawHm = substr((string) $row['next_due_at'], 11, 5);
+                if ($rawHm !== '' && $rawHm !== '00:00') {
+                    $prevTime = domo_normalize_time($rawHm);
+                }
+            }
+            $title = (string) $row['title'];
+            $finalTime = $preserveTime ? $prevTime : $newTime;
+            $newDt = $newDate . ' ' . ($finalTime ?: '00:00') . ':00';
+
+            $upd = $pdo->prepare('UPDATE personal_care_schedules SET next_due_at = :dt, due_time = :t, updated_at = :now WHERE id = :id');
+            $upd->execute([':dt' => $newDt, ':t' => $finalTime, ':now' => $now, ':id' => $id]);
         } else {
             // pets
             $sel = $pdo->prepare('SELECT id, title, next_due_at FROM pet_care_schedules WHERE id = :id LIMIT 1');

@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v30 (Durata Stimata Auto-Sync Timer + Eliminazione Granulare Ricorrenze) */
-const DOMO_STATIC_CACHE = 'domo-static-v30';
-const DOMO_DATA_CACHE = 'domo-data-v30';
+/* Domo - Service Worker PWA v31 (Modulo Cura della Persona con Privacy Granulare e Push Discreto) */
+const DOMO_STATIC_CACHE = 'domo-static-v31';
+const DOMO_DATA_CACHE = 'domo-data-v31';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 
@@ -329,9 +329,10 @@ self.addEventListener('notificationclick', (event) => {
                         } catch (e) {}
                     });
 
-                    // Per "Segna fatto" mostra una breve conferma discreta; per "Rimanda 30 min" chiude semplicemente
+                    // Per "Segna fatto / Preso" mostra una breve conferma discreta; per "Rimanda 30 min" chiude semplicemente
                     if (action === 'complete' && json.message) {
-                        await self.registration.showNotification('Domo · Fatto ✓', {
+                        const doneHeading = data.domain === 'personal_care' ? 'Domo · Preso ✓' : 'Domo · Fatto ✓';
+                        await self.registration.showNotification(doneHeading, {
                             body: json.message,
                             icon: './assets/icons/icon-192.png',
                             badge: './assets/icons/badge-mono.svg',

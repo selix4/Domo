@@ -19,6 +19,7 @@ $usersList = domo_db()->query('SELECT id, username, display_name FROM users ORDE
                 <option value="pets">Animali</option>
                 <option value="maintenance">Manutenzioni</option>
                 <option value="garden">Giardino</option>
+                <option value="personal_care">Cura Persona</option>
                 <option value="shopping">Spesa</option>
                 <option value="pantry">Dispensa</option>
             </select>
@@ -77,6 +78,7 @@ $usersList = domo_db()->query('SELECT id, username, display_name FROM users ORDE
                     <option value="maintenance">Manutenzioni</option>
                     <option value="pets">Animali</option>
                     <option value="garden">Giardino</option>
+                    <option value="personal_care">Cura Persona</option>
                     <option value="shopping">Spesa</option>
                     <option value="pantry">Dispensa</option>
                 </select>
@@ -113,6 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
         pets: ['Animali', 'badge-mod-pets'],
         maintenance: ['Manutenzioni', 'badge-mod-maintenance'],
         garden: ['Giardino', 'badge-mod-garden'],
+        personal_care: ['Cura Persona', 'badge-mod-personal-care'],
         shopping: ['Spesa', 'badge-mod-shopping'],
         pantry: ['Dispensa', 'badge-mod-pantry'],
     };

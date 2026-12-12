@@ -1991,6 +1991,20 @@ if ($method === 'POST') {
             $s->execute([':d' => $in5DaysDt]);
             $snapshot['pets_due'] = $s->fetchAll();
         }
+        if (domo_can_view('personal_care', $currentUser)) {
+            domo_ensure_personal_care_schema($pdo);
+            $visSqlPc = domo_personal_care_visibility_sql('s', ':pc_uid');
+            $s = $pdo->prepare(
+                "SELECT s.title, s.care_type, s.next_due_at, s.due_time, s.is_private, COALESCE(u.display_name, u.username) AS owner_name
+                 FROM personal_care_schedules s
+                 INNER JOIN users u ON u.id = s.owner_user_id
+                 WHERE s.is_active = 1 AND u.is_active = 1 AND {$visSqlPc} AND s.next_due_at <= :d
+                 ORDER BY s.next_due_at ASC
+                 LIMIT 12"
+            );
+            $s->execute([':pc_uid' => $userId, ':d' => $in5DaysDt]);
+            $snapshot['personal_care_due'] = $s->fetchAll();
+        }
         if (domo_can_view('garden', $currentUser)) {
             $s = $pdo->prepare('SELECT title, zone_or_plant, next_due_at, due_time FROM garden_tasks WHERE is_active = 1 AND next_due_at <= :d ORDER BY next_due_at ASC, CASE WHEN due_time IS NULL OR due_time = \'\' THEN 1 ELSE 0 END ASC, due_time ASC LIMIT 10');
             $s->execute([':d' => $in5Days]);
@@ -2002,7 +2016,7 @@ if ($method === 'POST') {
         }
 
         $briefingDomains = [];
-        foreach (['pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'shopping'] as $bDom) {
+        foreach (['pantry', 'cleaning', 'maintenance', 'pets', 'personal_care', 'garden', 'shopping'] as $bDom) {
             if (domo_can_view($bDom, $currentUser)) {
                 $briefingDomains[] = $bDom;
             }
@@ -2012,6 +2026,121 @@ if ($method === 'POST') {
         $sys = 'Sei il maggiordomo digitale di Domo. Sintetizza le 3 o 4 priorita REALI piu urgenti di oggi in modo conciso e pratico, basandoti esclusivamente sui dati forniti e SOLO sui moduli attivi.';
         $prompt = "Dati casa di oggi: " . json_encode($snapshot, JSON_UNESCAPED_UNICODE) . "\n"
             . 'Restituisci JSON con schema esatto (max 4 priorita, usando SOLO domain/page tra ' . $briefingDomainsStr . '): {"greeting":"breve frase sintetica","priorities":[{"domain":"' . $briefingDomainsStr . '","urgency":"high|medium|low","title":"Priorita concreta","action_hint":"cosa fare oggi","page":"' . $briefingDomainsStr . '"}],"quick_tip":"un breve consiglio pratico per la giornata"}';
+
+        $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
+        if (!$res['ok']) {
+            domo_json_error($res['error'], 502);
+        }
+        domo_json_ok(['result' => $res['json'], 'latency_ms' => $res['latency_ms']]);
+    }
+
+    // ------------------------------------------------------------------------
+    // AZIONE 11: Cura Persona — Verifica autonomia scorte farmaci/integratori (privacy-strict)
+    // ------------------------------------------------------------------------
+    if ($action === 'personal_care_stock_audit') {
+        domo_require_permission('personal_care', 'view', true);
+        domo_ensure_personal_care_schema($pdo);
+
+        $visSqlPc = domo_personal_care_visibility_sql('s', ':pc_uid');
+        $st = $pdo->prepare(
+            "SELECT s.id, s.owner_user_id, s.title, s.care_type, s.dosage_or_notes, s.is_recurring,
+                    s.recurrence_unit, s.recurrence_value, s.next_due_at, s.pantry_item_id, s.dose_quantity,
+                    s.is_private, COALESCE(u.display_name, u.username) AS owner_name,
+                    pi.custom_name AS pantry_name, pi.quantity AS pantry_quantity, pi.unit AS pantry_unit,
+                    pi.min_threshold AS pantry_min_threshold, pi.expiry_date AS pantry_expiry_date
+             FROM personal_care_schedules s
+             INNER JOIN users u ON u.id = s.owner_user_id
+             LEFT JOIN pantry_items pi ON pi.id = s.pantry_item_id
+             WHERE s.is_active = 1 AND u.is_active = 1 AND {$visSqlPc}
+             ORDER BY s.next_due_at ASC
+             LIMIT 60"
+        );
+        $st->execute([':pc_uid' => $userId]);
+        $visibleScheds = [];
+        foreach ($st->fetchAll() as $r) {
+            $stockInfo = domo_personal_care_stock_info($r);
+            $visibleScheds[] = [
+                'person' => (int) $r['owner_user_id'] === $userId ? 'Tu' : (string) $r['owner_name'],
+                'title' => (string) $r['title'],
+                'care_type' => (string) $r['care_type'],
+                'dosage_or_notes' => (string) ($r['dosage_or_notes'] ?? ''),
+                'is_recurring' => (int) $r['is_recurring'] === 1,
+                'recurrence' => (int) $r['is_recurring'] === 1 ? ($r['recurrence_value'] . ' ' . $r['recurrence_unit']) : 'singola',
+                'next_due_at' => (string) $r['next_due_at'],
+                'stock' => $stockInfo,
+                'pantry_expiry_date' => $r['pantry_expiry_date'] ?: null,
+            ];
+        }
+
+        $pendingShop = domo_can_view('shopping', $currentUser)
+            ? $pdo->query("SELECT item_name, quantity, unit FROM shopping_items WHERE status = 'pending' LIMIT 50")->fetchAll()
+            : [];
+
+        $sys = 'Sei un assistente organizzativo per la gestione domestica di terapie, farmaci e integratori in Domo. Analizza SOLO i dati visibili forniti (non fornire diagnosi mediche ne modificare posologie) per stimare autonomia residua, segnalare scorte in esaurimento o in scadenza e consigliare quando passare in farmacia o contattare il medico per rinnovo ricetta.';
+        $prompt = "Oggi e " . date('Y-m-d') . ".\n"
+            . "Terapie/integratori visibili all'utente con relative scorte in armadietto/dispensa: "
+            . json_encode($visibleScheds, JSON_UNESCAPED_UNICODE) . "\n"
+            . "Articoli gia presenti in Lista Spesa: " . json_encode($pendingShop, JSON_UNESCAPED_UNICODE) . "\n"
+            . 'Restituisci JSON con schema esatto: {"summary":"valutazione sintetica generale","alerts":[{"item_name":"Nome farmaco/terapia","status":"ok|warning|urgent","estimated_days_left":7,"recommendation":"azione pratica (es. rinnovo ricetta / acquisto in farmacia)"}]}';
+
+        $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
+        if (!$res['ok']) {
+            domo_json_error($res['error'], 502);
+        }
+        domo_json_ok(['result' => $res['json'], 'latency_ms' => $res['latency_ms']]);
+    }
+
+    // ------------------------------------------------------------------------
+    // AZIONE 12: Cura Persona — Scheda Riepilogo Pre-Visita Medica (privacy-strict)
+    // ------------------------------------------------------------------------
+    if ($action === 'personal_care_pre_visit') {
+        domo_require_permission('personal_care', 'view', true);
+        domo_ensure_personal_care_schema($pdo);
+
+        $targetOwnerId = (int) ($data['owner_user_id'] ?? $userId);
+        if ($targetOwnerId <= 0) {
+            $targetOwnerId = $userId;
+        }
+        $isSelf = ($targetOwnerId === $userId);
+
+        $uSt = $pdo->prepare('SELECT id, username, display_name FROM users WHERE id = :id AND is_active = 1 LIMIT 1');
+        $uSt->execute([':id' => $targetOwnerId]);
+        $targetUser = $uSt->fetch();
+        if (!$targetUser) {
+            domo_json_error('Persona non trovata.', 404);
+        }
+
+        // Filtro privacy rigoroso: per se stessi tutte le proprie voci, per altri SOLO is_private = 0!
+        $privClause = $isSelf ? '1=1' : 's.is_private = 0';
+        $sSt = $pdo->prepare(
+            "SELECT s.title, s.care_type, s.dosage_or_notes, s.is_recurring, s.recurrence_unit, s.recurrence_value,
+                    s.next_due_at, s.last_done_at, s.is_active
+             FROM personal_care_schedules s
+             WHERE s.owner_user_id = :oid AND {$privClause}
+             ORDER BY s.is_active DESC, s.next_due_at ASC
+             LIMIT 60"
+        );
+        $sSt->execute([':oid' => $targetOwnerId]);
+        $scheds = $sSt->fetchAll();
+
+        $histPrivClause = $isSelf ? '1=1' : 'COALESCE(is_private, 0) = 0';
+        $hSt = $pdo->prepare(
+            "SELECT performed_at, title, details
+             FROM operational_history
+             WHERE domain = 'personal_care' AND owner_user_id = :oid AND {$histPrivClause}
+             ORDER BY performed_at DESC
+             LIMIT 35"
+        );
+        $hSt->execute([':oid' => $targetOwnerId]);
+        $hist = $hSt->fetchAll();
+
+        $personLabel = (string) ($targetUser['display_name'] ?: $targetUser['username']);
+        $sys = 'Sei un assistente organizzativo che prepara una scheda riepilogativa ordinata prima di una visita medica o specialistica. Basati ESCLUSIVAMENTE sui dati registrati dall\'utente, senza formulare diagnosi o consigli clinici. Organizza terapie in corso, visite/esami in programma, eventi recenti e domande pratiche utili da porre al medico.';
+        $prompt = "Oggi e " . date('Y-m-d') . ".\n"
+            . "Persona: {$personLabel}.\n"
+            . "Terapie, integratori e visite visibili: " . json_encode($scheds, JSON_UNESCAPED_UNICODE) . "\n"
+            . "Storico recente registrato: " . json_encode($hist, JSON_UNESCAPED_UNICODE) . "\n"
+            . 'Restituisci JSON con schema esatto: {"header":"Intestazione sintetica scheda pre-visita","therapies_summary":["terapia/integratore con posologia"],"upcoming_visits":["visita/esame programmato"],"recent_events":["data - evento recente"],"questions_for_doctor":["domanda utile da porre al medico"],"notes":"promemoria documenti/referti da portare"}';
 
         $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
         if (!$res['ok']) {
