@@ -89,6 +89,12 @@
     --mod-recipes-border: rgba(217, 72, 15, 0.30);
     --mod-recipes-ink: #ffffff;
 
+    --mod-household-board: #4f46e5;
+    --mod-household-board-strong: #4338ca;
+    --mod-household-board-soft: rgba(79, 70, 229, 0.12);
+    --mod-household-board-border: rgba(79, 70, 229, 0.30);
+    --mod-household-board-ink: #ffffff;
+
     /* Superficie calda per Briefing Domestico */
     --domo-briefing-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.13) 0%, rgba(194, 65, 12, 0.08) 48%, var(--domo-bg-surface) 100%);
     --domo-briefing-border: rgba(194, 65, 12, 0.34);
@@ -6747,5 +6753,643 @@ body.has-active-timer .content-wrap {
         border: 1px solid var(--domo-border-color);
         border-radius: 8px;
         background: var(--domo-bg-subtle);
+    }
+}
+
+/* ============================================================================
+ * MODULO BACHECA & RUBRICA CASA (household_board) — PROMPT 31
+ * ============================================================================ */
+.nav-link[data-mod="household_board"].is-active,
+.nav-link[data-mod="household_board"]:hover {
+    background: var(--mod-household-board-soft);
+    color: var(--mod-household-board);
+}
+
+.topbar-mod-badge.mod-household-board,
+.ops-card-icon.mod-household-board {
+    background: var(--mod-household-board-soft);
+    color: var(--mod-household-board);
+    border-color: var(--mod-household-board-border);
+}
+
+.badge-mod-household-board {
+    background: var(--mod-household-board-soft);
+    color: var(--mod-household-board);
+    border: 1px solid var(--mod-household-board-border);
+}
+
+.ops-accent-board {
+    border-left: 4px solid var(--mod-household-board);
+}
+
+/* Dashboard: Note fissate in evidenza */
+.ops-pinned-notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 0.55rem;
+}
+
+.ops-pinned-note-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.55rem 0.72rem;
+    border-radius: var(--domo-radius-sm, 10px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    border-left: 4px solid var(--hb-note-color, var(--mod-household-board));
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.ops-pinned-note-item:hover {
+    text-decoration: none;
+    transform: translateY(-1px);
+    border-color: var(--hb-note-color, var(--mod-household-board));
+    box-shadow: var(--domo-shadow-card);
+}
+
+.ops-pinned-note-top {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.ops-pinned-note-title {
+    font-size: 0.86rem;
+    line-height: 1.25;
+}
+
+.ops-pinned-note-body {
+    font-size: 0.79rem;
+    color: var(--domo-text-muted);
+    line-height: 1.35;
+    white-space: pre-line;
+}
+
+/* Pagina Bacheca & Rubrica: Header + Tab Bar */
+.mod-page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    flex-wrap: wrap;
+}
+
+.mod-page-title {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+.mod-page-title h1 {
+    margin: 0;
+    font-size: 1.28rem;
+    line-height: 1.2;
+}
+
+.mod-page-title p {
+    margin: 0.12rem 0 0;
+    font-size: 0.83rem;
+}
+
+.mod-page-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.mod-filter-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--domo-radius-card, 14px);
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+}
+
+.mod-filter-controls {
+    display: flex;
+    align-items: center;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+}
+
+.mod-filter-search {
+    flex: 0 1 280px;
+    min-width: 180px;
+}
+
+.mod-filter-search input {
+    width: 100%;
+    padding: 0.42rem 0.7rem;
+    font-size: 0.86rem;
+}
+
+.btn-xs {
+    min-height: 28px;
+    padding: 0.22rem 0.52rem;
+    font-size: 0.76rem;
+    line-height: 1.2;
+}
+
+.btn-danger-text {
+    color: var(--domo-danger);
+}
+
+.btn-danger-text:hover {
+    background: var(--domo-danger-soft);
+    color: var(--domo-danger);
+}
+
+.hb-tabs-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.hb-tab-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.5rem 0.9rem;
+    border-radius: 999px;
+    border: 1px solid var(--domo-border-color);
+    background: var(--domo-bg-surface);
+    color: var(--domo-text-primary);
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.hb-tab-btn:hover {
+    border-color: var(--mod-household-board-border);
+    background: var(--mod-household-board-soft);
+}
+
+.hb-tab-btn.is-active {
+    background: var(--mod-household-board);
+    color: var(--mod-household-board-ink);
+    border-color: var(--mod-household-board);
+}
+
+.hb-tab-count {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    background: rgba(127, 127, 127, 0.18);
+}
+
+.hb-tab-btn.is-active .hb-tab-count {
+    background: rgba(255, 255, 255, 0.25);
+    color: inherit;
+}
+
+.hb-inline-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.hb-check-row-toggle {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding: 0.55rem 0.7rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.hb-check-row-toggle input {
+    margin-top: 0.18rem;
+    flex-shrink: 0;
+}
+
+/* Color swatch picker per note */
+.hb-color-swatches {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.hb-swatch-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    cursor: pointer;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+    transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.hb-swatch-btn:hover {
+    transform: scale(1.1);
+}
+
+.hb-swatch-btn.is-selected {
+    border-color: var(--domo-text-primary);
+    box-shadow: 0 0 0 2px var(--domo-bg-surface), 0 0 0 4px var(--domo-text-primary);
+}
+
+/* Grid Note / Post-it */
+.hb-notes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+    gap: 0.85rem;
+}
+
+.hb-note-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.48rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--domo-radius-card, 14px);
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    border-top: 4px solid var(--hb-note-color, #f59e0b);
+    box-shadow: var(--domo-shadow-card);
+    min-width: 0;
+}
+
+.hb-note-card.is-pinned {
+    box-shadow: 0 4px 16px rgba(79, 70, 229, 0.12);
+}
+
+.hb-note-card.is-archived {
+    opacity: 0.68;
+}
+
+.hb-note-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.32rem;
+    flex-wrap: wrap;
+}
+
+.hb-note-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.hb-note-content {
+    font-size: 0.88rem;
+    line-height: 1.48;
+    color: var(--domo-text-primary);
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.hb-note-foot {
+    margin-top: auto;
+    padding-top: 0.48rem;
+    border-top: 1px solid var(--domo-border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.hb-note-meta {
+    font-size: 0.75rem;
+    color: var(--domo-text-muted);
+}
+
+.hb-card-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+}
+
+/* Modelli pronti & Checklist riutilizzabili */
+.hb-templates-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+    flex: 1 1 auto;
+}
+
+.hb-templates-label {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--domo-text-muted);
+    white-space: nowrap;
+}
+
+.hb-tpl-btn {
+    border: 1px dashed var(--domo-border-strong) !important;
+    font-size: 0.78rem !important;
+}
+
+.hb-checklists-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+    gap: 0.9rem;
+}
+
+.hb-checklist-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.55rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--domo-radius-card, 14px);
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    box-shadow: var(--domo-shadow-card);
+    min-width: 0;
+}
+
+.hb-checklist-card.is-complete {
+    border-color: var(--domo-success);
+}
+
+.hb-cl-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.hb-cl-title-wrap {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    min-width: 0;
+}
+
+.hb-cl-emoji {
+    font-size: 1.35rem;
+    line-height: 1.1;
+    flex-shrink: 0;
+}
+
+.hb-cl-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.hb-cl-sub {
+    display: flex;
+    align-items: center;
+    gap: 0.32rem;
+    flex-wrap: wrap;
+    margin-top: 0.22rem;
+}
+
+.hb-cl-head-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+}
+
+.hb-cl-desc {
+    margin: 0;
+    font-size: 0.81rem;
+    color: var(--domo-text-muted);
+}
+
+.hb-check-progress {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--domo-bg-subtle);
+    overflow: hidden;
+}
+
+.hb-check-progress-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--mod-household-board);
+    transition: width 0.2s ease;
+}
+
+.hb-checklist-card.is-complete .hb-check-progress-fill {
+    background: var(--domo-success);
+}
+
+.hb-check-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+}
+
+.hb-check-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding: 0.34rem 0.5rem;
+    border-radius: 8px;
+    background: var(--domo-bg-subtle);
+    border: 1px solid transparent;
+}
+
+.hb-check-item:hover {
+    border-color: var(--domo-border-color);
+}
+
+.hb-check-label {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    font-size: 0.86rem;
+    line-height: 1.3;
+}
+
+.hb-check-item.is-checked .hb-check-label span {
+    text-decoration: line-through;
+    color: var(--domo-text-muted);
+}
+
+.hb-item-del {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-text-muted);
+    font-size: 1rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.1rem 0.3rem;
+    border-radius: 6px;
+}
+
+.hb-item-del:hover {
+    background: var(--domo-danger-soft);
+    color: var(--domo-danger);
+}
+
+.hb-cl-add-form {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: auto;
+    padding-top: 0.35rem;
+}
+
+.hb-cl-add-form input {
+    flex: 1;
+    min-width: 0;
+    padding: 0.38rem 0.6rem;
+    font-size: 0.84rem;
+}
+
+/* Rubrica Contatti Utili e di Emergenza */
+.hb-contacts-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 0.85rem;
+}
+
+.hb-contact-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.52rem;
+    padding: 0.9rem 1rem;
+    border-radius: var(--domo-radius-card, 14px);
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    border-left: 4px solid var(--mod-household-board);
+    box-shadow: var(--domo-shadow-card);
+    min-width: 0;
+}
+
+.hb-contact-card.is-emergency {
+    border-left-color: var(--domo-danger);
+    background: linear-gradient(135deg, var(--domo-danger-soft) 0%, var(--domo-bg-surface) 38%);
+}
+
+.hb-contact-name {
+    margin: 0.25rem 0 0;
+    font-size: 1rem;
+    font-weight: 800;
+    line-height: 1.25;
+}
+
+.hb-contact-quick-links {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.hb-tel-btn {
+    text-decoration: none;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hb-contact-detail {
+    font-size: 0.82rem;
+    color: var(--domo-text-muted);
+}
+
+.hb-contact-notes {
+    font-size: 0.83rem;
+    line-height: 1.4;
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    background: var(--domo-bg-subtle);
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.hb-contact-foot {
+    margin-top: auto;
+    padding-top: 0.45rem;
+    border-top: 1px solid var(--domo-border-color);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
+    .mod-page-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.55rem;
+    }
+    .mod-page-title {
+        display: none;
+    }
+    .mod-page-actions {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.35rem;
+    }
+    .mod-page-actions .btn {
+        justify-content: center;
+        padding: 0.46rem 0.4rem;
+        font-size: 0.78rem;
+        min-height: 38px;
+    }
+    .hb-tabs-bar {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.35rem;
+    }
+    .hb-tab-btn {
+        justify-content: center;
+        padding: 0.46rem 0.4rem;
+        font-size: 0.81rem;
+    }
+    .hb-notes-grid,
+    .hb-checklists-grid,
+    .hb-contacts-grid,
+    .ops-pinned-notes-grid {
+        grid-template-columns: 1fr;
+    }
+    .mod-filter-bar {
+        padding: 0.55rem 0.65rem;
+    }
+    .mod-filter-controls,
+    .mod-filter-search {
+        flex: 1 1 100%;
+        min-width: 0;
+        width: 100%;
+    }
+    .mod-filter-controls select {
+        width: 100%;
     }
 }

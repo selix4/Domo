@@ -100,6 +100,12 @@
     --mod-recipes-border: rgba(217, 72, 15, 0.28);
     --mod-recipes-ink: #ffffff;
 
+    --mod-household-board: #4f46e5;
+    --mod-household-board-strong: #4338ca;
+    --mod-household-board-soft: rgba(79, 70, 229, 0.11);
+    --mod-household-board-border: rgba(79, 70, 229, 0.28);
+    --mod-household-board-ink: #ffffff;
+
     /* Riquadro Briefing Domestico luminoso fiordaliso/menta */
     --domo-briefing-bg: linear-gradient(132deg, rgba(37, 99, 235, 0.11) 0%, rgba(16, 185, 129, 0.11) 50%, #ffffff 100%);
     --domo-briefing-border: rgba(37, 99, 235, 0.30);

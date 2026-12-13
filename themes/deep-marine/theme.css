@@ -100,6 +100,12 @@
     --mod-recipes-border: rgba(251, 146, 60, 0.38);
     --mod-recipes-ink: #240f03;
 
+    --mod-household-board: #818cf8;
+    --mod-household-board-strong: #6366f1;
+    --mod-household-board-soft: rgba(129, 140, 248, 0.18);
+    --mod-household-board-border: rgba(129, 140, 248, 0.38);
+    --mod-household-board-ink: #0f1030;
+
     /* Riquadro Briefing Domestico luminoso ciano/corallo/ambra */
     --domo-briefing-bg: linear-gradient(132deg, rgba(34, 211, 238, 0.16) 0%, rgba(251, 113, 133, 0.13) 48%, #132235 100%);
     --domo-briefing-border: rgba(34, 211, 238, 0.40);

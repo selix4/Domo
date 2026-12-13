@@ -101,6 +101,12 @@
     --mod-recipes-border: rgba(217, 72, 15, 0.32);
     --mod-recipes-ink: #ffffff;
 
+    --mod-household-board: #4f46e5;
+    --mod-household-board-strong: #4338ca;
+    --mod-household-board-soft: rgba(79, 70, 229, 0.12);
+    --mod-household-board-border: rgba(79, 70, 229, 0.32);
+    --mod-household-board-ink: #ffffff;
+
     /* Riquadro Briefing Domestico caldo terracotta/miele */
     --domo-briefing-bg: linear-gradient(132deg, rgba(245, 158, 11, 0.16) 0%, rgba(194, 65, 12, 0.10) 45%, #fffdf9 100%);
     --domo-briefing-border: rgba(194, 65, 12, 0.38);

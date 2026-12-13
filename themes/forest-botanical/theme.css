@@ -100,6 +100,12 @@
     --mod-recipes-border: rgba(251, 146, 60, 0.38);
     --mod-recipes-ink: #240f03;
 
+    --mod-household-board: #818cf8;
+    --mod-household-board-strong: #6366f1;
+    --mod-household-board-soft: rgba(129, 140, 248, 0.18);
+    --mod-household-board-border: rgba(129, 140, 248, 0.38);
+    --mod-household-board-ink: #0f1030;
+
     /* Riquadro Briefing Domestico caldo oro/terracotta/salvia */
     --domo-briefing-bg: linear-gradient(132deg, rgba(233, 196, 106, 0.18) 0%, rgba(251, 146, 60, 0.12) 48%, #172b22 100%);
     --domo-briefing-border: rgba(233, 196, 106, 0.42);

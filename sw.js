@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v33 (Modulo Ricettario & Pianificatore Pasti) */
-const DOMO_STATIC_CACHE = 'domo-static-v33';
-const DOMO_DATA_CACHE = 'domo-data-v33';
+/* Domo - Service Worker PWA v34 (Modulo Bacheca Famiglia, Checklist e Rubrica) */
+const DOMO_STATIC_CACHE = 'domo-static-v34';
+const DOMO_DATA_CACHE = 'domo-data-v34';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 
@@ -138,7 +138,7 @@ async function domoApplyAppBadge(count) {
         } else if (num <= 0 && typeof self.navigator.clearAppBadge === 'function') {
             await self.navigator.clearAppBadge();
         }
-    } catch (e) {}
+    } catch (e) { }
 }
 
 async function domoSavePushMeta(meta) {
@@ -148,7 +148,7 @@ async function domoSavePushMeta(meta) {
             DOMO_PUSH_META_KEY,
             new Response(JSON.stringify(meta || {}), { headers: { 'Content-Type': 'application/json' } })
         );
-    } catch (e) {}
+    } catch (e) { }
 }
 
 async function domoReadPushMeta() {
@@ -252,7 +252,7 @@ self.addEventListener('push', (event) => {
                             await domoApplyAppBadge(json.badge_count);
                         }
                     }
-                } catch (err) {}
+                } catch (err) { }
             }
         }
 
@@ -273,7 +273,7 @@ async function domoFocusOrOpenUrl(targetUrl) {
                 if (typeof client.navigate === 'function') {
                     await client.navigate(resolvedUrl);
                 }
-            } catch (e) {}
+            } catch (e) { }
             return client.focus();
         }
     }
@@ -326,7 +326,7 @@ self.addEventListener('notificationclick', (event) => {
                                 badge_count: json.badge_count,
                                 message: json.message || '',
                             });
-                        } catch (e) {}
+                        } catch (e) { }
                     });
 
                     // Per "Segna fatto / Preso" mostra una breve conferma discreta; per "Rimanda 30 min" chiude semplicemente
@@ -343,7 +343,7 @@ self.addEventListener('notificationclick', (event) => {
                     }
                     return;
                 }
-            } catch (e) {}
+            } catch (e) { }
 
             // Fallback: se la chiamata in background fallisce (es. offline), apre la pagina pertinente
             return domoFocusOrOpenUrl(targetUrl);

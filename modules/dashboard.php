@@ -37,6 +37,7 @@ $canPets = domo_can_view('pets', $currentUser);
 $canPersonalCare = domo_can_view('personal_care', $currentUser);
 $canRecipes = domo_can_view('recipes', $currentUser);
 $canGarden = domo_can_view('garden', $currentUser);
+$canBoard = domo_can_view('household_board', $currentUser);
 $canHistory = domo_can_view('history', $currentUser);
 $canCalendar = $canCleaning || $canMaintenance || $canGarden || $canPets || $canPersonalCare || $canRecipes;
 $aiEnabled = domo_ai_is_available($currentUser);
@@ -374,6 +375,24 @@ if ($canRecipes) {
         ];
         $addCalPreview($today, 'recipes', 'Pasti', $sm['label'] . ': ' . $mTitle, $mHref, $sm['time']);
     }
+}
+
+// 6d. Note condivise fissate in Dashboard (Bacheca Famiglia)
+$pinnedNotes = [];
+if ($canBoard) {
+    domo_ensure_household_board_schema($pdo);
+    $stNotes = $pdo->prepare(
+        'SELECT id, title, content, tag, color, expires_at
+         FROM household_notes
+         WHERE is_archived = 0
+           AND is_pinned = 1
+           AND (expires_at IS NULL OR expires_at >= :today)
+         ORDER BY CASE WHEN expires_at IS NULL THEN 1 ELSE 0 END ASC,
+                  expires_at ASC, updated_at DESC
+         LIMIT 6'
+    );
+    $stNotes->execute([':today' => $today]);
+    $pinnedNotes = $stNotes->fetchAll();
 }
 
 // Ordine cronologico rigoroso: priorita a quelle odierne con orario (07:45, 09:00...), poi generiche della giornata
@@ -739,6 +758,53 @@ $newTaskHref = $canCleaning
                     <?php endforeach; ?>
                 </div>
             <?php endif; ?>
+        </section>
+        <?php endif; ?>
+
+        <!-- 4. CARD "BACHECA FAMIGLIA" (solo se esistono note fissate in Dashboard) -->
+        <?php if ($canBoard && !empty($pinnedNotes)): ?>
+        <section class="card ops-card ops-accent-board ops-card-compact" id="cardPinnedNotes">
+            <div class="ops-card-head">
+                <div class="ops-card-head-left">
+                    <span class="ops-card-icon mod-household-board"><?= domo_icon('clipboard') ?></span>
+                    <div>
+                        <h3 class="ops-card-title">Bacheca Famiglia</h3>
+                        <p class="ops-card-sub"><?= count($pinnedNotes) === 1 ? '1 nota in evidenza' : count($pinnedNotes) . ' note in evidenza' ?></p>
+                    </div>
+                </div>
+                <div class="ops-card-head-right">
+                    <a class="ops-mini-link" href="<?= domo_e(domo_url('index.php?page=household_board&tab=contacts')) ?>">Rubrica</a>
+                    <a class="ops-mini-link" href="<?= domo_e(domo_url('index.php?page=household_board')) ?>">Bacheca &rarr;</a>
+                </div>
+            </div>
+            <div class="ops-pinned-notes-grid">
+                <?php foreach ($pinnedNotes as $pn): ?>
+                    <?php
+                        $pnColor = preg_match('/^#[0-9a-fA-F]{6}$/', (string) ($pn['color'] ?? '')) ? (string) $pn['color'] : '#f59e0b';
+                        $pnSnippet = trim((string) ($pn['content'] ?? ''));
+                        if (mb_strlen($pnSnippet) > 110) {
+                            $pnSnippet = mb_substr($pnSnippet, 0, 107) . '...';
+                        }
+                    ?>
+                    <a class="ops-pinned-note-item"
+                       href="<?= domo_e(domo_url('index.php?page=household_board&tab=notes')) ?>"
+                       style="--hb-note-color:<?= domo_e($pnColor) ?>;"
+                       data-search-item="<?= domo_e(mb_strtolower((string) $pn['title'] . ' ' . (string) ($pn['tag'] ?? '') . ' ' . (string) ($pn['content'] ?? '') . ' bacheca nota')) ?>">
+                        <div class="ops-pinned-note-top">
+                            <strong class="ops-pinned-note-title">&#128204; <?= domo_e((string) $pn['title']) ?></strong>
+                            <?php if (!empty($pn['tag'])): ?>
+                                <span class="badge badge-neutral"><?= domo_e((string) $pn['tag']) ?></span>
+                            <?php endif; ?>
+                            <?php if (!empty($pn['expires_at'])): ?>
+                                <span class="badge badge-warning">Scade <?= domo_e(domo_format_date((string) $pn['expires_at'])) ?></span>
+                            <?php endif; ?>
+                        </div>
+                        <?php if ($pnSnippet !== ''): ?>
+                            <div class="ops-pinned-note-body"><?= domo_e($pnSnippet) ?></div>
+                        <?php endif; ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
         </section>
         <?php endif; ?>
     </div>

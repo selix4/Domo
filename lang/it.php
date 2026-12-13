@@ -106,6 +106,8 @@ return [
         'personal_care_desc' => 'Terapie, farmaci, integratori, visite mediche, esami e benessere con privacy granulare per singola voce.',
         'recipes_label' => 'Ricettario & Pasti',
         'recipes_desc' => 'Archivio ricette domestiche, confronto con la Dispensa, invio mancanti in Spesa e piano pasti settimanale.',
+        'household_board_label' => 'Bacheca & Rubrica',
+        'household_board_desc' => 'Note condivise fissabili in Dashboard, checklist riutilizzabili (viaggi, vacanza, ospiti) e rubrica contatti utili/emergenza.',
         'status_on' => 'Attivo',
         'status_off' => 'Disattivato',
         'disabled_for_house' => 'Modulo disattivato per la casa',
