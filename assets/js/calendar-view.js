@@ -54,6 +54,12 @@
             svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>',
             color: '#e11d48',
         },
+        recipes: {
+            label: 'Pasti',
+            icon: '🍽️',
+            svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>',
+            color: '#d9480f',
+        },
     };
 
     const DAYS_SHORT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
@@ -429,7 +435,7 @@
             : ['cleaning'];
 
         if (queryDomains === 'all') {
-            initialDomains = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'];
+            initialDomains = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care', 'recipes'];
         } else if (queryDomains) {
             initialDomains = queryDomains.split(',').map((s) => s.trim()).filter((s) => DOMAIN_META[s]);
         } else {
@@ -446,7 +452,7 @@
             view: initialView,
             anchor: new Date(today.getFullYear(), today.getMonth(), today.getDate()),
             activeDomains: new Set(initialDomains),
-            allowedDomains: ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'],
+            allowedDomains: ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care', 'recipes'],
             events: [],
             eventsByUid: new Map(),
             loading: false,
@@ -1052,7 +1058,9 @@
                 btns.push(`<button type="button" class="btn btn-secondary" data-ev-act="timer">▶ Inizia timer</button>`);
             }
             if (ev.can_operate) {
-                const doneLabel = ev.domain === 'personal_care' ? '✓ Preso / Fatto' : '✓ Segna completata';
+                const doneLabel = ev.domain === 'personal_care'
+                    ? '✓ Preso / Fatto'
+                    : (ev.domain === 'recipes' ? '✓ Segna cucinato' : '✓ Segna completata');
                 btns.push(`<button type="button" class="btn btn-primary" data-ev-act="complete">${doneLabel}</button>`);
                 if (ev.is_recurring && Number(ev.occurrence_id || 0) > 0) {
                     btns.push(`<button type="button" class="btn btn-ghost" data-ev-act="skip">Salta questa volta</button>`);
@@ -1101,6 +1109,9 @@
                             } else if (ev.domain === 'personal_care') {
                                 endpoint = 'api/personal_care.php';
                                 actionName = 'complete';
+                            } else if (ev.domain === 'recipes') {
+                                endpoint = 'api/recipes.php';
+                                actionName = 'toggle_meal_cooked';
                             }
                             await Domo.api(endpoint, {
                                 method: 'POST',
@@ -1174,17 +1185,25 @@
                     if (!scope) return;
 
                     try {
-                        const res = await Domo.api('api/recurrence.php', {
-                            method: 'POST',
-                            body: {
-                                action: 'delete',
-                                domain: ev.domain,
-                                series_id: ev.series_id || ev.id,
-                                occurrence_id: ev.occurrence_id || 0,
-                                due_date: ev.date,
-                                scope,
-                            },
-                        });
+                        let res;
+                        if (ev.domain === 'recipes') {
+                            res = await Domo.api('api/recipes.php', {
+                                method: 'POST',
+                                body: { action: 'delete_meal_plan', id: ev.id },
+                            });
+                        } else {
+                            res = await Domo.api('api/recurrence.php', {
+                                method: 'POST',
+                                body: {
+                                    action: 'delete',
+                                    domain: ev.domain,
+                                    series_id: ev.series_id || ev.id,
+                                    occurrence_id: ev.occurrence_id || 0,
+                                    due_date: ev.date,
+                                    scope,
+                                },
+                            });
+                        }
                         Domo.toast(res.message || 'Attivita eliminata.', 'success');
                         await loadEvents();
                         if (typeof options.onDataChanged === 'function') {

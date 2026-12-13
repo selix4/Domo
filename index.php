@@ -40,6 +40,7 @@ $allowedPages = [
     'shopping' => ['title' => 'Lista della Spesa', 'file' => __DIR__ . '/modules/shopping.php'],
     'pantry' => ['title' => 'Dispensa e Scorte', 'file' => __DIR__ . '/modules/pantry.php'],
     'products' => ['title' => 'Catalogo Prodotti', 'file' => __DIR__ . '/modules/products.php'],
+    'recipes' => ['title' => 'Ricettario & Pasti', 'file' => __DIR__ . '/modules/recipes.php'],
     'cleaning' => ['title' => 'Pulizie & Attivita Casa', 'file' => __DIR__ . '/modules/cleaning.php'],
     'calendar' => ['title' => 'Calendario', 'file' => __DIR__ . '/modules/calendar.php'],
     'maintenance' => ['title' => 'Manutenzioni Casa', 'file' => __DIR__ . '/modules/maintenance.php'],
@@ -77,7 +78,8 @@ $isAuthorized = match ($currentPage) {
         || domo_can_view('maintenance', $currentUser)
         || domo_can_view('garden', $currentUser)
         || domo_can_view('pets', $currentUser)
-        || domo_can_view('personal_care', $currentUser),
+        || domo_can_view('personal_care', $currentUser)
+        || domo_can_view('recipes', $currentUser),
     default => domo_can_view($currentPage, $currentUser),
 };
 

@@ -231,17 +231,22 @@
                 const meals = Array.isArray(r.meals) ? r.meals : [];
                 const missing = Array.isArray(r.missing_ingredients) ? r.missing_ingredients : [];
 
+                const peopleCount = Number(body.querySelector('#aiMenuPeople')?.value || 2);
                 resBox.innerHTML = `
                     ${r.summary ? `<div class="alert alert-info">${esc(r.summary)}</div>` : ''}
                     <div class="stack-sm">
-                        <strong>Proposta pasti</strong>
-                        ${meals.map((m) => `
+                        <div class="toolbar">
+                            <strong>Proposta pasti (${meals.length})</strong>
+                            ${meals.length ? '<button type="button" class="btn btn-soft btn-sm" id="aiImportAllRecipesBtn">&#128214; Salva tutti nel Ricettario + Piano Pasti</button>' : ''}
+                        </div>
+                        ${meals.map((m, mIdx) => `
                             <div class="pantry-row">
                                 <div class="item-main">
                                     <strong>${esc(m.day)}: ${esc(m.meal_name)}</strong>
                                     ${(m.uses_expiring && m.uses_expiring.length) ? `<small style="color:var(--success);">Usa in scadenza: ${esc(m.uses_expiring.join(', '))}</small>` : ''}
                                     ${m.notes ? `<small class="muted">${esc(m.notes)}</small>` : ''}
                                 </div>
+                                <button type="button" class="btn btn-ghost btn-sm" data-ai-save-recipe="${mIdx}" title="Salva questa ricetta nel Ricettario">&#128214; Salva ricetta</button>
                             </div>
                         `).join('')}
                     </div>
@@ -268,6 +273,61 @@
                         </div>
                     ` : '<div class="alert alert-success">Hai gia tutti gli ingredienti in casa!</div>'}
                 `;
+
+                resBox.querySelectorAll('[data-ai-save-recipe]').forEach((saveBtn) => {
+                    saveBtn.addEventListener('click', async () => {
+                        const idx = Number(saveBtn.getAttribute('data-ai-save-recipe'));
+                        const meal = meals[idx];
+                        if (!meal) return;
+                        saveBtn.disabled = true;
+                        try {
+                            const imp = await Domo.api('api/recipes.php', {
+                                method: 'POST',
+                                body: {
+                                    action: 'import_from_ai',
+                                    meals: [meal],
+                                    servings: peopleCount,
+                                    add_to_plan: false,
+                                },
+                            });
+                            saveBtn.textContent = '✓ Salvata';
+                            Domo.toast(imp.message || `"${meal.meal_name}" salvata nel Ricettario!`, 'success');
+                            if (typeof onShoppingAdded === 'function') onShoppingAdded();
+                        } catch (err) {
+                            saveBtn.disabled = false;
+                            Domo.toast(err.message || 'Errore importazione ricetta.', 'danger');
+                        }
+                    });
+                });
+
+                const importAllBtn = resBox.querySelector('#aiImportAllRecipesBtn');
+                if (importAllBtn) {
+                    importAllBtn.addEventListener('click', async () => {
+                        importAllBtn.disabled = true;
+                        try {
+                            const imp = await Domo.api('api/recipes.php', {
+                                method: 'POST',
+                                body: {
+                                    action: 'import_from_ai',
+                                    meals,
+                                    servings: peopleCount,
+                                    add_to_plan: true,
+                                    start_date: new Date().toISOString().slice(0, 10),
+                                },
+                            });
+                            importAllBtn.textContent = '✓ Importati nel Ricettario & Piano Pasti';
+                            resBox.querySelectorAll('[data-ai-save-recipe]').forEach((b) => {
+                                b.disabled = true;
+                                b.textContent = '✓ Salvata';
+                            });
+                            Domo.toast(imp.message || 'Menu importato nel Ricettario e Piano Pasti!', 'success', 4500);
+                            if (typeof onShoppingAdded === 'function') onShoppingAdded();
+                        } catch (err) {
+                            importAllBtn.disabled = false;
+                            Domo.toast(err.message || 'Errore importazione menu.', 'danger');
+                        }
+                    });
+                }
 
                 const addBtn = resBox.querySelector('#aiAddMissingBtn');
                 if (addBtn) {

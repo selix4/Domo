@@ -83,6 +83,12 @@
     --mod-personal-care-border: rgba(225, 29, 72, 0.30);
     --mod-personal-care-ink: #ffffff;
 
+    --mod-recipes: #d9480f;
+    --mod-recipes-strong: #c2410c;
+    --mod-recipes-soft: rgba(217, 72, 15, 0.13);
+    --mod-recipes-border: rgba(217, 72, 15, 0.30);
+    --mod-recipes-ink: #ffffff;
+
     /* Superficie calda per Briefing Domestico */
     --domo-briefing-bg: linear-gradient(135deg, rgba(245, 158, 11, 0.13) 0%, rgba(194, 65, 12, 0.08) 48%, var(--domo-bg-surface) 100%);
     --domo-briefing-border: rgba(194, 65, 12, 0.34);
@@ -6349,5 +6355,397 @@ body.has-active-timer .content-wrap {
     .lk-target-select {
         min-width: 130px;
         max-width: 100%;
+    }
+}
+
+/* ============================================================================
+ * Modulo Ricettario & Pianificatore Pasti (#d9480f)
+ * ============================================================================ */
+.nav-link[data-mod="recipes"]:hover,
+.nav-link[data-mod="recipes"].is-active {
+    background: var(--mod-recipes-soft);
+    color: var(--mod-recipes);
+}
+.nav-link[data-mod="recipes"].is-active {
+    box-shadow: inset 3px 0 0 var(--mod-recipes);
+}
+.nav-link[data-mod="recipes"] svg {
+    color: var(--mod-recipes);
+}
+
+.topbar-mod-badge.mod-recipes,
+.ops-card-icon.mod-recipes {
+    background: var(--mod-recipes);
+    color: var(--mod-recipes-ink);
+    border-color: var(--mod-recipes-border);
+}
+
+.badge-mod-recipes {
+    background: var(--mod-recipes-soft);
+    color: var(--mod-recipes);
+    border: 1px solid var(--mod-recipes-border);
+}
+
+.ops-accent-recipes {
+    border-left: 4px solid var(--mod-recipes);
+}
+
+.ops-cal3-dot.dot-recipes {
+    background: var(--mod-recipes);
+}
+
+.ops-meals-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+}
+
+.ops-meal-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.42rem 0.7rem;
+    border-radius: var(--domo-radius-sm, 10px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    color: var(--domo-text-primary);
+    font-size: 0.84rem;
+    text-decoration: none;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.ops-meal-chip:hover {
+    border-color: var(--mod-recipes-border);
+    background: var(--mod-recipes-soft);
+    text-decoration: none;
+}
+
+.ops-meal-chip.is-cooked {
+    opacity: 0.72;
+}
+
+.ops-meal-slot-tag {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--mod-recipes);
+    white-space: nowrap;
+}
+
+.ops-meal-name {
+    font-weight: 700;
+}
+
+.rec-tabs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.75rem;
+}
+
+.rec-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+    gap: 0.85rem;
+}
+
+.rec-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.48rem;
+    padding: 0.85rem 0.95rem;
+    border-radius: var(--domo-radius-card, 14px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    transition: border-color 0.15s ease, transform 0.15s ease;
+}
+
+.rec-card:hover {
+    border-color: var(--mod-recipes-border);
+}
+
+.rec-card-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.4rem;
+}
+
+.rec-card-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.rec-fav-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--domo-text-muted);
+    font-size: 1.15rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0.1rem 0.25rem;
+}
+
+.rec-fav-btn.is-fav {
+    color: #f59e0b;
+}
+
+.rec-card-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 800;
+    cursor: pointer;
+    color: var(--domo-text-primary);
+}
+
+.rec-card-title:hover {
+    color: var(--mod-recipes);
+}
+
+.rec-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    font-size: 0.8rem;
+}
+
+.rec-card-ings {
+    margin: 0;
+    font-size: 0.8rem;
+    line-height: 1.35;
+}
+
+.rec-card-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: auto;
+    padding-top: 0.35rem;
+    border-top: 1px solid var(--domo-border-color);
+}
+
+.rec-servings-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.7rem 0.85rem;
+    border-radius: var(--domo-radius-sm, 10px);
+    background: var(--mod-recipes-soft);
+    border: 1px solid var(--mod-recipes-border);
+    flex-wrap: wrap;
+}
+
+.rec-ing-check-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    padding: 0.48rem 0.7rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    border-left-width: 3px;
+}
+
+.rec-ing-check-row.is-available {
+    border-left-color: var(--domo-success);
+}
+
+.rec-ing-check-row.is-partial {
+    border-left-color: var(--domo-warning);
+}
+
+.rec-ing-check-row.is-missing {
+    border-left-color: var(--domo-danger);
+}
+
+.rec-ing-check-main {
+    min-width: 0;
+    font-size: 0.88rem;
+}
+
+.rec-ing-qty {
+    font-weight: 700;
+    color: var(--domo-accent-primary);
+    margin-left: 0.35rem;
+}
+
+.rec-instructions-box {
+    padding: 0.7rem 0.85rem;
+    border-radius: var(--domo-radius-sm, 9px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    white-space: pre-wrap;
+    font-size: 0.86rem;
+    line-height: 1.48;
+}
+
+.rec-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    justify-content: flex-end;
+    padding-top: 0.3rem;
+}
+
+.rec-ing-edit-row {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.8fr) 74px 72px minmax(110px, 1fr) minmax(110px, 1fr) auto auto;
+    gap: 0.38rem;
+    align-items: center;
+}
+
+.rec-ing-edit-row input,
+.rec-ing-edit-row select {
+    min-width: 0;
+    padding: 0.36rem 0.48rem;
+    font-size: 0.82rem;
+}
+
+.ri-opt-lbl {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    font-size: 0.76rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.rec-plan-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.8rem;
+}
+
+.rec-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0.7rem;
+}
+
+.rec-plan-day {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.7rem;
+    border-radius: var(--domo-radius-card, 12px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+}
+
+.rec-plan-day.is-today {
+    border-color: var(--mod-recipes);
+    box-shadow: 0 0 0 1px var(--mod-recipes-border);
+}
+
+.rec-plan-day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    padding-bottom: 0.35rem;
+    border-bottom: 1px solid var(--domo-border-color);
+}
+
+.rec-plan-day-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+}
+
+.rec-day-empty {
+    margin: 0.3rem 0;
+    font-size: 0.8rem;
+}
+
+.rec-meal-pill {
+    display: flex;
+    flex-direction: column;
+    gap: 0.28rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 9px;
+    background: var(--domo-bg-surface);
+    border: 1px solid var(--domo-border-color);
+    font-size: 0.84rem;
+}
+
+.rec-meal-pill.is-cooked {
+    opacity: 0.68;
+}
+
+.rec-meal-pill-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+
+.rec-meal-slot {
+    font-size: 0.75rem;
+    font-weight: 700;
+    color: var(--mod-recipes);
+}
+
+.rec-link-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    padding: 0;
+    color: var(--domo-text-primary);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 700;
+    text-align: left;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-color: var(--mod-recipes-border);
+}
+
+.rec-meal-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    flex-wrap: wrap;
+    margin-top: 0.15rem;
+}
+
+@media (max-width: 768px) {
+    .rec-shell-card .mod-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+    }
+    .rec-shell-card .mod-header-title {
+        display: none;
+    }
+    .rec-shell-card .mod-header-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+    .rec-shell-card .mod-header-actions .btn {
+        flex: 1 1 auto;
+        justify-content: center;
+        min-height: 38px;
+        font-size: 0.8rem;
+    }
+    .rec-grid,
+    .rec-plan-grid {
+        grid-template-columns: 1fr;
+    }
+    .rec-ing-edit-row {
+        grid-template-columns: 1fr 72px 72px;
+        padding: 0.45rem;
+        border: 1px solid var(--domo-border-color);
+        border-radius: 8px;
+        background: var(--domo-bg-subtle);
     }
 }

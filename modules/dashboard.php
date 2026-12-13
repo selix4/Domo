@@ -35,9 +35,10 @@ $canCleaning = domo_can_view('cleaning', $currentUser);
 $canMaintenance = domo_can_view('maintenance', $currentUser);
 $canPets = domo_can_view('pets', $currentUser);
 $canPersonalCare = domo_can_view('personal_care', $currentUser);
+$canRecipes = domo_can_view('recipes', $currentUser);
 $canGarden = domo_can_view('garden', $currentUser);
 $canHistory = domo_can_view('history', $currentUser);
-$canCalendar = $canCleaning || $canMaintenance || $canGarden || $canPets || $canPersonalCare;
+$canCalendar = $canCleaning || $canMaintenance || $canGarden || $canPets || $canPersonalCare || $canRecipes;
 $aiEnabled = domo_ai_is_available($currentUser);
 
 $canOpCleaning = domo_can_operate('cleaning', $currentUser);
@@ -331,6 +332,47 @@ if ($canPersonalCare) {
             'href' => $pcHref,
         ];
         $addCalPreview($dIso, 'personal_care', 'Cura Persona', $pcTitle, $pcHref, $pTime);
+    }
+}
+
+// 6c. Pasti previsti oggi (Ricettario & Pianificatore Pasti)
+$todayMeals = [];
+if ($canRecipes) {
+    domo_ensure_recipes_schema($pdo);
+    $slotsMeta = domo_meal_slots();
+    $stMeals = $pdo->prepare(
+        "SELECT mp.id, mp.meal_slot, mp.recipe_id, mp.custom_title, mp.servings, mp.status, mp.notes,
+                r.title AS recipe_title
+         FROM meal_plan_entries mp
+         LEFT JOIN recipes r ON r.id = mp.recipe_id
+         WHERE mp.plan_date = :today
+         ORDER BY CASE mp.meal_slot
+                      WHEN 'breakfast' THEN 1
+                      WHEN 'lunch' THEN 2
+                      WHEN 'snack' THEN 3
+                      ELSE 4
+                  END ASC, mp.id ASC"
+    );
+    $stMeals->execute([':today' => $today]);
+    foreach ($stMeals->fetchAll() as $m) {
+        $slotKey = (string) ($m['meal_slot'] ?? 'dinner');
+        $sm = $slotsMeta[$slotKey] ?? $slotsMeta['dinner'];
+        $mTitle = trim((string) ($m['recipe_title'] ?: $m['custom_title'] ?: 'Pasto'));
+        $mHref = !empty($m['recipe_id'])
+            ? domo_url('index.php?page=recipes&recipe_id=' . (int) $m['recipe_id'])
+            : domo_url('index.php?page=recipes&tab=plan');
+        $todayMeals[] = [
+            'id' => (int) $m['id'],
+            'recipe_id' => !empty($m['recipe_id']) ? (int) $m['recipe_id'] : null,
+            'slot_label' => $sm['label'],
+            'slot_emoji' => $sm['emoji'],
+            'slot_time' => $sm['time'],
+            'title' => $mTitle,
+            'servings' => (int) ($m['servings'] ?? 2),
+            'status' => (string) ($m['status'] ?? 'planned'),
+            'href' => $mHref,
+        ];
+        $addCalPreview($today, 'recipes', 'Pasti', $sm['label'] . ': ' . $mTitle, $mHref, $sm['time']);
     }
 }
 
@@ -651,6 +693,48 @@ $newTaskHref = $canCleaning
                                 <strong class="ops-pet-name"><?= domo_e($petRow['name']) ?></strong>
                                 <span class="ops-pet-status"><?= domo_e($petStatus) ?></span>
                             </div>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+            <?php endif; ?>
+        </section>
+        <?php endif; ?>
+
+        <!-- 3. CARD "PASTI DI OGGI" (Ricettario & Pianificatore Pasti, ultra-compatta) -->
+        <?php if ($canRecipes): ?>
+        <section class="card ops-card ops-accent-recipes ops-card-compact" id="cardTodayMeals">
+            <div class="ops-card-head">
+                <div class="ops-card-head-left">
+                    <span class="ops-card-icon mod-recipes"><?= domo_icon('utensils') ?></span>
+                    <div>
+                        <h3 class="ops-card-title">Pasti di Oggi</h3>
+                    </div>
+                </div>
+                <div class="ops-card-head-right">
+                    <a class="ops-mini-link" href="<?= domo_e(domo_url('index.php?page=recipes&tab=plan')) ?>">
+                        Piano Pasti &rarr;
+                    </a>
+                </div>
+            </div>
+            <?php if (empty($todayMeals)): ?>
+                <div class="ops-pets-ok-line">
+                    <span>&#127869; Nessun pasto pianificato per oggi.</span>
+                    <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('index.php?page=recipes&tab=plan')) ?>">
+                        + Pianifica
+                    </a>
+                </div>
+            <?php else: ?>
+                <div class="ops-meals-strip">
+                    <?php foreach ($todayMeals as $tm): ?>
+                        <a class="ops-meal-chip<?= $tm['status'] === 'cooked' ? ' is-cooked' : '' ?>"
+                           href="<?= domo_e($tm['href']) ?>"
+                           data-search-item="<?= domo_e(mb_strtolower($tm['title'] . ' ' . $tm['slot_label'] . ' pasti ricette')) ?>">
+                            <span class="ops-meal-slot-tag"><?= domo_e($tm['slot_emoji'] . ' ' . $tm['slot_label']) ?></span>
+                            <strong class="ops-meal-name"><?= domo_e($tm['title']) ?></strong>
+                            <small class="muted"><?= (int) $tm['servings'] ?>p</small>
+                            <?php if ($tm['status'] === 'cooked'): ?>
+                                <span class="badge badge-success">&#10003;</span>
+                            <?php endif; ?>
                         </a>
                     <?php endforeach; ?>
                 </div>

@@ -1343,7 +1343,7 @@ if ($method === 'POST') {
             . "\nArticoli GIA presenti nella Lista della Spesa (NON duplicare in missing_ingredients): " . json_encode($d['pending_shopping'], JSON_UNESCAPED_UNICODE)
             . "\nCategorie spesa valide: " . json_encode($d['categories'], JSON_UNESCAPED_UNICODE)
             . "\nRestituisci JSON con schema esatto:\n"
-            . '{"summary":"breve sintesi anti-spreco","meals":[{"day":"Giorno 1","meal_name":"Nome piatto","uses_expiring":["ingrediente in scadenza"],"notes":"breve nota"}],"missing_ingredients":[{"item_name":"Nome ingrediente mancante","category":"una delle categorie valide","quantity":1,"unit":"pz","notes":"per quale piatto"}]}';
+            . '{"summary":"breve sintesi anti-spreco","meals":[{"day":"Giorno 1","meal_slot":"lunch|dinner","meal_name":"Nome piatto","course":"Primo|Secondo|Contorno|Piatto unico|Dolce / Colazione|Snack","prep_minutes":25,"servings":' . $people . ',"uses_expiring":["ingrediente in scadenza"],"ingredients":[{"name":"Nome ingrediente","quantity":200,"unit":"g","category":"una delle categorie valide"}],"notes":"breve nota/procedimento"}],"missing_ingredients":[{"item_name":"Nome ingrediente mancante","category":"una delle categorie valide","quantity":1,"unit":"pz","notes":"per quale piatto"}]}';
 
         $res = domo_ai_call_json($runtimeCfg, $sys, $prompt);
         if (!$res['ok']) {

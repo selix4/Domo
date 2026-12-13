@@ -104,6 +104,8 @@ return [
         'maintenance_desc' => 'Scadenze casa, caldaia, filtri, impianti e interventi di manutenzione periodica.',
         'personal_care_label' => 'Cura Persona',
         'personal_care_desc' => 'Terapie, farmaci, integratori, visite mediche, esami e benessere con privacy granulare per singola voce.',
+        'recipes_label' => 'Ricettario & Pasti',
+        'recipes_desc' => 'Archivio ricette domestiche, confronto con la Dispensa, invio mancanti in Spesa e piano pasti settimanale.',
         'status_on' => 'Attivo',
         'status_off' => 'Disattivato',
         'disabled_for_house' => 'Modulo disattivato per la casa',

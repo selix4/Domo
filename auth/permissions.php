@@ -44,6 +44,12 @@ function domo_assignable_modules(): array
             'description' => 'Catalogo privato e scanner codici a barre EAN',
             'page' => 'products',
         ],
+        'recipes' => [
+            'label' => 'Ricettario & Pasti',
+            'icon' => 'utensils',
+            'description' => 'Ricette di casa, verifica Dispensa, invio mancanti in Spesa e piano pasti settimanale',
+            'page' => 'recipes',
+        ],
         'cleaning' => [
             'label' => 'Pulizie & Casa',
             'icon' => 'sparkles',
@@ -366,7 +372,8 @@ function domo_visible_nav_modules(?array $user = null): array
         || domo_can_view('maintenance', $user)
         || domo_can_view('garden', $user)
         || domo_can_view('pets', $user)
-        || domo_can_view('personal_care', $user);
+        || domo_can_view('personal_care', $user)
+        || domo_can_view('recipes', $user);
     $calendarInserted = false;
     $calendarNavItem = [
         'label' => 'Calendario',

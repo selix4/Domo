@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v32 (Scanner Modalita Cassa + Mappatura Reparto -> Ubicazione Dispensa) */
-const DOMO_STATIC_CACHE = 'domo-static-v32';
-const DOMO_DATA_CACHE = 'domo-data-v32';
+/* Domo - Service Worker PWA v33 (Modulo Ricettario & Pianificatore Pasti) */
+const DOMO_STATIC_CACHE = 'domo-static-v33';
+const DOMO_DATA_CACHE = 'domo-data-v33';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 

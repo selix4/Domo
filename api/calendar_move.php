@@ -99,7 +99,7 @@ if ($method === 'GET') {
     }
 
     // Domini che l'utente puo visualizzare
-    $allCandidates = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'];
+    $allCandidates = ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care', 'recipes'];
     $allowedDomains = [];
     foreach ($allCandidates as $dom) {
         if (domo_can_view($dom, $currentUser)) {
@@ -462,6 +462,61 @@ if ($method === 'GET') {
         }
     }
 
+    // 6. Pasti Pianificati (Ricettario & Pianificatore Pasti)
+    if (in_array('recipes', $activeDomains, true)) {
+        domo_ensure_recipes_schema($pdo);
+        $canOpRec = domo_can_operate('recipes', $currentUser);
+        $slotsMeta = domo_meal_slots();
+        $stmt = $pdo->prepare(
+            "SELECT mp.*, r.title AS recipe_title, r.course AS recipe_course
+             FROM meal_plan_entries mp
+             LEFT JOIN recipes r ON r.id = mp.recipe_id
+             WHERE mp.plan_date BETWEEN :s AND :e
+             ORDER BY mp.plan_date ASC, mp.id ASC"
+        );
+        $stmt->execute([':s' => $start, ':e' => $end]);
+        foreach ($stmt->fetchAll() as $r) {
+            $id = (int) $r['id'];
+            $slotKey = (string) ($r['meal_slot'] ?? 'dinner');
+            $sm = $slotsMeta[$slotKey] ?? $slotsMeta['dinner'];
+            $mealName = trim((string) ($r['recipe_title'] ?: $r['custom_title'] ?: 'Pasto'));
+            $isCooked = ((string) ($r['status'] ?? 'planned')) === 'cooked';
+
+            $events[] = [
+                'uid' => 'recipes:' . $id,
+                'id' => $id,
+                'series_id' => $id,
+                'occurrence_id' => 0,
+                'occurrence_index' => 1,
+                'is_recurring' => false,
+                'is_exception' => false,
+                'recurrence_end_mode' => 'never',
+                'end_after_count' => null,
+                'end_until_date' => null,
+                'domain' => 'recipes',
+                'domain_label' => 'Pasti',
+                'task_type' => $sm['label'],
+                'color' => '#d9480f',
+                'title' => ($isCooked ? '✓ ' : $sm['emoji'] . ' ') . $sm['label'] . ': ' . $mealName,
+                'subtitle' => ((int) ($r['servings'] ?? 2)) . ' porzioni' . (!empty($r['recipe_course']) ? ' · ' . $r['recipe_course'] : ''),
+                'room' => $sm['label'],
+                'date' => (string) $r['plan_date'],
+                'time' => $sm['time'],
+                'all_day' => false,
+                'duration_minutes' => 45,
+                'time_stats' => null,
+                'description' => (string) ($r['notes'] ?? ''),
+                'assigned_name' => '',
+                'can_operate' => $canOpRec,
+                'can_timer' => false,
+                'can_resize' => false,
+                'page_url' => !empty($r['recipe_id'])
+                    ? domo_url('index.php?page=recipes&recipe_id=' . (int) $r['recipe_id'])
+                    : domo_url('index.php?page=recipes&tab=plan'),
+            ];
+        }
+    }
+
     // Ordine cronologico globale (data ASC -> orario ASC -> tutto il giorno)
     usort($events, static function (array $a, array $b): int {
         $c = strcmp((string) $a['date'], (string) $b['date']);
@@ -495,7 +550,7 @@ if ($method === 'POST') {
     $domain = trim((string) ($data['domain'] ?? ''));
     $id = (int) ($data['id'] ?? 0);
 
-    if (!in_array($domain, ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care'], true) || $id <= 0) {
+    if (!in_array($domain, ['cleaning', 'maintenance', 'garden', 'pets', 'personal_care', 'recipes'], true) || $id <= 0) {
         domo_json_error('Evento o modulo non valido.', 422);
     }
     domo_require_permission($domain, 'operate', true);
@@ -619,6 +674,31 @@ if ($method === 'POST') {
 
             $upd = $pdo->prepare('UPDATE personal_care_schedules SET next_due_at = :dt, due_time = :t, updated_at = :now WHERE id = :id');
             $upd->execute([':dt' => $newDt, ':t' => $finalTime, ':now' => $now, ':id' => $id]);
+        } elseif ($domain === 'recipes') {
+            domo_ensure_recipes_schema($pdo);
+            $sel = $pdo->prepare('SELECT mp.*, r.title AS recipe_title FROM meal_plan_entries mp LEFT JOIN recipes r ON r.id = mp.recipe_id WHERE mp.id = :id LIMIT 1');
+            $sel->execute([':id' => $id]);
+            $row = $sel->fetch();
+            if (!$row) {
+                domo_json_error('Pasto non trovato nel piano.', 404);
+            }
+            $slotsMeta = domo_meal_slots();
+            $prevDate = (string) $row['plan_date'];
+            $prevSlot = (string) ($row['meal_slot'] ?? 'dinner');
+            $prevTime = $slotsMeta[$prevSlot]['time'] ?? '20:00';
+            $title = trim((string) ($row['recipe_title'] ?: $row['custom_title'] ?: 'Pasto'));
+            $finalTime = $preserveTime ? $prevTime : ($newTime ?: $prevTime);
+
+            // Deduce il momento del giorno dall'orario di destinazione
+            $newSlot = $prevSlot;
+            if (!$preserveTime && $newTime !== null) {
+                $h = (int) substr($newTime, 0, 2);
+                $newSlot = $h < 11 ? 'breakfast' : ($h < 15 ? 'lunch' : ($h < 18 ? 'snack' : 'dinner'));
+                $finalTime = $slotsMeta[$newSlot]['time'] ?? $newTime;
+            }
+
+            $pdo->prepare('UPDATE meal_plan_entries SET plan_date = :d, meal_slot = :sl, updated_at = :now WHERE id = :id')
+                ->execute([':d' => $newDate, ':sl' => $newSlot, ':now' => $now, ':id' => $id]);
         } else {
             // pets
             $sel = $pdo->prepare('SELECT id, title, next_due_at FROM pet_care_schedules WHERE id = :id LIMIT 1');

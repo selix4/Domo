@@ -31,7 +31,7 @@ if ($method === 'GET') {
         $where[] = "domain <> 'personal_care'";
     }
 
-    if (in_array($domain, ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'personal_care'], true)) {
+    if (in_array($domain, ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'personal_care', 'recipes'], true)) {
         $where[] = 'domain = :domain';
         $params[':domain'] = $domain;
     }

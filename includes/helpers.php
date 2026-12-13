@@ -10,6 +10,7 @@ require_once __DIR__ . '/avatars.php';
 require_once __DIR__ . '/timers.php';
 require_once __DIR__ . '/recurrence.php';
 require_once __DIR__ . '/personal_care.php';
+require_once __DIR__ . '/recipes.php';
 
 /**
  * Escape sicuro per output HTML.
@@ -148,7 +149,7 @@ function domo_log_history(
     ?int $durationSeconds = null,
     ?string $roomOrZone = null
 ): void {
-    $validDomains = ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden'];
+    $validDomains = ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'personal_care', 'recipes'];
     if (!in_array($domain, $validDomains, true)) {
         return;
     }
@@ -1185,6 +1186,8 @@ function domo_domain_label(string $domain): string
         'maintenance' => 'Manutenzioni',
         'pets' => 'Animali',
         'garden' => 'Giardino',
+        'personal_care' => 'Cura Persona',
+        'recipes' => 'Ricettario & Pasti',
         default => ucfirst($domain),
     };
 }
@@ -1220,6 +1223,7 @@ function domo_icon(string $name, string $class = 'icon'): string
         'bell' => '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
         'shield' => '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>',
         'heart' => '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/>',
+        'utensils' => '<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>',
         'lock' => '<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
         'help' => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     ];
@@ -1541,6 +1545,14 @@ function domo_optional_house_modules(): array
             'description' => domo_t('house_modules.personal_care_desc', 'Terapie personali, farmaci, integratori, visite mediche, analisi e benessere con privacy privata/condivisa.'),
             'setting_key' => 'module_enabled_personal_care',
             'mod_class' => 'mod-personal-care',
+        ],
+        'recipes' => [
+            'key' => 'recipes',
+            'label' => domo_t('house_modules.recipes_label', 'Ricettario & Pasti'),
+            'icon' => 'utensils',
+            'description' => domo_t('house_modules.recipes_desc', 'Archivio ricette di casa, verifica giacenze in Dispensa, invio mancanti in Spesa e pianificatore pasti.'),
+            'setting_key' => 'module_enabled_recipes',
+            'mod_class' => 'mod-recipes',
         ],
     ];
 }

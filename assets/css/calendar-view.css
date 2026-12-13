@@ -250,6 +250,10 @@
     --chip-color: var(--mod-personal-care, #e11d48);
     --chip-soft: var(--mod-personal-care-soft, rgba(225, 29, 72, 0.13));
 }
+.dcal-domain-chip[data-domain="recipes"] {
+    --chip-color: var(--mod-recipes, #d9480f);
+    --chip-soft: var(--mod-recipes-soft, rgba(217, 72, 15, 0.13));
+}
 
 .dcal-hint {
     font-size: 0.78rem;
