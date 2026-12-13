@@ -22,6 +22,7 @@ if ($token === '' || !preg_match('/^[a-f0-9]{32,64}$/i', $token)) {
 
 $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
+domo_ensure_deadlines_schema($pdo);
 $stmtUser = $pdo->prepare(
     'SELECT id, username, display_name, role, is_active
      FROM users
@@ -60,7 +61,8 @@ function domo_ics_add_event(
     string $dateOrDatetime,
     bool $allDay = true,
     int $durationMinutes = 30,
-    string $tz = 'Europe/Rome'
+    string $tz = 'Europe/Rome',
+    int $alarmDaysBefore = 0
 ): void {
     $dtStamp = gmdate('Ymd\THis\Z');
     $lines[] = 'BEGIN:VEVENT';
@@ -83,6 +85,13 @@ function domo_ics_add_event(
     $lines[] = 'SUMMARY:' . domo_ics_escape($summary);
     if (trim($description) !== '') {
         $lines[] = 'DESCRIPTION:' . domo_ics_escape($description);
+    }
+    if ($alarmDaysBefore > 0 && $alarmDaysBefore <= 365) {
+        $lines[] = 'BEGIN:VALARM';
+        $lines[] = 'ACTION:DISPLAY';
+        $lines[] = 'TRIGGER:-P' . $alarmDaysBefore . 'D';
+        $lines[] = 'DESCRIPTION:' . domo_ics_escape('Promemoria: ' . $summary);
+        $lines[] = 'END:VALARM';
     }
     $lines[] = 'END:VEVENT';
 }
@@ -126,28 +135,47 @@ if (domo_can_view('cleaning', $user)) {
     }
 }
 
-// 2. Manutenzioni Casa
+// 2. Manutenzioni Casa & Scadenze Amministrative / Veicoli / Garanzie
 if (domo_can_view('maintenance', $user)) {
     $maintStats = domo_get_task_time_stats($pdo, 'maintenance');
-    $rows = $pdo->query("SELECT id, title, category, description, vendor_contact, due_date, due_time FROM maintenance_items WHERE status = 'pending'")->fetchAll();
+    $rows = $pdo->query(
+        "SELECT id, title, category, item_kind, description, vendor_contact, reference_code, estimated_cost,
+                remind_days_before, due_date, due_time
+         FROM maintenance_items
+         WHERE status = 'pending'"
+    )->fetchAll();
     foreach ($rows as $r) {
-        $desc = trim((string) ($r['description'] ?? ''));
+        $kind = domo_normalize_deadline_kind((string) ($r['item_kind'] ?? ''), (string) ($r['category'] ?? ''));
+        $isAdminKind = ($kind === 'admin');
+        $descLines = [];
+        if (!empty($r['reference_code'])) {
+            $descLines[] = 'Riferimento / Targa: ' . $r['reference_code'];
+        }
         if (!empty($r['vendor_contact'])) {
-            $desc .= ($desc !== '' ? "\n" : '') . 'Tecnico: ' . $r['vendor_contact'];
+            $descLines[] = ($isAdminKind ? 'Fornitore / Compagnia: ' : 'Tecnico: ') . $r['vendor_contact'];
+        }
+        if ($r['estimated_cost'] !== null && (float) $r['estimated_cost'] > 0) {
+            $descLines[] = 'Importo stimato: EUR ' . number_format((float) $r['estimated_cost'], 2, ',', '.');
+        }
+        if (trim((string) ($r['description'] ?? '')) !== '') {
+            $descLines[] = trim((string) $r['description']);
         }
         $tTime = domo_normalize_time($r['due_time'] !== null ? (string) $r['due_time'] : null);
         $durMin = isset($maintStats[(int) $r['id']]) ? (int) $maintStats[(int) $r['id']]['avg_minutes'] : 45;
         $dtVal = $tTime !== null ? ((string) $r['due_date'] . ' ' . $tTime . ':00') : (string) $r['due_date'];
+        $prefix = $isAdminKind ? '[Scadenza] ' : '[Casa] ';
+        $remind = max(0, min(365, (int) ($r['remind_days_before'] ?? 0)));
 
         domo_ics_add_event(
             $lines,
             'maintenance-' . $r['id'] . '-' . $r['due_date'] . ($tTime ? '-' . str_replace(':', '', $tTime) : ''),
-            '[Casa] ' . $r['title'] . ' (' . $r['category'] . ')',
-            $desc,
+            $prefix . $r['title'] . ' (' . $r['category'] . ')',
+            implode("\n", $descLines),
             $dtVal,
             $tTime === null,
             $durMin,
-            $tz
+            $tz,
+            $remind
         );
     }
 }

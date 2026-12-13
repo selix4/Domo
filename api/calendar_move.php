@@ -22,6 +22,7 @@ $pdo = domo_db();
 domo_ensure_schedule_schema($pdo);
 domo_ensure_timer_schema($pdo);
 domo_ensure_recurrence_schema($pdo);
+domo_ensure_deadlines_schema($pdo);
 
 /**
  * Assicura in modo idempotente la colonna estimated_minutes per il resize durata in calendario.
@@ -214,10 +215,14 @@ if ($method === 'GET') {
         }
     }
 
-    // 2. Manutenzioni Casa (dalle singole occorrenze)
+    // 2. Manutenzioni Casa & Scadenze Amministrative / Veicoli / Garanzie (dalle singole occorrenze)
     if (in_array('maintenance', $activeDomains, true)) {
         $canOp = domo_can_operate('maintenance', $currentUser);
         $stats = domo_get_task_time_stats($pdo, 'maintenance');
+        $deadlineCatColors = [];
+        foreach (domo_deadline_categories(false) as $dc) {
+            $deadlineCatColors[(string) $dc['label']] = (string) $dc['color'];
+        }
         $stmt = $pdo->prepare(
             "SELECT o.id AS occ_id, o.occurrence_index, o.due_date AS occ_date, o.due_time AS occ_time,
                     o.is_exception, o.override_title, o.override_room, o.override_duration,
@@ -243,6 +248,38 @@ if ($method === 'GET') {
                 ? $explicitDur
                 : ($st ? (int) $st['avg_minutes'] : domo_estimate_fallback_minutes('maintenance', $titleStr));
 
+            $itemKind = domo_normalize_deadline_kind((string) ($r['item_kind'] ?? ''), (string) ($r['category'] ?? ''));
+            $isAdminKind = ($itemKind === 'admin');
+            $catLabel = (string) ($r['category'] ?? 'Manutenzione');
+            $evColor = $deadlineCatColors[$catLabel] ?? ($isAdminKind ? '#b45309' : '#0f766e');
+
+            $subParts = [];
+            if ($isAdminKind) {
+                $subParts[] = $catLabel;
+                if (!empty($r['reference_code'])) {
+                    $subParts[] = (string) $r['reference_code'];
+                }
+                if ($r['estimated_cost'] !== null && (float) $r['estimated_cost'] > 0) {
+                    $subParts[] = '€ ' . number_format((float) $r['estimated_cost'], 2, ',', '.');
+                }
+            } else {
+                $subParts[] = trim((string) ($r['room'] ?: $catLabel ?: 'Casa'));
+            }
+
+            $descParts = [];
+            if (!empty($r['reference_code'])) {
+                $descParts[] = 'Rif.: ' . $r['reference_code'];
+            }
+            if (!empty($r['vendor_contact'])) {
+                $descParts[] = ($isAdminKind ? 'Fornitore: ' : 'Tecnico: ') . $r['vendor_contact'];
+            }
+            if ($r['estimated_cost'] !== null && (float) $r['estimated_cost'] > 0) {
+                $descParts[] = 'Stima: € ' . number_format((float) $r['estimated_cost'], 2, ',', '.');
+            }
+            if (!empty($r['description'])) {
+                $descParts[] = (string) $r['description'];
+            }
+
             $events[] = [
                 'uid' => 'maintenance:' . $id . ':' . $occId,
                 'id' => $id,
@@ -255,23 +292,24 @@ if ($method === 'GET') {
                 'end_after_count' => $r['end_after_count'] !== null ? (int) $r['end_after_count'] : null,
                 'end_until_date' => $r['end_until_date'] ?: null,
                 'domain' => 'maintenance',
-                'domain_label' => 'Manutenzioni',
-                'task_type' => (string) ($r['category'] ?? 'Manutenzione'),
-                'color' => '#0f766e',
+                'domain_label' => $isAdminKind ? 'Scadenze' : 'Manutenzioni',
+                'item_kind' => $itemKind,
+                'task_type' => $catLabel,
+                'color' => $evColor,
                 'title' => $titleStr,
-                'subtitle' => trim((string) ($r['room'] ?: ($r['category'] ?? 'Casa'))),
+                'subtitle' => implode(' · ', $subParts),
                 'room' => (string) ($r['room'] ?? ''),
                 'date' => (string) $r['occ_date'],
                 'time' => $tTime,
                 'all_day' => $tTime === null,
                 'duration_minutes' => max(15, min(360, $dur)),
                 'time_stats' => $st,
-                'description' => (string) ($r['description'] ?? ''),
+                'description' => implode(' · ', $descParts),
                 'assigned_name' => (string) ($r['assigned_name'] ?? ''),
                 'can_operate' => $canOp,
-                'can_timer' => $canOp,
+                'can_timer' => $canOp && !$isAdminKind,
                 'can_resize' => $canOp,
-                'page_url' => domo_url('index.php?page=maintenance'),
+                'page_url' => domo_url('index.php?page=maintenance' . ($isAdminKind ? '&kind=admin' : '')),
             ];
         }
     }

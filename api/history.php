@@ -24,16 +24,36 @@ if ($method === 'GET') {
     $where = [];
     $params = [];
 
-    // Privacy rigorosa: nessuna voce privata di Cura Persona e mai visibile ad altri utenti (neanche admin)
+    // Privacy rigorosa e coerenza permessi (moduli disattivati + ruolo limited)
     $where[] = '(COALESCE(is_private, 0) = 0 OR owner_user_id = :hist_self_uid)';
     $params[':hist_self_uid'] = (int) $currentUser['id'];
-    if (!domo_can_view('personal_care', $currentUser)) {
-        $where[] = "domain <> 'personal_care'";
+
+    $allDomains = ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'personal_care', 'recipes', 'household_board'];
+    $allowedDomains = [];
+    foreach ($allDomains as $dKey) {
+        if (domo_can_view($dKey, $currentUser)) {
+            $allowedDomains[] = $dKey;
+        }
     }
 
-    if (in_array($domain, ['shopping', 'pantry', 'cleaning', 'maintenance', 'pets', 'garden', 'personal_care', 'recipes'], true)) {
+    if (empty($allowedDomains)) {
+        domo_json_ok(['items' => []]);
+    }
+
+    if ($domain !== '') {
+        if (!in_array($domain, $allowedDomains, true)) {
+            domo_json_ok(['items' => []]);
+        }
         $where[] = 'domain = :domain';
         $params[':domain'] = $domain;
+    } else {
+        $domPh = [];
+        foreach ($allowedDomains as $idx => $dKey) {
+            $k = ':ad_' . $idx;
+            $domPh[] = $k;
+            $params[$k] = $dKey;
+        }
+        $where[] = 'domain IN (' . implode(', ', $domPh) . ')';
     }
     if ($userId > 0) {
         $where[] = 'performed_by = :uid';
@@ -95,8 +115,11 @@ if ($method === 'POST') {
         if ($id <= 0) {
             domo_json_error('ID non valido.', 422);
         }
-        $stmt = $pdo->prepare('DELETE FROM operational_history WHERE id = :id');
-        $stmt->execute([':id' => $id]);
+        $stmt = $pdo->prepare(
+            'DELETE FROM operational_history
+             WHERE id = :id AND (COALESCE(is_private, 0) = 0 OR owner_user_id = :self_uid)'
+        );
+        $stmt->execute([':id' => $id, ':self_uid' => (int) $currentUser['id']]);
         domo_json_ok(['deleted' => true]);
     }
 

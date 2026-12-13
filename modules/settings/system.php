@@ -88,7 +88,7 @@ if (!$isAdmin) {
             </summary>
             <div class="stack-sm" style="margin-top:0.65rem;">
                 <p class="muted" style="font-size:0.82rem;">
-                    Elimina tutti i dati di prodotti, dispensa, spesa, pulizie, manutenzioni, animali, giardino e storico (sia demo sia reali). Mantiene intatti <strong>utenti, permessi, temi e categorie "La Mia Casa"</strong>.
+                    Elimina tutti i dati di prodotti, dispensa, spesa, pulizie, manutenzioni/scadenze, animali, giardino, cura persona, ricette/pasti, bacheca/rubrica e storico (sia demo sia reali). Mantiene intatti <strong>utenti, permessi, temi e categorie "La Mia Casa"</strong>.
                 </p>
                 <div class="toolbar-group">
                     <input type="text" id="wipeConfirmInput" class="input-inline" placeholder="Digita AZZERA per abilitare" style="max-width:220px;">
@@ -198,6 +198,9 @@ if (!$isAdmin) {
     <div class="stack-md">
         <div>
             <strong style="font-size:0.9rem;">Backup completo</strong>
+            <p class="muted" style="font-size:0.8rem;margin:0.2rem 0 0.45rem;">
+                Include tutti i moduli v1.0 (Spesa, Dispensa, Pulizie, Manutenzioni/Scadenze, Animali, Giardino, Cura Persona, Ricettario/Pasti, Bacheca/Rubrica e impostazioni casa). Per sicurezza, chiavi API AI e token/segreti notifiche non vengono mai esportati in chiaro.
+            </p>
             <div class="toolbar-group" style="margin-top:0.45rem;">
                 <a class="btn btn-primary btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=json')) ?>">Scarica Backup JSON completo</a>
                 <a class="btn btn-soft btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=sql')) ?>">Scarica Dump SQL</a>
@@ -210,6 +213,8 @@ if (!$isAdmin) {
                 <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=csv&entity=shopping')) ?>">CSV Lista Spesa</a>
                 <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=csv&entity=products')) ?>">CSV Catalogo Prodotti</a>
                 <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=csv&entity=pantry')) ?>">CSV Dispensa</a>
+                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=csv&entity=maintenance')) ?>">CSV Scadenze &amp; Manutenzioni</a>
+                <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=csv&entity=contacts')) ?>">CSV Rubrica Contatti</a>
                 <a class="btn btn-ghost btn-sm" href="<?= domo_e(domo_url('api/backup.php?format=csv&entity=history')) ?>">CSV Storico Operativo</a>
             </div>
         </div>

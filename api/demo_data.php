@@ -66,10 +66,19 @@ if ($method === 'POST') {
         $removed = 0;
         $pdo->beginTransaction();
         try {
+            foreach (['task_occurrences', 'active_timers', 'recipe_ingredients', 'reusable_checklist_items', 'personal_care_delegations'] as $auxTbl) {
+                try {
+                    $pdo->exec("DELETE FROM {$auxTbl}");
+                } catch (Throwable $e) {
+                }
+            }
             foreach (domo_demo_tables() as $tbl) {
-                $stmt = $pdo->prepare("DELETE FROM {$tbl}");
-                $stmt->execute();
-                $removed += $stmt->rowCount();
+                try {
+                    $stmt = $pdo->prepare("DELETE FROM {$tbl}");
+                    $stmt->execute();
+                    $removed += $stmt->rowCount();
+                } catch (Throwable $e) {
+                }
             }
             $pdo->commit();
         } catch (Throwable $e) {

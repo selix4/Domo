@@ -57,9 +57,9 @@ function domo_assignable_modules(): array
             'page' => 'cleaning',
         ],
         'maintenance' => [
-            'label' => 'Manutenzioni',
+            'label' => 'Manut. & Scadenze',
             'icon' => 'wrench',
-            'description' => 'Scadenze casa, impianti e interventi',
+            'description' => 'Manutenzioni casa, bollo/assicurazione/revisione auto, utenze, contratti e garanzie',
             'page' => 'maintenance',
         ],
         'pets' => [

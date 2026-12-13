@@ -4,19 +4,40 @@ declare(strict_types=1);
 /**
  * Domo - Modulo I: API Backup, Esportazione (JSON, SQL, CSV) e Importazione JSON (con anteprima).
  * Riservato esclusivamente al ruolo 'admin'.
+ *
+ * Sicurezza & Integrita (v1.0):
+ * - Copre tutte le tabelle operative e di configurazione in ordine rispettoso delle FK
+ *   (incluse mappatura reparto->dispensa, personal_care_schedules/delegations, ricette/pasti,
+ *   bacheca/checklist/contatti, campi amministrativi/garanzie e ricorrenze).
+ * - NON esporta mai segreti o API key in chiaro (esclude ai_settings e chiavi private VAPID;
+ *   redige telegram_bot_token, whatsapp_api_key, webpush_subscription e calendar_token).
+ * - Supporta sia MySQL 8 sia SQLite 3, incluse tabelle con chiave primaria non 'id'
+ *   (app_settings.setting_key, user_theme_settings.user_id).
  */
 
 require_once dirname(__DIR__) . '/includes/helpers.php';
 
 $method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
-domo_require_admin(true);
+$currentUser = domo_require_admin(true);
 $pdo = domo_db();
 
-// Ordine tabelle rispettoso delle foreign key
+// Garantisce l'allineamento idempotente di tutte le tabelle/colonne prima di export/import
+domo_ensure_schedule_schema($pdo);
+domo_ensure_lookup_mapping_schema($pdo);
+domo_ensure_timer_schema($pdo);
+domo_ensure_recurrence_schema($pdo);
+domo_ensure_personal_care_schema($pdo);
+domo_ensure_recipes_schema($pdo);
+domo_ensure_household_board_schema($pdo);
+domo_ensure_deadlines_schema($pdo);
+
+// Ordine tabelle rispettoso delle foreign key (esclude deliberatamente ai_settings, login_attempts, active_timers)
 $allTables = [
+    'app_settings',
     'lookup_options',
     'users',
     'user_permissions',
+    'user_theme_settings',
     'notification_settings',
     'notification_logs',
     'products',
@@ -27,8 +48,57 @@ $allTables = [
     'pets',
     'pet_care_schedules',
     'garden_tasks',
+    'personal_care_schedules',
+    'personal_care_delegations',
+    'task_occurrences',
+    'recipes',
+    'recipe_ingredients',
+    'meal_plan_entries',
+    'household_notes',
+    'reusable_checklists',
+    'reusable_checklist_items',
+    'household_contacts',
+    'attachments',
     'operational_history',
 ];
+
+// Chiave primaria per tabella (default 'id')
+$tablePrimaryKey = [
+    'app_settings' => 'setting_key',
+    'user_theme_settings' => 'user_id',
+];
+
+// Campi sensibili da redigere in fase di export (mai esposti in chiaro nei backup)
+$redactedColumnsByTable = [
+    'notification_settings' => ['telegram_bot_token', 'whatsapp_api_key', 'webpush_subscription'],
+    'users' => ['calendar_token'],
+];
+
+// Chiavi segrete di app_settings da escludere totalmente dai backup
+$excludedAppSettingKeys = [
+    'webpush_vapid_private_key',
+];
+
+/**
+ * Verifica se una tabella esiste nel database attivo (SQLite + MySQL).
+ */
+function domo_backup_table_exists(PDO $pdo, string $table): bool
+{
+    try {
+        if (domo_db_driver() === 'sqlite') {
+            $st = $pdo->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = :t LIMIT 1");
+            $st->execute([':t' => $table]);
+            return (bool) $st->fetchColumn();
+        }
+        $st = $pdo->prepare(
+            'SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :t LIMIT 1'
+        );
+        $st->execute([':t' => $table]);
+        return (bool) $st->fetchColumn();
+    } catch (Throwable $e) {
+        return false;
+    }
+}
 
 /**
  * Restituisce le colonne reali della tabella (compatibile SQLite + MySQL).
@@ -39,10 +109,57 @@ function domo_table_columns(PDO $pdo, string $table): array
 {
     if (domo_db_driver() === 'sqlite') {
         $rows = $pdo->query("PRAGMA table_info({$table})")->fetchAll();
-        return array_values(array_map(static fn(array $r): string => (string) $r['name'], $rows));
+        return array_values(array_map(static fn (array $r): string => (string) $r['name'], $rows));
     }
     $rows = $pdo->query("SHOW COLUMNS FROM `{$table}`")->fetchAll();
-    return array_values(array_map(static fn(array $r): string => (string) $r['Field'], $rows));
+    return array_values(array_map(static fn (array $r): string => (string) $r['Field'], $rows));
+}
+
+/**
+ * Legge le righe di una tabella applicando la sanitizzazione dei segreti/token.
+ *
+ * @param array<string, list<string>> $redactedMap
+ * @param list<string> $excludedSettings
+ * @return list<array<string, mixed>>
+ */
+function domo_backup_fetch_sanitized_rows(PDO $pdo, string $table, array $redactedMap, array $excludedSettings): array
+{
+    if (!domo_backup_table_exists($pdo, $table)) {
+        return [];
+    }
+    $rows = $pdo->query("SELECT * FROM `{$table}`")->fetchAll();
+    $out = [];
+    $redactCols = $redactedMap[$table] ?? [];
+
+    foreach ($rows as $row) {
+        if ($table === 'app_settings' && in_array((string) ($row['setting_key'] ?? ''), $excludedSettings, true)) {
+            continue;
+        }
+        foreach ($redactCols as $rc) {
+            if (array_key_exists($rc, $row)) {
+                $row[$rc] = null;
+            }
+        }
+        $out[] = $row;
+    }
+    return $out;
+}
+
+/**
+ * Restituisce mappa [pk_value => true] dei record esistenti nella tabella.
+ *
+ * @return array<string, bool>
+ */
+function domo_backup_existing_keys(PDO $pdo, string $table, string $pkCol): array
+{
+    $vals = $pdo->query("SELECT `{$pkCol}` FROM `{$table}`")->fetchAll(PDO::FETCH_COLUMN);
+    $map = [];
+    foreach ($vals as $v) {
+        if ($v !== null && $v !== '') {
+            $map[(string) $v] = true;
+        }
+    }
+    return $map;
 }
 
 // ----------------------------------------------------------------------------
@@ -58,11 +175,17 @@ if ($method === 'GET') {
             'schema_version' => '1.0',
             'exported_at' => domo_now(),
             'driver' => domo_db_driver(),
+            'secrets_redacted' => true,
             'tables' => [],
         ];
 
         foreach ($allTables as $table) {
-            $payload['tables'][$table] = $pdo->query("SELECT * FROM {$table}")->fetchAll();
+            $payload['tables'][$table] = domo_backup_fetch_sanitized_rows(
+                $pdo,
+                $table,
+                $redactedColumnsByTable,
+                $excludedAppSettingKeys
+            );
         }
 
         header('Content-Type: application/json; charset=utf-8');
@@ -76,7 +199,8 @@ if ($method === 'GET') {
         header("Content-Disposition: attachment; filename=\"domo_dump_{$stamp}.sql\"");
 
         $driver = domo_db_driver();
-        echo "-- Domo SQL Backup ({$driver}) - " . domo_now() . "\n";
+        echo "-- Domo v1.0 SQL Backup ({$driver}) - " . domo_now() . "\n";
+        echo "-- Nota sicurezza: API key AI, chiavi private VAPID e token/segreti notifiche sono esclusi/redatti.\n";
         if ($driver === 'mysql') {
             echo "SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS = 0;\n\n";
         } else {
@@ -84,13 +208,18 @@ if ($method === 'GET') {
         }
 
         foreach ($allTables as $table) {
-            $rows = $pdo->query("SELECT * FROM {$table}")->fetchAll();
+            $rows = domo_backup_fetch_sanitized_rows(
+                $pdo,
+                $table,
+                $redactedColumnsByTable,
+                $excludedAppSettingKeys
+            );
             if (empty($rows)) {
                 continue;
             }
             echo "-- Tabella: {$table} (" . count($rows) . " righe)\n";
             $cols = array_keys($rows[0]);
-            $colSql = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $cols));
+            $colSql = implode(', ', array_map(static fn (string $c): string => "`{$c}`", $cols));
 
             foreach ($rows as $row) {
                 $vals = [];
@@ -113,34 +242,43 @@ if ($method === 'GET') {
 
     if ($format === 'csv') {
         $entity = strtolower(trim((string) ($_GET['entity'] ?? 'shopping')));
-        $queries = [
-            'shopping' => [
-                'filename' => "domo_spesa_{$stamp}.csv",
-                'sql' => 'SELECT id, item_name, category, quantity, unit, priority, status, source_type, notes, created_at, purchased_at FROM shopping_items ORDER BY id DESC',
-            ],
-            'products' => [
-                'filename' => "domo_catalogo_prodotti_{$stamp}.csv",
-                'sql' => 'SELECT id, ean, name, brand, category, is_food, default_unit, default_min_threshold, default_location, lookup_source, notes FROM products ORDER BY name ASC',
-            ],
-            'pantry' => [
-                'filename' => "domo_dispensa_{$stamp}.csv",
-                'sql' => 'SELECT id, custom_name, location, quantity, unit, min_threshold, auto_reorder, expiry_date, opened_at, notes FROM pantry_items ORDER BY location ASC, custom_name ASC',
-            ],
-            'history' => [
-                'filename' => "domo_storico_operativo_{$stamp}.csv",
-                'sql' => 'SELECT id, performed_at, domain, action_type, title, details, performed_by_name FROM operational_history ORDER BY performed_at DESC',
-            ],
-        ];
+        $uid = (int) ($currentUser['id'] ?? 0);
 
-        if (!isset($queries[$entity])) {
+        $rows = [];
+        $filename = '';
+
+        if ($entity === 'shopping') {
+            $filename = "domo_spesa_{$stamp}.csv";
+            $rows = $pdo->query('SELECT id, item_name, category, quantity, unit, priority, status, source_type, notes, created_at, purchased_at FROM shopping_items ORDER BY id DESC')->fetchAll();
+        } elseif ($entity === 'products') {
+            $filename = "domo_catalogo_prodotti_{$stamp}.csv";
+            $rows = $pdo->query('SELECT id, ean, name, brand, category, is_food, default_unit, default_min_threshold, default_location, lookup_source, notes FROM products ORDER BY name ASC')->fetchAll();
+        } elseif ($entity === 'pantry') {
+            $filename = "domo_dispensa_{$stamp}.csv";
+            $rows = $pdo->query('SELECT id, custom_name, location, quantity, unit, min_threshold, auto_reorder, expiry_date, opened_at, notes FROM pantry_items ORDER BY location ASC, custom_name ASC')->fetchAll();
+        } elseif ($entity === 'history') {
+            $filename = "domo_storico_operativo_{$stamp}.csv";
+            // Rispetta rigorosamente la privacy Cura Persona anche nell'export CSV
+            $st = $pdo->prepare(
+                'SELECT id, performed_at, domain, action_type, title, details, duration_minutes, performed_by_name
+                 FROM operational_history
+                 WHERE (COALESCE(is_private, 0) = 0 OR owner_user_id = :uid)
+                 ORDER BY performed_at DESC'
+            );
+            $st->execute([':uid' => $uid]);
+            $rows = $st->fetchAll();
+        } elseif ($entity === 'maintenance') {
+            $filename = "domo_scadenze_manutenzioni_{$stamp}.csv";
+            $rows = $pdo->query('SELECT id, item_kind, title, category, room, reference_code, vendor_contact, estimated_cost, due_date, due_time, remind_days_before, status, description FROM maintenance_items ORDER BY due_date ASC')->fetchAll();
+        } elseif ($entity === 'contacts') {
+            $filename = "domo_rubrica_contatti_{$stamp}.csv";
+            $rows = $pdo->query('SELECT id, name, role_category, phone, phone_alt, email, address, hours_or_notes, is_emergency FROM household_contacts WHERE is_active = 1 ORDER BY is_emergency DESC, name ASC')->fetchAll();
+        } else {
             domo_json_error('Entita CSV non supportata.', 422);
         }
 
-        $cfg = $queries[$entity];
-        $rows = $pdo->query($cfg['sql'])->fetchAll();
-
         header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="' . $cfg['filename'] . '"');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
 
         $out = fopen('php://output', 'wb');
         // BOM UTF-8 per apertura corretta in Excel italiano
@@ -185,18 +323,24 @@ if ($method === 'POST') {
             if (!isset($tablesData[$table]) || !is_array($tablesData[$table])) {
                 continue;
             }
+            if (!domo_backup_table_exists($pdo, $table)) {
+                continue;
+            }
             $rows = $tablesData[$table];
-            $existingIds = array_flip(
-                array_map('intval', $pdo->query("SELECT id FROM {$table}")->fetchAll(PDO::FETCH_COLUMN))
-            );
+            $pkCol = $tablePrimaryKey[$table] ?? 'id';
+            $existingKeys = domo_backup_existing_keys($pdo, $table, $pkCol);
+
             $newCount = 0;
             $existingCount = 0;
             foreach ($rows as $r) {
                 if (!is_array($r)) {
                     continue;
                 }
-                $rid = isset($r['id']) ? (int) $r['id'] : 0;
-                if ($rid > 0 && isset($existingIds[$rid])) {
+                if ($table === 'app_settings' && in_array((string) ($r['setting_key'] ?? ''), $excludedAppSettingKeys, true)) {
+                    continue;
+                }
+                $pkVal = isset($r[$pkCol]) ? (string) $r[$pkCol] : '';
+                if ($pkVal !== '' && isset($existingKeys[$pkVal])) {
                     $existingCount++;
                 } else {
                     $newCount++;
@@ -204,16 +348,17 @@ if ($method === 'POST') {
             }
             $summary[] = [
                 'table' => $table,
-                'total' => count($rows),
+                'total' => $newCount + $existingCount,
                 'new_records' => $newCount,
                 'existing_records' => $existingCount,
             ];
-            $totalRows += count($rows);
+            $totalRows += ($newCount + $existingCount);
         }
 
         domo_json_ok([
             'meta' => [
                 'app' => (string) ($backupPayload['app'] ?? 'Domo'),
+                'schema_version' => (string) ($backupPayload['schema_version'] ?? '1.0'),
                 'exported_at' => (string) ($backupPayload['exported_at'] ?? 'n.d.'),
                 'driver' => (string) ($backupPayload['driver'] ?? 'n.d.'),
             ],
@@ -235,6 +380,7 @@ if ($method === 'POST') {
         $skipped = 0;
 
         try {
+            // PRAGMA foreign_keys va eseguito FUORI da una transazione attiva su SQLite
             if ($driver === 'mysql') {
                 $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
             } else {
@@ -247,19 +393,26 @@ if ($method === 'POST') {
                 if (!isset($tablesData[$table]) || !is_array($tablesData[$table]) || empty($tablesData[$table])) {
                     continue;
                 }
+                if (!domo_backup_table_exists($pdo, $table)) {
+                    continue;
+                }
 
+                $pkCol = $tablePrimaryKey[$table] ?? 'id';
                 $validCols = domo_table_columns($pdo, $table);
                 $validColSet = array_flip($validCols);
-                $existingIds = array_flip(
-                    array_map('intval', $pdo->query("SELECT id FROM {$table}")->fetchAll(PDO::FETCH_COLUMN))
-                );
+                $existingKeys = domo_backup_existing_keys($pdo, $table, $pkCol);
+                $redactCols = $redactedColumnsByTable[$table] ?? [];
 
                 foreach ($tablesData[$table] as $row) {
                     if (!is_array($row)) {
                         continue;
                     }
+                    if ($table === 'app_settings' && in_array((string) ($row['setting_key'] ?? ''), $excludedAppSettingKeys, true)) {
+                        $skipped++;
+                        continue;
+                    }
 
-                    // Filtra solo colonne valide presenti nello schema
+                    // Filtra solo colonne valide presenti nello schema reale
                     $filtered = [];
                     foreach ($row as $k => $v) {
                         if (isset($validColSet[$k])) {
@@ -270,8 +423,9 @@ if ($method === 'POST') {
                         continue;
                     }
 
-                    $rid = isset($filtered['id']) ? (int) $filtered['id'] : 0;
-                    $exists = $rid > 0 && isset($existingIds[$rid]);
+                    $pkRaw = $filtered[$pkCol] ?? null;
+                    $pkKey = ($pkRaw !== null && $pkRaw !== '') ? (string) $pkRaw : '';
+                    $exists = ($pkKey !== '' && isset($existingKeys[$pkKey]));
 
                     if ($exists && $mode === 'insert_only') {
                         $skipped++;
@@ -280,26 +434,34 @@ if ($method === 'POST') {
 
                     if ($exists && $mode === 'upsert') {
                         $setParts = [];
-                        $params = [':_pk_id' => $rid];
+                        $params = [':_pk_val' => $pkRaw];
                         foreach ($filtered as $col => $val) {
-                            if ($col === 'id') {
+                            if ($col === $pkCol) {
+                                continue;
+                            }
+                            // Su upsert, non sovrascrivere segreti/token locali con NULL provenienti da backup redatti
+                            if (in_array($col, $redactCols, true) && ($val === null || $val === '')) {
                                 continue;
                             }
                             $setParts[] = "`{$col}` = :c_{$col}";
                             $params[":c_{$col}"] = $val;
                         }
                         if (!empty($setParts)) {
-                            $upd = $pdo->prepare("UPDATE `{$table}` SET " . implode(', ', $setParts) . ' WHERE id = :_pk_id');
+                            $upd = $pdo->prepare("UPDATE `{$table}` SET " . implode(', ', $setParts) . " WHERE `{$pkCol}` = :_pk_val");
                             $upd->execute($params);
                             $updated++;
                         }
                         continue;
                     }
 
-                    // Inserimento nuovo record
+                    // Genera nuovo calendar_token casuale se si importa un nuovo utente con token redatto
+                    if ($table === 'users' && isset($validColSet['calendar_token']) && empty($filtered['calendar_token'])) {
+                        $filtered['calendar_token'] = bin2hex(random_bytes(32));
+                    }
+
                     $cols = array_keys($filtered);
-                    $colList = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $cols));
-                    $placeholders = implode(', ', array_map(static fn(string $c): string => ":c_{$c}", $cols));
+                    $colList = implode(', ', array_map(static fn (string $c): string => "`{$c}`", $cols));
+                    $placeholders = implode(', ', array_map(static fn (string $c): string => ":c_{$c}", $cols));
                     $params = [];
                     foreach ($filtered as $col => $val) {
                         $params[":c_{$col}"] = $val;
@@ -309,6 +471,9 @@ if ($method === 'POST') {
                         $ins = $pdo->prepare("INSERT INTO `{$table}` ({$colList}) VALUES ({$placeholders})");
                         $ins->execute($params);
                         $inserted++;
+                        if ($pkKey !== '') {
+                            $existingKeys[$pkKey] = true;
+                        }
                     } catch (PDOException $ex) {
                         // Salta eventuali collisioni di chiavi univoche (es. username/EAN duplicati)
                         $skipped++;

@@ -28,6 +28,12 @@ function domo_demo_tables(): array
         'cleaning_tasks',
         'maintenance_items',
         'garden_tasks',
+        'personal_care_schedules',
+        'meal_plan_entries',
+        'recipes',
+        'household_notes',
+        'reusable_checklists',
+        'household_contacts',
         'operational_history',
         'products',
     ];
@@ -75,6 +81,18 @@ function domo_demo_stats(PDO $pdo, ?string $driver = null): array
  */
 function domo_demo_remove(PDO $pdo, ?string $driver = null): array
 {
+    if (function_exists('domo_ensure_personal_care_schema')) {
+        domo_ensure_personal_care_schema($pdo);
+    }
+    if (function_exists('domo_ensure_recipes_schema')) {
+        domo_ensure_recipes_schema($pdo);
+    }
+    if (function_exists('domo_ensure_household_board_schema')) {
+        domo_ensure_household_board_schema($pdo);
+    }
+    if (function_exists('domo_ensure_deadlines_schema')) {
+        domo_ensure_deadlines_schema($pdo);
+    }
     if (function_exists('domo_ensure_is_demo_columns')) {
         domo_ensure_is_demo_columns($pdo, $driver);
     }
@@ -87,12 +105,25 @@ function domo_demo_remove(PDO $pdo, ?string $driver = null): array
     }
 
     try {
+        // Rimuove prima eventuali figlie senza cascade esplicito o occorrenze collegate a serie demo
+        try {
+            $pdo->exec("DELETE FROM recipe_ingredients WHERE recipe_id IN (SELECT id FROM recipes WHERE is_demo = 1)");
+            $pdo->exec("DELETE FROM reusable_checklist_items WHERE checklist_id IN (SELECT id FROM reusable_checklists WHERE is_demo = 1)");
+            $pdo->exec("DELETE FROM task_occurrences WHERE (domain = 'cleaning' AND series_id IN (SELECT id FROM cleaning_tasks WHERE is_demo = 1)) OR (domain = 'maintenance' AND series_id IN (SELECT id FROM maintenance_items WHERE is_demo = 1)) OR (domain = 'garden' AND series_id IN (SELECT id FROM garden_tasks WHERE is_demo = 1)) OR (domain = 'personal_care' AND series_id IN (SELECT id FROM personal_care_schedules WHERE is_demo = 1))");
+        } catch (Throwable $e) {
+            // Ignora se tabella opzionale non ancora presente
+        }
+
         foreach (domo_demo_tables() as $tbl) {
-            $stmt = $pdo->prepare("DELETE FROM {$tbl} WHERE is_demo = 1");
-            $stmt->execute();
-            $cnt = $stmt->rowCount();
-            $byTable[$tbl] = $cnt;
-            $removed += $cnt;
+            try {
+                $stmt = $pdo->prepare("DELETE FROM {$tbl} WHERE is_demo = 1");
+                $stmt->execute();
+                $cnt = $stmt->rowCount();
+                $byTable[$tbl] = $cnt;
+                $removed += $cnt;
+            } catch (Throwable $e) {
+                $byTable[$tbl] = 0;
+            }
         }
         if (!$inTx) {
             $pdo->commit();
@@ -118,6 +149,27 @@ function domo_demo_remove(PDO $pdo, ?string $driver = null): array
  */
 function domo_demo_load(PDO $pdo, ?int $actorUserId = null, string $actorName = 'Famiglia Demo', ?string $driver = null): array
 {
+    if (function_exists('domo_ensure_schedule_schema')) {
+        domo_ensure_schedule_schema($pdo);
+    }
+    if (function_exists('domo_ensure_lookup_mapping_schema')) {
+        domo_ensure_lookup_mapping_schema($pdo);
+    }
+    if (function_exists('domo_ensure_recurrence_schema')) {
+        domo_ensure_recurrence_schema($pdo);
+    }
+    if (function_exists('domo_ensure_personal_care_schema')) {
+        domo_ensure_personal_care_schema($pdo);
+    }
+    if (function_exists('domo_ensure_recipes_schema')) {
+        domo_ensure_recipes_schema($pdo);
+    }
+    if (function_exists('domo_ensure_household_board_schema')) {
+        domo_ensure_household_board_schema($pdo);
+    }
+    if (function_exists('domo_ensure_deadlines_schema')) {
+        domo_ensure_deadlines_schema($pdo);
+    }
     if (function_exists('domo_ensure_is_demo_columns')) {
         domo_ensure_is_demo_columns($pdo, $driver);
     }
@@ -300,40 +352,44 @@ function domo_demo_load(PDO $pdo, ?int $actorUserId = null, string $actorName = 
         }
         $summary['cleaning_tasks'] = count($cleanDef);
 
-        // 5. MANUTENZIONI CASA (5 interventi: 4 in programma + 1 completato)
+        // 5. MANUTENZIONI CASA & SCADENZE AMMINISTRATIVE / VEICOLI / GARANZIE (7 voci)
         $maintDef = [
-            ['Revisione annuale caldaia e controllo fumi', 'Impianti e Caldaia', 'Lavanderia / Ripostiglio', $day(12), 14, 1, 'months', 12, 'pending', 'Termoidraulica Rossi · 02 123456', 110.00, 'Prenotare tecnico autorizzato'],
-            ['Pulizia e sanificazione filtri condizionatori', 'Climatizzazione', 'Soggiorno', $day(25), 14, 1, 'months', 6, 'pending', 'Fai da te', 15.00, 'Spray igienizzante split'],
-            ['Pulizia filtro lavatrice e ciclo anticalcare', 'Elettrodomestici', 'Lavanderia / Ripostiglio', $day(3), 5, 1, 'months', 3, 'pending', 'Fai da te', 5.00, 'Ciclo a vuoto 60 gradi'],
-            ['Verifica batterie rilevatore fumo e gas', 'Sicurezza', 'Cucina', $day(45), 15, 1, 'months', 6, 'pending', 'Fai da te', 8.00, 'Test acustico pulsante verifica'],
-            ['Controllo bracci e tessuto tenda da sole', 'Esterno', 'Balcone / Terrazzo', $day(-20), 14, 1, 'years', 1, 'completed', 'Tendaggi Bianchi', 0.00, 'Controllata e lubrificata con successo'],
+            ['Revisione annuale caldaia e controllo fumi', 'Impianti e Caldaia', 'technical', 'Lavanderia / Ripostiglio', $day(12), 14, 1, 'months', 12, 'pending', 'Termoidraulica Rossi · 02 123456', 'CALD-2021-884', 110.00, 'Prenotare tecnico autorizzato'],
+            ['Pulizia e sanificazione filtri condizionatori', 'Filtri e Elettrodomestici', 'technical', 'Soggiorno', $day(25), 14, 1, 'months', 6, 'pending', 'Fai da te', null, 15.00, 'Spray igienizzante split'],
+            ['Pulizia filtro lavatrice e ciclo anticalcare', 'Filtri e Elettrodomestici', 'technical', 'Lavanderia / Ripostiglio', $day(3), 5, 1, 'months', 3, 'pending', 'Fai da te', null, 5.00, 'Ciclo a vuoto 60 gradi'],
+            ['Assicurazione RCA Auto Famiglia', 'Bollo / Assicurazione / Revisione auto', 'admin', null, $day(18), 30, 1, 'years', 1, 'pending', 'Assicurazioni Verdi', 'Targa AB123CD · Pol. 99421', 420.00, 'Verificare preventivo rinnovo e allegare certificato'],
+            ['Scadenza Garanzia Lavatrice (24 mesi)', 'Garanzie elettrodomestici', 'admin', 'Lavanderia / Ripostiglio', $day(22), 30, 0, 'none', 0, 'pending', 'ElettroStore Milano', 'Matricola WAU28T · Scontrino #412', 0.00, 'Controllare funzionamento prima della fine garanzia'],
+            ['Verifica batterie rilevatore fumo e gas', 'Interventi Casa', 'technical', 'Cucina', $day(45), 15, 1, 'months', 6, 'pending', 'Fai da te', null, 8.00, 'Test acustico pulsante verifica'],
+            ['Controllo bracci e tessuto tenda da sole', 'Interventi Casa', 'technical', 'Balcone / Terrazzo', $day(-20), 14, 1, 'years', 1, 'completed', 'Tendaggi Bianchi', null, 0.00, 'Controllata e lubrificata con successo'],
         ];
 
         $insMaint = $pdo->prepare(
             'INSERT INTO maintenance_items
-                (title, category, room, description, due_date, remind_days_before, is_recurring,
-                 recurrence_unit, recurrence_value, status, assigned_user_id, vendor_contact,
+                (title, category, item_kind, room, description, due_date, remind_days_before, is_recurring,
+                 recurrence_unit, recurrence_value, status, assigned_user_id, vendor_contact, reference_code,
                  estimated_cost, last_completed_at, last_completed_by, is_demo, created_by, created_at, updated_at)
              VALUES
-                (:title, :cat, :room, :desc, :due, :rem, :rec, :runit, :rval, :st, :uid1, :vend,
+                (:title, :cat, :kind, :room, :desc, :due, :rem, :rec, :runit, :rval, :st, :uid1, :vend, :ref,
                  :cost, :lc, :lcb, 1, :uid2, :c, :u)'
         );
         foreach ($maintDef as $mt) {
-            $isDone = $mt[8] === 'completed';
+            $isDone = $mt[9] === 'completed';
             $insMaint->execute([
                 ':title' => $mt[0],
                 ':cat' => $mt[1],
-                ':room' => $mt[2],
-                ':desc' => $mt[11],
-                ':due' => $mt[3],
-                ':rem' => $mt[4],
-                ':rec' => $mt[5],
-                ':runit' => $mt[6],
-                ':rval' => $mt[7],
-                ':st' => $mt[8],
+                ':kind' => $mt[2],
+                ':room' => $mt[3],
+                ':desc' => $mt[13],
+                ':due' => $mt[4],
+                ':rem' => $mt[5],
+                ':rec' => $mt[6],
+                ':runit' => $mt[7],
+                ':rval' => $mt[8],
+                ':st' => $mt[9],
                 ':uid1' => $actorUserId,
-                ':vend' => $mt[9],
-                ':cost' => $mt[10],
+                ':vend' => $mt[10],
+                ':ref' => $mt[11],
+                ':cost' => $mt[12],
                 ':lc' => $isDone ? $dt(-20, '11:30:00') : null,
                 ':lcb' => $isDone ? $actorUserId : null,
                 ':uid2' => $actorUserId,
@@ -479,8 +535,203 @@ function domo_demo_load(PDO $pdo, ?int $actorUserId = null, string $actorName = 
         }
         $summary['operational_history'] = count($histDef);
 
+        // 10. CURA DELLA PERSONA (2 promemoria demo per l'utente attivo: 1 privato + 1 condiviso)
+        if ($actorUserId !== null && $actorUserId > 0) {
+            $insPc = $pdo->prepare(
+                'INSERT INTO personal_care_schedules
+                    (owner_user_id, care_type, title, dosage_or_notes, doctor_or_location, is_private,
+                     is_recurring, recurrence_unit, recurrence_value, next_due_at, due_time,
+                     remind_days_before, is_active, is_demo, created_by, created_at, updated_at)
+                 VALUES
+                    (:own, :ct, :title, :notes, :doc, :priv, :rec, :ru, :rv, :due, :tm, :rem, 1, 1, :cb, :ca, :ua)'
+            );
+            $pcDef = [
+                ['Integratori', 'Vitamina D3 (mattina)', '1 capsula a colazione', null, 1, 1, 'days', 1, $dt(0, '08:30:00'), '08:30', 0],
+                ['Dentista / Prevenzione', 'Igiene dentale semestrale', 'Portare tessera sanitaria', 'Studio Dentistico Centro', 0, 1, 'months', 6, $dt(14, '17:00:00'), '17:00', 7],
+            ];
+            foreach ($pcDef as $pc) {
+                $insPc->execute([
+                    ':own' => $actorUserId,
+                    ':ct' => $pc[0],
+                    ':title' => $pc[1],
+                    ':notes' => $pc[2],
+                    ':doc' => $pc[3],
+                    ':priv' => $pc[4],
+                    ':rec' => $pc[5],
+                    ':ru' => $pc[6],
+                    ':rv' => $pc[7],
+                    ':due' => $pc[8],
+                    ':tm' => $pc[9],
+                    ':rem' => $pc[10],
+                    ':cb' => $actorUserId,
+                    ':ca' => $now,
+                    ':ua' => $now,
+                ]);
+            }
+            $summary['personal_care_schedules'] = count($pcDef);
+        }
+
+        // 11. RICETTARIO & PIANIFICATORE PASTI (2 ricette collegate alla dispensa + pasti di oggi)
+        $insRec = $pdo->prepare(
+            'INSERT INTO recipes
+                (title, category, servings, prep_minutes, instructions, source_type, is_favorite, is_demo, created_by, created_at, updated_at)
+             VALUES
+                (:t, :cat, :srv, :pm, :inst, \'manual\', :fav, 1, :cb, :ca, :ua)'
+        );
+        $insIng = $pdo->prepare(
+            'INSERT INTO recipe_ingredients
+                (recipe_id, ingredient_name, quantity, unit, product_id, pantry_item_id, is_optional, sort_order)
+             VALUES
+                (:rid, :nm, :qty, :unit, :pid, :pan, :opt, :so)'
+        );
+        $insRec->execute([
+            ':t' => 'Penne al Pomodoro e Mozzarella Filante',
+            ':cat' => 'Primo',
+            ':srv' => 4,
+            ':pm' => 25,
+            ':inst' => "1. Cuoci la pasta al dente in acqua salata.\n2. Scalda la passata con un filo di olio EVO e basilico.\n3. Scola la pasta, manteca con la passata e aggiungi la mozzarella a cubetti.",
+            ':fav' => 1,
+            ':cb' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $rec1Id = (int) $pdo->lastInsertId();
+        $insIng->execute([':rid' => $rec1Id, ':nm' => 'Penne Rigate n. 73', ':qty' => 1, ':unit' => 'conf', ':pid' => $prodIds[2] ?? null, ':pan' => $pantryIds[4] ?? null, ':opt' => 0, ':so' => 10]);
+        $insIng->execute([':rid' => $rec1Id, ':nm' => 'Passata di Pomodoro Classica', ':qty' => 1, ':unit' => 'bott', ':pid' => $prodIds[3] ?? null, ':pan' => $pantryIds[3] ?? null, ':opt' => 0, ':so' => 20]);
+        $insIng->execute([':rid' => $rec1Id, ':nm' => 'Mozzarella di Bufala Campana', ':qty' => 1, ':unit' => 'conf', ':pid' => $prodIds[1] ?? null, ':pan' => $pantryIds[1] ?? null, ':opt' => 0, ':so' => 30]);
+        $insIng->execute([':rid' => $rec1Id, ':nm' => 'Basilico fresco', ':qty' => 1, ':unit' => 'mazzetto', ':pid' => null, ':pan' => null, ':opt' => 1, ':so' => 40]);
+
+        $insRec->execute([
+            ':t' => 'Frittata Soffice di Uova Bio',
+            ':cat' => 'Secondo',
+            ':srv' => 2,
+            ':pm' => 15,
+            ':inst' => "1. Sbatti le uova con un cucchiaio di latte e un pizzico di sale.\n2. Cuoci in padella antiaderente con olio EVO 4 minuti per lato.",
+            ':fav' => 0,
+            ':cb' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $rec2Id = (int) $pdo->lastInsertId();
+        $insIng->execute([':rid' => $rec2Id, ':nm' => 'Uova Biologiche (6 pz)', ':qty' => 1, ':unit' => 'conf', ':pid' => $prodIds[5] ?? null, ':pan' => $pantryIds[2] ?? null, ':opt' => 0, ':so' => 10]);
+        $insIng->execute([':rid' => $rec2Id, ':nm' => 'Olio Extra Vergine di Oliva', ':qty' => 0.1, ':unit' => 'bott', ':pid' => $prodIds[4] ?? null, ':pan' => $pantryIds[5] ?? null, ':opt' => 0, ':so' => 20]);
+        $summary['recipes'] = 2;
+
+        $insMp = $pdo->prepare(
+            'INSERT INTO meal_plan_entries
+                (plan_date, meal_slot, recipe_id, custom_title, servings, status, is_demo, created_by, created_at, updated_at)
+             VALUES
+                (:pd, :sl, :rid, :ct, :srv, \'planned\', 1, :cb, :ca, :ua)'
+        );
+        $insMp->execute([':pd' => $day(0), ':sl' => 'lunch', ':rid' => $rec1Id, ':ct' => null, ':srv' => 4, ':cb' => $actorUserId, ':ca' => $now, ':ua' => $now]);
+        $insMp->execute([':pd' => $day(0), ':sl' => 'dinner', ':rid' => $rec2Id, ':ct' => null, ':srv' => 2, ':cb' => $actorUserId, ':ca' => $now, ':ua' => $now]);
+        $summary['meal_plan_entries'] = 2;
+
+        // 12. BACHECA FAMIGLIA, CHECKLIST RIUTILIZZABILE E RUBRICA CONTATTI
+        $insNote = $pdo->prepare(
+            'INSERT INTO household_notes
+                (title, content, tag, color, expires_at, is_pinned, is_archived, is_demo, created_by, updated_by, created_at, updated_at)
+             VALUES
+                (:t, :c, :tag, :col, :exp, :pin, 0, 1, :cb, :ub, :ca, :ua)'
+        );
+        $insNote->execute([
+            ':t' => 'Wi-Fi Ospiti Casa',
+            ':c' => "Rete: Casa_Ospiti_5G\nPassword: BenvenutiInDomo2026",
+            ':tag' => 'Wi-Fi',
+            ':col' => '#0284c7',
+            ':exp' => null,
+            ':pin' => 1,
+            ':cb' => $actorUserId,
+            ':ub' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $insNote->execute([
+            ':t' => 'Ritiro pacco corriere dal portiere',
+            ':c' => 'Consegna croccantini Luna prevista entro le 18:00.',
+            ':tag' => 'Pacchi',
+            ':col' => '#f59e0b',
+            ':exp' => $day(3),
+            ':pin' => 1,
+            ':cb' => $actorUserId,
+            ':ub' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $summary['household_notes'] = 2;
+
+        $insCl = $pdo->prepare(
+            'INSERT INTO reusable_checklists
+                (title, category, icon, description, sort_order, is_active, is_demo, created_by, created_at, updated_at)
+             VALUES
+                (:t, :cat, :ic, :d, 10, 1, 1, :cb, :ca, :ua)'
+        );
+        $insCl->execute([
+            ':t' => 'Partenza weekend / Valigia',
+            ':cat' => 'Viaggi',
+            ':ic' => '🧳',
+            ':d' => 'Checklist rapida prima di partire per 2-3 giorni',
+            ':cb' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $clDemoId = (int) $pdo->lastInsertId();
+        $insClIt = $pdo->prepare('INSERT INTO reusable_checklist_items (checklist_id, label, is_checked, sort_order) VALUES (:cid, :lbl, :chk, :so)');
+        $clDemoItems = [
+            ['Documenti, patente e tessera sanitaria', 1, 10],
+            ['Caricabatterie smartphone e powerbank', 1, 20],
+            ['Chiudere finestre e tapparelle', 0, 30],
+            ['Svuotare spazzatura e frigo da cibi in scadenza', 0, 40],
+        ];
+        foreach ($clDemoItems as $ci) {
+            $insClIt->execute([':cid' => $clDemoId, ':lbl' => $ci[0], ':chk' => $ci[1], ':so' => $ci[2]]);
+        }
+        $summary['reusable_checklists'] = 1;
+
+        $insCt = $pdo->prepare(
+            'INSERT INTO household_contacts
+                (name, role_category, phone, phone_alt, email, address, hours_or_notes, is_emergency, is_active, is_demo, created_by, created_at, updated_at)
+             VALUES
+                (:nm, :rc, :p1, :p2, :em, :addr, :hn, :emg, 1, 1, :cb, :ca, :ua)'
+        );
+        $insCt->execute([
+            ':nm' => 'Clinica Veterinaria San Marco H24',
+            ':rc' => 'Clinica veterinaria H24',
+            ':p1' => '+39 02 9876543',
+            ':p2' => '+39 333 1122334',
+            ':em' => 'urgenze@vet-sanmarco.example',
+            ':addr' => 'Via San Marco 18',
+            ':hn' => 'Pronto soccorso H24 · Dr. Verdi (Luna e Milo)',
+            ':emg' => 1,
+            ':cb' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $insCt->execute([
+            ':nm' => 'Termoidraulica Rossi',
+            ':rc' => 'Caldaista',
+            ':p1' => '+39 02 123456',
+            ':p2' => null,
+            ':em' => 'assistenza@rossicaldaie.example',
+            ':addr' => null,
+            ':hn' => 'Lun-Ven 08:30-18:00 · Codice impianto CALD-2021-884',
+            ':emg' => 0,
+            ':cb' => $actorUserId,
+            ':ca' => $now,
+            ':ua' => $now,
+        ]);
+        $summary['household_contacts'] = 2;
+
         if (!$inTx) {
             $pdo->commit();
+        }
+
+        // Materializza le occorrenze future nel Calendario per i dati demo appena caricati
+        if (function_exists('domo_recurrence_ensure_window')) {
+            try {
+                domo_recurrence_ensure_window($pdo, ['cleaning', 'maintenance', 'garden', 'personal_care'], $day(90), 90);
+            } catch (Throwable $e) {
+            }
         }
     } catch (Throwable $e) {
         if (!$inTx && $pdo->inTransaction()) {

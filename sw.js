@@ -1,6 +1,6 @@
-/* Domo - Service Worker PWA v34 (Modulo Bacheca Famiglia, Checklist e Rubrica) */
-const DOMO_STATIC_CACHE = 'domo-static-v34';
-const DOMO_DATA_CACHE = 'domo-data-v34';
+/* Domo - Service Worker PWA v36 (Release v1.0 — Consolidamento e Allineamento Moduli) */
+const DOMO_STATIC_CACHE = 'domo-static-v36';
+const DOMO_DATA_CACHE = 'domo-data-v36';
 const DOMO_PUSH_META_CACHE = 'domo-push-meta-v1';
 const DOMO_PUSH_META_KEY = './__domo_push_meta__';
 
@@ -8,6 +8,7 @@ const STATIC_ASSETS = [
     './assets/css/app.css',
     './assets/css/calendar-view.css',
     './assets/js/app.js',
+    './assets/js/ai-helper.js',
     './assets/js/calendar-view.js',
     './assets/js/timers.js',
     './assets/js/avatars.js',

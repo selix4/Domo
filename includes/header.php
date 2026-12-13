@@ -204,7 +204,7 @@ if (!empty($activeThemeMeta['has_layout_override'])) {
                 ?>
                 <h1 class="topbar-title">
                     <?php if (isset($modBadgeIcons[$currentPage])): ?>
-                        <span class="topbar-mod-badge mod-<?= domo_e($currentPage) ?>" aria-hidden="true"><?= domo_icon($modBadgeIcons[$currentPage]) ?></span>
+                        <span class="topbar-mod-badge mod-<?= domo_e(str_replace('_', '-', $currentPage)) ?>" aria-hidden="true"><?= domo_icon($modBadgeIcons[$currentPage]) ?></span>
                     <?php endif; ?>
                     <span class="topbar-title-text"><?= domo_e($pageTitle) ?></span>
                 </h1>

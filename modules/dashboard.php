@@ -176,36 +176,65 @@ if ($canCleaning) {
     }
 }
 
-// 4. Manutenzioni Casa (oggi e arretrate)
+// 4. Manutenzioni Casa & Scadenze Amministrative, Veicoli e Garanzie
+//    - Scadenze di oggi/arretrate -> Attivita di Oggi
+//    - Scadenze future dentro la finestra di preavviso (remind_days_before) -> card "Scadenze in Avvicinamento"
+$upcomingDeadlines = [];
 if ($canMaintenance) {
+    domo_ensure_deadlines_schema($pdo);
+    $horizonMaint = date('Y-m-d', strtotime('+365 days'));
+    $todayTsDash = strtotime($today) ?: time();
     $stmtMaint = $pdo->prepare(
-        "SELECT id, title, category, room, due_date, due_time
+        "SELECT id, title, category, item_kind, room, reference_code, vendor_contact, estimated_cost,
+                due_date, due_time, remind_days_before, is_recurring
          FROM maintenance_items
-         WHERE status = 'pending' AND due_date <= :limit_date
+         WHERE status = 'pending' AND due_date <= :horizon
          ORDER BY due_date ASC, CASE WHEN due_time IS NULL OR due_time = '' THEN 1 ELSE 0 END ASC, due_time ASC"
     );
-    $stmtMaint->execute([':limit_date' => $today]);
+    $stmtMaint->execute([':horizon' => $horizonMaint]);
     foreach ($stmtMaint->fetchAll() as $row) {
         $tid = (int) $row['id'];
         $due = (string) $row['due_date'];
         $tTime = domo_normalize_time($row['due_time'] !== null ? (string) $row['due_time'] : null);
+        $kind = domo_normalize_deadline_kind((string) ($row['item_kind'] ?? ''), (string) ($row['category'] ?? ''));
+        $isAdminKind = ($kind === 'admin');
+        $remind = max(0, (int) ($row['remind_days_before'] ?? 14));
+        $daysLeft = (int) round(((strtotime($due) ?: $todayTsDash) - $todayTsDash) / 86400);
         $cat = trim((string) ($row['room'] ?: $row['category'] ?: 'Manutenzioni'));
+        $maintHref = domo_url('index.php?page=maintenance' . ($isAdminKind ? '&kind=admin' : ''));
 
-        $todayTasks[] = [
-            'task_id' => $tid,
-            'domain_key' => 'maintenance',
-            'domain' => 'Manutenzioni',
-            'category_badge' => $cat,
-            'title' => (string) $row['title'],
-            'date' => $due,
-            'is_overdue' => $due < $today,
-            'time' => $tTime,
-            'can_operate' => $canOpMaint,
-            'can_timer' => $canOpMaint,
-            'href' => domo_url('index.php?page=maintenance'),
-        ];
-        $addCalPreview($due, 'maintenance', 'Manutenzioni', (string) $row['title'], domo_url('index.php?page=maintenance'), $tTime);
+        if ($due <= $today) {
+            $todayTasks[] = [
+                'task_id' => $tid,
+                'domain_key' => 'maintenance',
+                'domain' => $isAdminKind ? 'Scadenze' : 'Manutenzioni',
+                'category_badge' => $isAdminKind ? (string) ($row['category'] ?: 'Scadenze') : $cat,
+                'title' => (string) $row['title'] . (!empty($row['reference_code']) ? ' (' . $row['reference_code'] . ')' : ''),
+                'date' => $due,
+                'is_overdue' => $due < $today,
+                'time' => $tTime,
+                'can_operate' => $canOpMaint,
+                'can_timer' => $canOpMaint && !$isAdminKind,
+                'done_label' => ($isAdminKind && (int) ($row['is_recurring'] ?? 0) === 1) ? 'Rinnova' : domo_t('dashboard.btn_quick_done', 'Spunta'),
+                'href' => $maintHref,
+            ];
+            $addCalPreview($due, 'maintenance', $isAdminKind ? 'Scadenze' : 'Manutenzioni', (string) $row['title'], $maintHref, $tTime);
+        } elseif ($daysLeft <= $remind) {
+            $upcomingDeadlines[] = [
+                'id' => $tid,
+                'title' => (string) $row['title'],
+                'category' => (string) ($row['category'] ?? ''),
+                'item_kind' => $kind,
+                'reference_code' => (string) ($row['reference_code'] ?? ''),
+                'vendor_contact' => (string) ($row['vendor_contact'] ?? ''),
+                'estimated_cost' => $row['estimated_cost'] !== null ? (float) $row['estimated_cost'] : null,
+                'due_date' => $due,
+                'days_left' => $daysLeft,
+                'href' => domo_url('index.php?page=maintenance&status=notice' . ($isAdminKind ? '&kind=admin' : '')),
+            ];
+        }
     }
+    $upcomingDeadlines = array_slice($upcomingDeadlines, 0, 5);
 }
 
 // 5. Giardino & Piante (oggi e arretrate)
@@ -651,7 +680,46 @@ $newTaskHref = $canCleaning
             </div>
         </section>
 
-        <!-- 2. CARD "LA TUA FAMIGLIA A 4 ZAMPE" (filtrata SOLO su animali con attivita oggi > 0) -->
+        <!-- 2. CARD "SCADENZE IN AVVICINAMENTO" (solo se presenti scadenze in finestra di preavviso) -->
+        <?php if ($canMaintenance && !empty($upcomingDeadlines)): ?>
+        <section class="card ops-card ops-accent-maintenance ops-card-compact" id="cardUpcomingDeadlines">
+            <div class="ops-card-head">
+                <div class="ops-card-head-left">
+                    <span class="ops-card-icon mod-maintenance"><?= domo_icon('wrench') ?></span>
+                    <div>
+                        <h3 class="ops-card-title">Scadenze in Avvicinamento</h3>
+                        <p class="ops-card-sub"><?= count($upcomingDeadlines) === 1 ? '1 scadenza nel periodo di preavviso' : count($upcomingDeadlines) . ' scadenze nel periodo di preavviso' ?></p>
+                    </div>
+                </div>
+                <div class="ops-card-head-right">
+                    <a class="ops-mini-link" href="<?= domo_e(domo_url('index.php?page=maintenance&status=notice')) ?>">Tutte &rarr;</a>
+                </div>
+            </div>
+            <div class="ops-upcoming-deadlines">
+                <?php foreach ($upcomingDeadlines as $ud): ?>
+                    <a class="ops-deadline-row"
+                       href="<?= domo_e($ud['href']) ?>"
+                       data-search-item="<?= domo_e(mb_strtolower($ud['title'] . ' ' . $ud['category'] . ' ' . $ud['reference_code'] . ' ' . $ud['vendor_contact'] . ' scadenza garanzia bollo assicurazione')) ?>">
+                        <span class="badge <?= $ud['days_left'] <= 7 ? 'badge-warning' : 'badge-info' ?>">
+                            tra <?= (int) $ud['days_left'] ?> gg · <?= domo_e(domo_format_date($ud['due_date'])) ?>
+                        </span>
+                        <strong class="ops-deadline-title"><?= domo_e($ud['title']) ?></strong>
+                        <span class="badge <?= $ud['item_kind'] === 'admin' ? 'badge-kind-admin' : 'badge-kind-tech' ?>">
+                            <?= domo_e($ud['category']) ?>
+                        </span>
+                        <?php if ($ud['reference_code'] !== ''): ?>
+                            <span class="badge badge-neutral"><?= domo_e($ud['reference_code']) ?></span>
+                        <?php endif; ?>
+                        <?php if ($ud['estimated_cost'] !== null && $ud['estimated_cost'] > 0): ?>
+                            <span class="ops-deadline-cost">&euro; <?= domo_e(number_format($ud['estimated_cost'], 2, ',', '.')) ?></span>
+                        <?php endif; ?>
+                    </a>
+                <?php endforeach; ?>
+            </div>
+        </section>
+        <?php endif; ?>
+
+        <!-- 2b. CARD "LA TUA FAMIGLIA A 4 ZAMPE" (filtrata SOLO su animali con attivita oggi > 0) -->
         <?php if ($canPets): ?>
         <section class="card ops-card ops-accent-pets ops-card-compact" id="cardPetsFamily">
             <div class="ops-card-head">

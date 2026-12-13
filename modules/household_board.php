@@ -24,9 +24,6 @@ $requestedTab = trim((string) ($_GET['tab'] ?? 'notes'));
 if (!in_array($requestedTab, ['notes', 'checklists', 'contacts'], true)) {
     $requestedTab = 'notes';
 }
-
-$pageTitle = 'Bacheca & Rubrica';
-require DOMO_ROOT . '/includes/header.php';
 ?>
 
 <section class="stack">
@@ -307,7 +304,7 @@ require DOMO_ROOT . '/includes/header.php';
 </div>
 
 <script>
-(function () {
+document.addEventListener('DOMContentLoaded', () => {
     const canOperate = <?= $canOperate ? 'true' : 'false' ?>;
     const esc = (s) => Domo.escapeHtml(s ?? '');
     const sanitizeTel = (raw) => String(raw || '').replace(/[^\d+]/g, '');
@@ -926,7 +923,5 @@ require DOMO_ROOT . '/includes/header.php';
     });
 
     loadAll('all');
-})();
+});
 </script>
-
-<?php require DOMO_ROOT . '/includes/footer.php'; ?>

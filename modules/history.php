@@ -8,6 +8,24 @@ declare(strict_types=1);
 $canOperate = domo_can_operate('history', $currentUser);
 $isAdmin = domo_is_admin($currentUser);
 $usersList = domo_db()->query('SELECT id, username, display_name FROM users ORDER BY display_name ASC')->fetchAll();
+
+$historyDomainCatalog = [
+    'cleaning' => 'Pulizie & Casa',
+    'pets' => 'Animali',
+    'maintenance' => 'Manut. & Scadenze',
+    'garden' => 'Giardino',
+    'personal_care' => 'Cura Persona',
+    'shopping' => 'Spesa',
+    'pantry' => 'Dispensa',
+    'recipes' => 'Ricettario & Pasti',
+    'household_board' => 'Bacheca & Rubrica',
+];
+$visibleHistoryDomains = [];
+foreach ($historyDomainCatalog as $dKey => $dLabel) {
+    if (domo_can_view($dKey, $currentUser)) {
+        $visibleHistoryDomains[$dKey] = $dLabel;
+    }
+}
 ?>
 
 <section class="card">
@@ -15,14 +33,9 @@ $usersList = domo_db()->query('SELECT id, username, display_name FROM users ORDE
         <div class="toolbar-group">
             <select id="histDomain" class="select-inline">
                 <option value="">Tutti i moduli</option>
-                <option value="cleaning">Pulizie</option>
-                <option value="pets">Animali</option>
-                <option value="maintenance">Manutenzioni</option>
-                <option value="garden">Giardino</option>
-                <option value="personal_care">Cura Persona</option>
-                <option value="shopping">Spesa</option>
-                <option value="pantry">Dispensa</option>
-                <option value="recipes">Ricettario &amp; Pasti</option>
+                <?php foreach ($visibleHistoryDomains as $dKey => $dLabel): ?>
+                    <option value="<?= domo_e($dKey) ?>"><?= domo_e($dLabel) ?></option>
+                <?php endforeach; ?>
             </select>
             <select id="histUser" class="select-inline">
                 <option value="0">Tutti gli utenti</option>
@@ -75,13 +88,9 @@ $usersList = domo_db()->query('SELECT id, username, display_name FROM users ORDE
             <div class="field">
                 <label for="hl_domain">Modulo</label>
                 <select id="hl_domain" name="domain">
-                    <option value="cleaning">Pulizie</option>
-                    <option value="maintenance">Manutenzioni</option>
-                    <option value="pets">Animali</option>
-                    <option value="garden">Giardino</option>
-                    <option value="personal_care">Cura Persona</option>
-                    <option value="shopping">Spesa</option>
-                    <option value="pantry">Dispensa</option>
+                    <?php foreach ($visibleHistoryDomains as $dKey => $dLabel): ?>
+                        <option value="<?= domo_e($dKey) ?>"><?= domo_e($dLabel) ?></option>
+                    <?php endforeach; ?>
                 </select>
             </div>
             <div class="field">
@@ -120,6 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
         shopping: ['Spesa', 'badge-mod-shopping'],
         pantry: ['Dispensa', 'badge-mod-pantry'],
         recipes: ['Ricettario', 'badge-mod-recipes'],
+        household_board: ['Bacheca & Rubrica', 'badge-mod-household-board'],
     };
 
     function esc(s) {

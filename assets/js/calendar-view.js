@@ -31,7 +31,7 @@
             color: '#d97706',
         },
         maintenance: {
-            label: 'Manutenzioni',
+            label: 'Manut. & Scadenze',
             icon: '🔧',
             svg: '<svg class="dcal-dom-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4l-6 6a2 2 0 1 0 2.8 2.8l6-6a4 4 0 0 0 5.4-5.4l-2.2 2.2-2.8-2.8 2.2-2.2z"/></svg>',
             color: '#0f766e',

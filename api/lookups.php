@@ -63,6 +63,11 @@ function domo_lookup_usage_count(PDO $pdo, string $domain, string $label): int
         $s1 = $pdo->prepare('SELECT COUNT(*) FROM personal_care_schedules WHERE care_type = :lbl');
         $s1->execute([':lbl' => $label]);
         $count = (int) $s1->fetchColumn();
+    } elseif ($domain === 'deadline_category') {
+        domo_ensure_deadlines_schema($pdo);
+        $s1 = $pdo->prepare('SELECT COUNT(*) FROM maintenance_items WHERE category = :lbl');
+        $s1->execute([':lbl' => $label]);
+        $count = (int) $s1->fetchColumn();
     }
 
     return $count;
@@ -95,6 +100,9 @@ function domo_lookup_propagate_rename(PDO $pdo, string $domain, string $oldLabel
     } elseif ($domain === 'personal_care_type') {
         domo_ensure_personal_care_schema($pdo);
         $pdo->prepare('UPDATE personal_care_schedules SET care_type = :n WHERE care_type = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
+    } elseif ($domain === 'deadline_category') {
+        domo_ensure_deadlines_schema($pdo);
+        $pdo->prepare('UPDATE maintenance_items SET category = :n WHERE category = :o')->execute([':n' => $newLabel, ':o' => $oldLabel]);
     }
 }
 

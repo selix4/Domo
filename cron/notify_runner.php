@@ -482,7 +482,10 @@ $userRows = $usersStmt->fetchAll();
 $pantryRows = $pdo->query('SELECT * FROM pantry_items')->fetchAll();
 $cleaningRows = $pdo->query('SELECT * FROM cleaning_tasks WHERE is_active = 1')->fetchAll();
 $maintRows = domo_is_house_module_enabled('maintenance')
-    ? $pdo->query("SELECT * FROM maintenance_items WHERE status = 'pending'")->fetchAll()
+    ? (function () use ($pdo): array {
+        domo_ensure_deadlines_schema($pdo);
+        return $pdo->query("SELECT * FROM maintenance_items WHERE status = 'pending'")->fetchAll();
+    })()
     : [];
 $petRows = domo_is_house_module_enabled('pets')
     ? $pdo->query(
@@ -599,22 +602,43 @@ foreach ($userRows as $row) {
         }
     }
 
-    // 3. Manutenzioni casa
+    // 3. Manutenzioni casa & Scadenze amministrative / veicoli / garanzie
     if ((int) $row['notify_maintenance'] === 1 && domo_can_view('maintenance', $userObj)) {
+        $todayTsCron = strtotime($today) ?: time();
+        $soonAdminLimit = date('Y-m-d', strtotime('+3 days'));
         foreach ($maintRows as $m) {
             $remind = max(0, (int) $m['remind_days_before']);
             $thresholdDate = date('Y-m-d', strtotime("+{$remind} days"));
             $dueDate = (string) $m['due_date'];
             $dueTime = domo_normalize_time($m['due_time'] !== null ? (string) $m['due_time'] : null);
             if ($dueDate <= $thresholdDate && domo_is_time_ready_for_today($dueDate, $dueTime, $remind, $today, $nowTime)) {
+                $mKind = domo_normalize_deadline_kind((string) ($m['item_kind'] ?? ''), (string) ($m['category'] ?? ''));
+                $isAdminKind = ($mKind === 'admin');
+                $dLeft = (int) round(((strtotime($dueDate) ?: $todayTsCron) - $todayTsCron) / 86400);
+                $countdownTxt = $dLeft < 0
+                    ? ('Scaduta da ' . abs($dLeft) . ' gg')
+                    : ($dLeft === 0 ? 'Scade oggi' : ('Scade tra ' . $dLeft . ' gg'));
+                $msgParts = [
+                    $countdownTxt . ' (' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : '') . ')',
+                    'Categoria: ' . $m['category'],
+                ];
+                if (!empty($m['reference_code'])) {
+                    $msgParts[] = 'Rif.: ' . $m['reference_code'];
+                }
+                if (!empty($m['vendor_contact'])) {
+                    $msgParts[] = ($isAdminKind ? 'Fornitore: ' : 'Tecnico: ') . $m['vendor_contact'];
+                }
+                if ($m['estimated_cost'] !== null && (float) $m['estimated_cost'] > 0) {
+                    $msgParts[] = 'Stima: € ' . number_format((float) $m['estimated_cost'], 2, ',', '.');
+                }
                 $events[] = [
                     'domain' => 'maintenance',
                     'ref_id' => (int) $m['id'],
                     'key' => 'maint:' . $m['id'] . ':' . $dueDate . ($dueTime ? ':' . $dueTime : ''),
-                    'title' => 'Manutenzione casa: ' . $m['title'],
-                    'message' => 'Categoria: ' . $m['category'] . ' · Scadenza: ' . domo_format_date($dueDate) . ($dueTime ? ' · Ore ' . $dueTime : ''),
-                    'priority' => ($dueDate < $today) ? 'urgent' : 'normal',
-                    'url' => './index.php?page=maintenance',
+                    'title' => ($isAdminKind ? 'Scadenza amministrativa: ' : 'Manutenzione casa: ') . $m['title'],
+                    'message' => implode(' · ', $msgParts),
+                    'priority' => ($dueDate < $today || ($isAdminKind && $dueDate <= $soonAdminLimit)) ? 'urgent' : 'normal',
+                    'url' => './index.php?page=maintenance' . ($isAdminKind ? '&kind=admin' : ''),
                 ];
             }
         }

@@ -266,6 +266,38 @@ declare(strict_types=1);
             </p>
         </div>
     </details>
+
+    <!-- 10. Panoramica Domo v1.0 & Aggiornamento sicuro -->
+    <details class="help-accordion" id="novita-v1">
+        <summary>
+            <span>Panoramica completa Domo v1.0 e guida all'aggiornamento</span>
+            <span class="badge badge-success">Release v1.0</span>
+        </summary>
+        <div class="help-accordion-body">
+            <p>
+                <strong>Domo v1.0</strong> riunisce tutti i moduli operativi della casa in una singola PWA senza dipendenze esterne, compatibile con <strong>MySQL 8 / MariaDB (Aruba)</strong> e <strong>SQLite 3</strong>:
+            </p>
+            <ul>
+                <li><strong>Dashboard &amp; Calendario Unificato:</strong> plancia giornaliera compatta, calendario a 5 viste stile Google Calendar (Giorno, 3 Giorni, Settimana, Feriale, Mese) con Drag &amp; Drop, serie ricorrenti e modifica/eliminazione granulare (<em>Solo questa</em>, <em>Questa e successive</em>, <em>Tutta la serie</em>).</li>
+                <li><strong>Lista Spesa Offline, Dispensa &amp; Scanner "Modalita Cassa":</strong> moltiplicatori rapidi <code>1×–6×</code>, conferma quantita con Invio, scansione continua e mappatura automatica <em>Reparto Spesa → Ubicazione Dispensa</em> configurabile in <em>Impostazioni → La Mia Casa</em>.</li>
+                <li><strong>Pulizie &amp; Attivita Casa + Timer Smart Countdown:</strong> pulizie stanze, lavatrice, stendere, asciugatrice e differenziata con orario opzionale, cronometro/countdown basato sui tempi storici reali, overtime <code>+00:00</code> e pianificatore AI <em>"Ho N minuti"</em>.</li>
+                <li><strong>Manutenzioni &amp; Scadenze Amministrative / Veicoli / Garanzie:</strong> filtro separato tra interventi tecnici casa e scadenze amministrative (bollo, assicurazione, revisione auto, utenze, contratti, garanzie) con targa/matricola, importo stimato opzionale, preavviso configurabile (30/15/7/1 gg), allegati PDF/foto protetti e <code>VALARM</code> nel feed <code>.ics</code>.</li>
+                <li><strong>Ricettario &amp; Pianificatore Pasti:</strong> verifica ingredienti contro la Dispensa, invio mancanti in Lista Spesa, scarico Dispensa in 1 clic, importazione dal Menu AI e pasti giornalieri in Dashboard/Calendario.</li>
+                <li><strong>Cura della Persona (Privacy Granulare):</strong> terapie, farmaci, visite ed esami privati di default (<code>is_private = 1</code>, invisibili anche agli admin), delega caregiver opzionale, collegamento scorte armadietto farmaci e modalita discreta sulla schermata di blocco.</li>
+                <li><strong>Bacheca Famiglia, Checklist &amp; Rubrica Casa:</strong> note condivise fissabili in Dashboard, liste riutilizzabili con pulsante <em>Resetta spunte</em> e rubrica contatti utili/emergenza con link rapidi <code>tel:</code> e allegati protetti.</li>
+                <li><strong>Moduli Attivi della Casa:</strong> l'amministratore puo nascondere i moduli opzionali non pertinenti (Giardino, Animali, Manutenzioni/Scadenze, Cura Persona, Ricettario, Bacheca) da <em>Impostazioni → La Mia Casa</em> senza perdere alcun dato.</li>
+            </ul>
+            <div class="lookup-result stack-sm" style="margin-top:0.5rem;">
+                <strong>Passaggi consigliati per aggiornare Domo (Aruba / MySQL / SQLite):</strong>
+                <ol>
+                    <li>Esegui un backup preventivo da <em>Impostazioni → Sistema &amp; Backup → Scarica Backup JSON completo</em> (i backup escludono automaticamente API key AI e token/segreti notifiche).</li>
+                    <li>Carica i file aggiornati (o esegui <code>git push</code> con il workflow Aruba), preservando sempre <code>config/config.php</code>, <code>data/</code> e <code>uploads/</code>.</li>
+                    <li>Apri <em>Impostazioni → Sistema &amp; Backup → Migrazioni Database</em> e clicca <strong>Applica migrazioni in sospeso</strong> (tutti i moduli includono anche auto-allineamento sicuro a runtime).</li>
+                    <li>Ricarica l'app una volta su desktop e smartphone per attivare l'ultima cache del Service Worker PWA.</li>
+                </ol>
+            </div>
+        </div>
+    </details>
 </div>
 
 <?php if (domo_donation_url() !== ''): ?>

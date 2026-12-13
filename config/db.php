@@ -204,6 +204,12 @@ function domo_ensure_is_demo_columns(PDO $pdo, ?string $driver = null): void
         'pets',
         'pet_care_schedules',
         'garden_tasks',
+        'personal_care_schedules',
+        'recipes',
+        'meal_plan_entries',
+        'household_notes',
+        'reusable_checklists',
+        'household_contacts',
         'operational_history',
     ];
 

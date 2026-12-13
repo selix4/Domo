@@ -1,23 +1,30 @@
-# Domo — Organizzazione Domestica & Vita Quotidiana (Self-Hosted PWA)
+# Domo v1.0 — Organizzazione Domestica & Vita Quotidiana (Self-Hosted PWA)
 
-**Domo** è una web app / PWA open source, leggera e senza dipendenze esterne (zero Composer, zero CDN, zero build step) progettata per organizzare la vita domestica di tutta la famiglia: **spesa condivisa offline**, **dispensa con scadenze e riordino automatico**, **scansione barcode EAN e ricerca prodotti online**, **pulizie ricorrenti**, **manutenzioni casa con allegati protetti**, **animali domestici**, **giardino**, **notifiche multi-canale**, **temi modulari** e **Assistente AI opzionale (BYOK)**.
+**Domo v1.0** è una web app / PWA open source, leggera e senza dipendenze esterne (zero Composer, zero CDN, zero build step, CSP rigorosa `'self'`) progettata per organizzare tutta la vita domestica della famiglia su **desktop e smartphone**.
 
-Funziona nativamente su **hosting condiviso Linux (Aruba, cPanel, Plesk)**, **VPS Apache/Nginx**, **PC locale (SQLite)** o **Docker**.
+Funziona nativamente su **hosting condiviso Linux (Aruba, cPanel, Plesk)**, **VPS Apache/Nginx**, **PC locale (SQLite 3)** o **Docker**, con piena parità tra **MySQL 8 / MariaDB** e **SQLite 3**.
 
 ---
 
-## Funzionalità Principali
+## Panoramica Moduli (Release v1.0)
 
-- **Lista Spesa & Modalità Supermercato Offline (PWA)**: raggruppata per reparti configurabili, con Service Worker e coda offline automatica (`offline-queue.js`) per spuntare i prodotti anche senza campo al supermercato.
-- **Catalogo Prodotti, Barcode EAN & Ricerca per Nome/Marca**: lettore fotocamera 100% locale (zero CDN) + ricerca immediata sul catalogo privato e su **Open Food Facts / Open Products Facts** con miniature proxy CSP-safe e importazione in 1 clic.
-- **Dispensa, Scadenze & Soglie Minime**: monitora frigorifero, freezer, dispensa e ripostiglio; avvisa prima della scadenza e aggiunge automaticamente in lista spesa i prodotti sotto soglia.
-- **La Mia Casa 100% Configurabile (`lookup_options`)**: nessuna lista rigida nel codice — stanze, reparti spesa, ubicazioni dispensa e tipi di cura animali sono personalizzabili, riordinabili e aggiungibili al volo con il pulsante `+`.
-- **Pulizie, Manutenzioni Casa, Animali & Giardino**: turni ricorrenti, scadenze impianti con allegati protetti (`uploads/` non accessibile direttamente), schede animali con vaccini/terapie/scorte, lavori stagionali del giardino e storico operativo.
-- **Utenti & Permessi Granulari (RBAC)**: ruoli `admin`, `standard` e `limited` (con permessi modulo per modulo `none` / `view` / `operate`).
-- **Notifiche Multi-Canale & Calendario `.ics`**: Email (PHP `mail()` o SMTP), Telegram Bot, Web Push PWA, WhatsApp e feed iCalendar privato compatibile con Google Calendar, Apple Calendar e Outlook.
-- **Assistente AI Opzionale (BYOK & Context-Aware)**: funziona al 100% anche senza AI; se l'utente inserisce la propria chiave (Google Gemini, OpenAI, Anthropic o endpoint HTTPS compatibile, cifrata **AES-256-CBC**), genera piani pulizie calibrati sulle stanze e gli animali reali del DB, menu settimanali anti-spreco, controlli stagionali e briefing giornalieri.
-- **Architettura a Temi Modulari & Customizer Live**: 4 temi inclusi (`nordic-light`, `deep-marine`, `forest-botanical`, `warm-terracotta`), Customizer colori/bordi/densità ed export/import `.zip` sicuro.
-- **Sicurezza Enterprise-Ready**: PDO Prepared Statements, token CSRF, anti-brute-force sul login (`login_attempts`, 5 tentativi / 15 min), CSP rigorosa `'self'`, protezione SSRF, verifica certificati SSL centralizzata (`domo_curl_exec`) e Security Self-Check integrato.
+- **Plancia Operativa Dashboard**: attività odierne in ordine cronologico con timer e spunta AJAX, *Scadenze in Avvicinamento* (nel periodo di preavviso), widget *Famiglia a 4 zampe* filtrato sugli animali con attività da fare oggi, *Pasti di Oggi*, note fissate della *Bacheca Famiglia*, *Calendario di Oggi*, *Briefing Domestico AI* e *Spesa & Dispensa*.
+- **Calendario Unificato stile Google Calendar**: 5 viste (*Giorno*, *3 Giorni*, *Settimana*, *Settimana Feriale*, *Mese*), **Drag & Drop** giorno/ora (desktop + touch/swipe mobile), resize durata, serie ricorrenti con finestra 90 giorni e modifica/eliminazione granulare (*Solo questa occorrenza*, *Questa e le successive*, *Tutta la serie*).
+- **Lista Spesa Offline (PWA), Dispensa & Scanner Barcode "Modalità Cassa"**:
+  - Modalità supermercato offline con coda automatica (`offline-queue.js`).
+  - Scanner EAN 100% locale (fotocamera + lettori USB/Bluetooth) con moltiplicatori `1×–6×`, conferma quantità rapida con `Invio` e scansione continua.
+  - Ricerca prodotti sul catalogo privato e su **Open Food Facts / Open Products Facts** con miniature proxy CSP-safe.
+  - **Mappatura configurabile Reparto Spesa → Ubicazione Dispensa** (*Impostazioni → La Mia Casa*), scadenze e riordino automatico sotto soglia.
+- **Pulizie & Attività Casa + Timer Smart Countdown**: gestisce sia le pulizie per stanza sia le faccende ricorrenti (*lavatrice*, *stendere*, *asciugatrice*, *differenziata*) con orario opzionale, cronometro/countdown automatico basato sui tempi storici reali, conteggio tempo extra (`+00:00`), avviso acustico locale opzionale e ottimizzatore AI **"Ho N minuti"**.
+- **Manutenzioni Casa & Scadenze Amministrative, Veicoli & Garanzie**: filtri dedicati tra *Tecniche casa* (caldaia, filtri, impianti) e *Amministrative / Veicoli / Garanzie* (bollo, assicurazione, revisione auto, utenze, contratti, garanzie elettrodomestici) con riferimento/targa/matricola, importo stimato opzionale (`€`), preset preavviso (`30 / 15 / 7 / 1 gg`), allegati protetti (polizze, ricevute, scontrini PDF/foto) e `VALARM` nel feed `.ics`.
+- **Ricettario & Pianificatore Pasti**: archivio ricette con scala porzioni, confronto automatico con le giacenze in Dispensa (*Disponibile / Parziale / Mancante*), invio ingredienti mancanti in Lista Spesa, scarico Dispensa in 1 clic, importazione dal *Menu AI anti-spreco* e piano pasti settimanale integrato in Dashboard e Calendario.
+- **Animali Domestici**: schede con avatar (foto caricata o icone preset), vaccini, visite, terapie, autonomia scorte, allegati protetti e badge contatore attività in Dashboard.
+- **Cura della Persona (Privacy Granulare)**: terapie, farmaci, integratori, visite mediche, analisi e benessere **privati di default** (`is_private = 1`, invisibili agli altri familiari inclusi gli admin), condivisione esplicita per singola voce, delega caregiver opzionale, scarico dosi dall'armadietto farmaci in Dispensa, allegati protetti e *modalità discreta su schermata di blocco*.
+- **Bacheca Famiglia, Liste Riutilizzabili & Rubrica Casa**: post-it/note condivise con colore, tag, scadenza e fissaggio in Dashboard; checklist ripetibili (*Partenza weekend*, *Chiusura casa vacanza*, *Preparazione ospiti*, *Pronto soccorso*) con pulsante **Resetta spunte**; rubrica contatti utili ed emergenze con link rapidi `tel:` / `mailto:` e allegati protetti.
+- **Moduli Attivi della Casa, RBAC & La Mia Casa (`lookup_options`)**: l'admin può attivare/nascondere i moduli opzionali (Giardino, Animali, Manutenzioni/Scadenze, Cura Persona, Ricettario, Bacheca) senza perdere dati; ruoli `admin`, `standard`, `limited` (permessi granulari `none` / `view` / `operate`); invito familiari 1-clic e importazione di massa CSV/Excel.
+- **Notifiche Multi-Canale, Web Push Interattive & Feed `.ics`**: Email (PHP `mail()` / SMTP), Telegram Bot, WhatsApp e Web Push con vibrazione, badge icona app e azioni rapide *Segna fatto* / *Rimanda 30 min* firmate HMAC; feed iCalendar privato per Google Calendar, Apple Calendar e Outlook.
+- **5 Temi Modulari & Customizer Live**: `mint-breeze`, `warm-terracotta`, `nordic-light`, `deep-marine`, `forest-botanical` con accenti semantici distinti per ogni modulo, personalizzazione live ed export/import `.zip`.
+- **Assistente AI Opzionale (BYOK & Context-Aware)**: funziona al 100% senza AI; se attivata con chiave personale o condivisa (Gemini, OpenAI, Anthropic o endpoint HTTPS compatibile, cifrata **AES-256-CBC**), supporta *Briefing Domestico*, *Ho N minuti*, *Piano Pulizie*, *Menu Anti-Spreco*, *Controlli Stagionali*, *Scheda Pre-Visita* e *Autonomia Scorte*.
 
 ---
 
@@ -36,17 +43,14 @@ Funziona nativamente su **hosting condiviso Linux (Aruba, cPanel, Plesk)**, **VP
 
 ### 1. Hosting Condiviso Linux (Aruba, cPanel, Plesk)
 
-> **Deploy automatico da GitHub su Aruba (consigliato):** se vuoi aggiornare automaticamente Domo sul tuo spazio Aruba ad ogni `git push` senza usare client FTP manuali e senza toccare `config.php`, `data/` e `uploads/`, segui la guida dedicata **[docs/DEPLOY_ARUBA_GITHUB.md](docs/DEPLOY_ARUBA_GITHUB.md)** (usa il workflow già pronto `.github/workflows/deploy-aruba.yml`).
+> **Deploy automatico da GitHub su Aruba (consigliato):** usa il workflow `.github/workflows/deploy-aruba.yml` seguendo **[docs/DEPLOY_ARUBA_GITHUB.md](docs/DEPLOY_ARUBA_GITHUB.md)**. Esclude automaticamente `config/config.php`, `config/install.lock`, `data/`, `uploads/` e `backups/`.
 
-1. Scarica o clona il repository e carica tutti i file nella cartella desiderata del tuo spazio web (es. `/domo` oppure nella root del dominio) via FTP/SFTP (oppure attiva il deploy automatico GitHub Actions qui sopra).
-2. Verifica che le cartelle `config/`, `data/` e `uploads/` siano scrivibili (`750` o `755`).
-3. Crea un database MySQL dal pannello del tuo hosting (su Aruba ricevi host `31.11.39.xxx`, nome DB, utente e password) — *oppure scegli **SQLite** nel wizard per partire senza server MySQL*.
-4. Apri nel browser `https://tuodominio.it/domo/install.php`:
-   - Scegli il motore database (**SQLite** oppure **MySQL / MariaDB**).
-   - Facoltativamente, spunta **"Popola Domo con dati demo di esempio"** per esplorare subito l'app (potrai rimuovere i soli dati demo con 1 clic da *Impostazioni → Sistema*).
-   - Crea l'account amministratore iniziale e completa l'installazione.
-5. Al termine, `install.php` genera `config/config.php` con chiavi casuali sicure e si blocca automaticamente creando `config/install.lock` (in produzione puoi comunque eliminare `install.php`).
-6. In `.htaccess` decommenta il redirect HTTPS se il dominio ha un certificato SSL attivo.
+1. Carica i file nella cartella del tuo spazio web (es. `/domo` o root del dominio) via FTP/SFTP o GitHub Actions.
+2. Verifica che `config/`, `data/` e `uploads/` siano scrivibili (`750` o `755`).
+3. Crea un database MySQL dal pannello hosting (oppure scegli **SQLite** nel wizard).
+4. Apri `https://tuodominio.it/domo/install.php`, seleziona il database, scegli opzionalmente **"Popola Domo con dati demo di esempio"** e crea l'account `admin`.
+5. Al termine `install.php` crea `config/config.php` e `config/install.lock` (in produzione puoi rimuovere `install.php`).
+6. In `.htaccess` abilita il redirect HTTPS se hai SSL attivo.
 
 ### 2. Server Linux / VPS (Apache o Nginx)
 
@@ -57,10 +61,9 @@ cd /var/www/domo
 chown -R www-data:www-data config data uploads
 chmod 750 config data uploads
 ```
-Assicurati che il VirtualHost abbia `AllowOverride All` sulla root di Domo, quindi apri `https://tuodominio.it/install.php`.
+Assicurati che il VirtualHost abbia `AllowOverride All`, quindi apri `https://tuodominio.it/install.php`.
 
 #### Nginx + PHP-FPM
-Poiché Nginx non legge i file `.htaccess`, aggiungi queste regole di protezione al tuo blocco `server {}`:
 ```nginx
 location ~ ^/(config|data|uploads|sql|backups|cron)/ {
     deny all;
@@ -74,79 +77,63 @@ location ~ \.php$ {
     fastcgi_pass unix:/run/php/php8.3-fpm.sock;
 }
 ```
-Poi apri `https://tuodominio.it/install.php`.
 
-### 3. Avvio Locale Rapido (Windows / macOS / Linux con SQLite)
+### 3. Avvio Locale Rapido (SQLite 3)
 
-Nessun server MySQL necessario! Con PHP 8.1+ installato:
 ```bash
 php -S localhost:8080
 ```
-*(Su Windows senza `php.ini` configurato, avvia con `php -d extension_dir="%PHPDIR%ext" -d extension=pdo_sqlite -d extension=mbstring -d extension=curl -d extension=openssl -S localhost:8080` e salva opzionalmente il bundle CA Mozilla in `config/cacert.pem` per le chiamate HTTPS esterne.)*
-
-Apri `http://localhost:8080/install.php`, seleziona **SQLite 3** e sei subito operativo.
+*(Su Windows, salva opzionalmente il bundle CA Mozilla in `config/cacert.pem` per le chiamate HTTPS esterne.)* Apri `http://localhost:8080/install.php` e scegli **SQLite 3**.
 
 ### 4. Docker / Docker Compose (Opzionale)
 
 ```bash
 docker compose up -d --build
 ```
-Apri `http://localhost:8080/install.php`. I volumi persistenti sono mappati automaticamente su `./config`, `./data`, `./uploads` e `./backups`. Se preferisci MariaDB al posto di SQLite, decommenta il servizio `db` in `docker-compose.yml`.
+Apri `http://localhost:8080/install.php`. I volumi persistenti sono mappati su `./config`, `./data`, `./uploads` e `./backups`.
+
+---
+
+## Aggiornamento a Domo v1.0 (Aruba / MySQL / SQLite)
+
+1. **Backup preventivo:** accedi come `admin` → *Impostazioni → Sistema & Backup* → **Scarica Backup JSON completo** (e/o Dump SQL). Per sicurezza, i backup escludono automaticamente API key AI, chiavi private VAPID e token/segreti di notifica.
+2. **Aggiornamento file:** carica i nuovi file via FTP/Git/GitHub Actions preservando `config/config.php`, `config/install.lock`, `data/` e `uploads/`.
+3. **Migrazioni database (`sql/migrations/001`..`015`):** apri *Impostazioni → Sistema & Backup → Migrazioni Database* e premi **Applica migrazioni in sospeso**. Il runner `migrate.php` adatta automaticamente la sintassi sia a MySQL 8/MariaDB sia a SQLite 3 (in aggiunta, i moduli eseguono verifiche idempotenti a runtime).
+4. **Aggiornamento PWA:** ricarica la pagina su desktop e smartphone per attivare il Service Worker aggiornato (`domo-static-v36`).
 
 ---
 
 ## Configurazione Cron Job (Notifiche Automatiche)
 
-Per inviare gli alert giornalieri (scadenze dispensa, pulizie, manutenzioni, vaccini animali e giardino) configura un Cron Job ogni ora (o 2 volte al giorno):
+Configura un Cron Job ogni ora (o 2 volte al giorno) per inviare promemoria e scadenze nel periodo di preavviso:
 
 - **Via CLI (VPS / Aruba Cron CLI)**:
-  ```bash
-  0 8,18 * * * php /percorso/assoluto/domo/cron/notify_runner.php
+  ```
+  0 * * * * php /percorso/assoluto/domo/cron/notify_runner.php
   ```
 - **Via URL HTTP protetto (Aruba Pannello Cron / cron esterno)**:
   ```
   https://tuodominio.it/domo/cron/notify_runner.php?key=<security.cron_secret>
   ```
-  *(Trovi l'URL esatto già pronto da copiare in **Impostazioni → Sistema & Backup**.)*
+  *(URL pronto da copiare in **Impostazioni → Sistema & Backup**.)*
 
 ---
 
 ## Gestione Dati Demo & Modalità Demo Pubblica (`DEMO_MODE`)
 
-### Dati Demo su installazione personale
-- Durante l'installazione (`install.php`) puoi scegliere se popolare Domo con un set completo di dati italiani di esempio (marcati con `is_demo = 1`).
-- In **Impostazioni → Sistema → Gestione Dati Demo** (solo admin) puoi in qualsiasi momento **caricare i dati demo** o **rimuovere solo i dati demo (`is_demo = 1`)** senza toccare utenti né dati reali inseriti.
-
-### Ospitare una Demo Pubblica con Auto-Reset
-Per pubblicare una demo aperta sul tuo dominio:
-1. Imposta in `config/config.php`:
-   ```php
-   'demo_mode' => true,
-   'demo_reset_hours' => 6,
-   'donation_url' => 'https://ko-fi.com/tuo-profilo', // opzionale
-   ```
-2. `login.php` mostrerà automaticamente i pulsanti 1-clic **"Entra come Admin Demo"** e **"Entra come Familiare Demo"**, apparirà la barra informativa in alto e verranno bloccate le modifiche critiche (utenti/password, chiavi AI, notifiche, upload, import backup/temi).
-3. Pianifica il ripristino automatico ogni 6 ore con `cron/demo_reset.php`:
-   ```bash
-   0 */6 * * * php /percorso/assoluto/domo/cron/demo_reset.php
-   ```
-   *(Oppure via HTTP: `https://demo.tuodominio.it/cron/demo_reset.php?key=<security.cron_secret>`.)*
+- **Su installazione personale**: in *Impostazioni → Sistema → Gestione Dati Demo* (solo admin) puoi caricare o rimuovere in 1 clic i soli record demo (`is_demo = 1`) di tutti i moduli v1.0 senza toccare utenti né dati reali.
+- **Demo Pubblica con Auto-Reset**: imposta `'demo_mode' => true` in `config/config.php` e pianifica `cron/demo_reset.php` ogni 6 ore (`0 */6 * * * php /percorso/domo/cron/demo_reset.php`).
 
 ---
 
-## Quick Start (English Summary)
+## Sicurezza & Privacy
 
-**Domo** is a zero-dependency, privacy-first **PHP 8.1+ PWA** for household management (offline grocery shopping, pantry expiry tracking, barcode & Open Food Facts search, recurring chores, home maintenance with protected attachments, pets, garden, multi-channel notifications, modular themes, and optional BYOK AI).
-
-1. **Docker**: run `docker compose up -d --build` and open `http://localhost:8080/install.php`.
-2. **Shared Hosting / VPS / Local PHP**: upload files, ensure `config/`, `data/`, and `uploads/` are writable, and visit `/install.php`. Choose **SQLite** (instant zero-config setup) or **MySQL / MariaDB** (recommended for shared hosting and production).
-3. **Optional Demo Data**: check *"Popola Domo con dati demo"* during setup or manage demo records (`is_demo = 1`) anytime under *Settings → System*.
-4. **Public Demo Mode**: set `'demo_mode' => true` in `config/config.php` and schedule `cron/demo_reset.php`.
+- **PDO Prepared Statements** (`ATTR_EMULATE_PREPARES => false`), protezione **CSRF** su tutte le mutazioni, **CSP `'self'`** senza CDN esterni, anti-brute-force login (`login_attempts`), protezione SSRF, allegati fuori webroot diretto (`uploads/` negato da `.htaccess` e servito solo tramite `api/download.php`).
+- **Privacy Cura Persona**: le voci marcate `is_private = 1` non sono accessibili ad altri utenti (nemmeno agli amministratori) in modulo, Dashboard, Calendario, Storico Operativo, Export CSV, Notifiche Push, Feed `.ics` e Assistente AI.
+- **Backup sicuri**: chiavi AI, chiavi private VAPID e token/segreti notifiche sono automaticamente esclusi o redatti negli export JSON/SQL.
 
 ---
 
-## Supporta il Progetto & Licenza
-
-Se Domo ti aiuta a tenere organizzata la casa, puoi lasciare una stella su GitHub, contribuire con segnalazioni/PR o sostenere lo sviluppo tramite i link in `.github/FUNDING.yml` (o configurando `donation_url` in `config/config.php`).
+## Licenza
 
 Rilasciato sotto licenza **MIT** — vedi il file [LICENSE](LICENSE).

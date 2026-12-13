@@ -12,6 +12,7 @@ require_once __DIR__ . '/recurrence.php';
 require_once __DIR__ . '/personal_care.php';
 require_once __DIR__ . '/recipes.php';
 require_once __DIR__ . '/household_board.php';
+require_once __DIR__ . '/deadlines.php';
 
 /**
  * Escape sicuro per output HTML.
@@ -377,6 +378,12 @@ function domo_lookup_domains(): array
             'placeholder' => 'es. Terapie & Farmaci, Integratori, Visite, Esami, Dentista...',
             'description' => 'Categorie di terapie, integratori, visite mediche, esami e benessere nella sezione Cura Persona.',
         ],
+        'deadline_category' => [
+            'title' => 'Manutenzioni & Scadenze',
+            'singular' => 'categoria scadenza',
+            'placeholder' => 'es. Bollo / Assicurazione auto, Utenze, Garanzie, Impianti...',
+            'description' => 'Categorie configurabili per manutenzioni tecniche casa, scadenze amministrative, veicoli, utenze, contratti e garanzie.',
+        ],
     ];
 }
 
@@ -633,6 +640,8 @@ function domo_get_lookups(string $domain, bool $onlyActive = true): array
 {
     if ($domain === 'household_task_type') {
         domo_ensure_schedule_schema();
+    } elseif ($domain === 'deadline_category') {
+        domo_ensure_deadlines_schema();
     }
     $hasMapCol = domo_ensure_lookup_mapping_schema();
     $selectCols = $hasMapCol

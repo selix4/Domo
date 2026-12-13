@@ -7393,3 +7393,118 @@ body.has-active-timer .content-wrap {
         width: 100%;
     }
 }
+
+/* ============================================================================
+ * SCADENZE AMMINISTRATIVE, UTENZE, VEICOLI & GARANZIE — PROMPT 32
+ * ============================================================================ */
+.maint-kind-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.maint-notice-presets {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex-wrap: wrap;
+    margin-top: 0.3rem;
+}
+
+.maint-notice-presets .btn {
+    border: 1px solid var(--domo-border-color);
+}
+
+.maint-row-badges {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+}
+
+.maint-item-row.is-in-notice {
+    border-left: 3px solid var(--domo-warning);
+}
+
+.maint-item-row.is-overdue {
+    border-left: 3px solid var(--domo-danger);
+}
+
+.badge-kind-tech {
+    background: var(--mod-maintenance-soft);
+    color: var(--mod-maintenance);
+    border: 1px solid var(--mod-maintenance-border);
+}
+
+.badge-kind-admin {
+    background: var(--domo-warning-soft);
+    color: var(--domo-warning);
+    border: 1px solid rgba(180, 83, 9, 0.30);
+}
+
+/* Dashboard: Scadenze in Avvicinamento (finestra di preavviso) */
+.ops-accent-maintenance {
+    border-left: 4px solid var(--mod-maintenance);
+}
+
+.ops-upcoming-deadlines {
+    display: flex;
+    flex-direction: column;
+    gap: 0.42rem;
+}
+
+.ops-deadline-row {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    padding: 0.48rem 0.68rem;
+    border-radius: var(--domo-radius-sm, 10px);
+    background: var(--domo-bg-subtle);
+    border: 1px solid var(--domo-border-color);
+    color: var(--domo-text-primary);
+    text-decoration: none;
+    font-size: 0.85rem;
+    transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.ops-deadline-row:hover {
+    text-decoration: none;
+    border-color: var(--mod-maintenance-border);
+    background: var(--mod-maintenance-soft);
+}
+
+.ops-deadline-title {
+    font-weight: 700;
+    min-width: 0;
+}
+
+.ops-deadline-cost {
+    margin-left: auto;
+    font-weight: 800;
+    font-size: 0.82rem;
+    color: var(--mod-maintenance);
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .maint-kind-tabs {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.32rem;
+    }
+    .maint-kind-tabs .hb-tab-btn {
+        justify-content: center;
+        font-size: 0.76rem;
+        padding: 0.44rem 0.32rem;
+    }
+    .maint-row-actions {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+    }
+    .ops-deadline-cost {
+        margin-left: 0;
+    }
+}

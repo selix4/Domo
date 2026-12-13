@@ -50,6 +50,15 @@ $driver = domo_db_driver();
 $now = domo_now();
 
 try {
+    // Allinea tutti gli schemi PRIMA della transazione (evita implicit commit DDL su MySQL)
+    domo_ensure_schedule_schema($pdo);
+    domo_ensure_lookup_mapping_schema($pdo);
+    domo_ensure_timer_schema($pdo);
+    domo_ensure_recurrence_schema($pdo);
+    domo_ensure_personal_care_schema($pdo);
+    domo_ensure_recipes_schema($pdo);
+    domo_ensure_household_board_schema($pdo);
+    domo_ensure_deadlines_schema($pdo);
     domo_ensure_is_demo_columns($pdo, $driver);
 
     // 1. Pulisce file fisici caricati in uploads/ preservando .htaccess e .gitkeep
@@ -71,8 +80,21 @@ try {
 
     $wipeTables = [
         'attachments',
+        'webpush_pending',
+        'webpush_snoozes',
+        'active_timers',
+        'task_occurrences',
         'notification_logs',
         'login_attempts',
+        'meal_plan_entries',
+        'recipe_ingredients',
+        'recipes',
+        'reusable_checklist_items',
+        'reusable_checklists',
+        'household_notes',
+        'household_contacts',
+        'personal_care_delegations',
+        'personal_care_schedules',
         'shopping_items',
         'pantry_items',
         'pet_care_schedules',

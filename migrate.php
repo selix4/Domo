@@ -97,9 +97,11 @@ function domo_run_migration_sql(PDO $pdo, string $sql, string $driver): void
     }
 
     if ($driver === 'sqlite') {
-        // Adatta AUTO_INCREMENT -> AUTOINCREMENT e rimuove sintassi ENGINE MySQL se presente
+        // Adatta sintassi MySQL -> SQLite portabile (AUTO_INCREMENT, UNSIGNED, INSERT IGNORE, ENGINE)
         $cleanSql = preg_replace('/\bAUTO_INCREMENT\b/i', 'AUTOINCREMENT', $cleanSql) ?? $cleanSql;
+        $cleanSql = preg_replace('/\b(?:TINY|SMALL|MEDIUM|BIG)?INT(?:\(\d+\))?\s+UNSIGNED\b/i', 'INTEGER', $cleanSql) ?? $cleanSql;
         $cleanSql = preg_replace('/\bTINYINT\(\d+\)/i', 'INTEGER', $cleanSql) ?? $cleanSql;
+        $cleanSql = preg_replace('/\bINSERT\s+IGNORE\s+INTO\b/i', 'INSERT OR IGNORE INTO', $cleanSql) ?? $cleanSql;
         $cleanSql = preg_replace('/\bENGINE\s*=\s*InnoDB[^;]*/i', '', $cleanSql) ?? $cleanSql;
         $statements = preg_split('/;\s*(?:\R|$)/', $cleanSql) ?: [];
         foreach ($statements as $stmt) {
@@ -110,8 +112,11 @@ function domo_run_migration_sql(PDO $pdo, string $sql, string $driver): void
             try {
                 $pdo->exec($stmt);
             } catch (PDOException $e) {
-                // Rende idempotenti gli ALTER TABLE ADD COLUMN gia applicati dallo schema base
+                // Rende idempotenti gli ALTER TABLE ADD COLUMN e gli indici gia presenti
                 if (stripos($stmt, 'ADD COLUMN') !== false && stripos($e->getMessage(), 'duplicate column') !== false) {
+                    continue;
+                }
+                if (stripos($stmt, 'CREATE INDEX') !== false && stripos($e->getMessage(), 'already exists') !== false) {
                     continue;
                 }
                 throw $e;
@@ -120,8 +125,9 @@ function domo_run_migration_sql(PDO $pdo, string $sql, string $driver): void
         return;
     }
 
-    // Su MySQL converte INTEGER PRIMARY KEY AUTO_INCREMENT -> INT UNSIGNED AUTO_INCREMENT PRIMARY KEY
+    // Su MySQL converte INTEGER PRIMARY KEY AUTO_INCREMENT e INSERT OR IGNORE
     $cleanSql = preg_replace('/\bINTEGER\s+PRIMARY\s+KEY\s+AUTO_INCREMENT\b/i', 'INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY', $cleanSql) ?? $cleanSql;
+    $cleanSql = preg_replace('/\bINSERT\s+OR\s+IGNORE\s+INTO\b/i', 'INSERT IGNORE INTO', $cleanSql) ?? $cleanSql;
     $statements = preg_split('/;\s*(?:\R|$)/', $cleanSql) ?: [];
     foreach ($statements as $stmt) {
         $stmt = trim($stmt);
@@ -132,6 +138,9 @@ function domo_run_migration_sql(PDO $pdo, string $sql, string $driver): void
             $pdo->exec($stmt);
         } catch (PDOException $e) {
             if (stripos($stmt, 'ADD COLUMN') !== false && (stripos($e->getMessage(), 'Duplicate column') !== false || (string) $e->getCode() === '42S21')) {
+                continue;
+            }
+            if (stripos($stmt, 'CREATE INDEX') !== false && (stripos($e->getMessage(), 'Duplicate key name') !== false || (string) $e->getCode() === '42000')) {
                 continue;
             }
             throw $e;

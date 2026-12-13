@@ -43,7 +43,7 @@ $allowedPages = [
     'recipes' => ['title' => 'Ricettario & Pasti', 'file' => __DIR__ . '/modules/recipes.php'],
     'cleaning' => ['title' => 'Pulizie & Attivita Casa', 'file' => __DIR__ . '/modules/cleaning.php'],
     'calendar' => ['title' => 'Calendario', 'file' => __DIR__ . '/modules/calendar.php'],
-    'maintenance' => ['title' => 'Manutenzioni Casa', 'file' => __DIR__ . '/modules/maintenance.php'],
+    'maintenance' => ['title' => 'Manutenzioni & Scadenze', 'file' => __DIR__ . '/modules/maintenance.php'],
     'pets' => ['title' => 'Animali Domestici', 'file' => __DIR__ . '/modules/pets.php'],
     'garden' => ['title' => 'Giardino e Piante', 'file' => __DIR__ . '/modules/garden.php'],
     'personal_care' => ['title' => 'Cura Persona', 'file' => __DIR__ . '/modules/personal_care.php'],
