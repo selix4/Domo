@@ -80,6 +80,12 @@ function domo_assignable_modules(): array
             'description' => 'Terapie personali, farmaci, integratori, visite mediche, esami e benessere (privato o condiviso)',
             'page' => 'personal_care',
         ],
+        'household_board' => [
+            'label' => 'Bacheca & Rubrica',
+            'icon' => 'clipboard',
+            'description' => 'Note condivise fissabili in Dashboard, checklist riutilizzabili e contatti utili/emergenza della casa',
+            'page' => 'household_board',
+        ],
         'history' => [
             'label' => 'Storico',
             'icon' => 'clock',

@@ -27,6 +27,7 @@ function domo_attachment_module(string $entityType): ?string
         'maintenance' => 'maintenance',
         'pet', 'pet_care' => 'pets',
         'personal_care' => 'personal_care',
+        'household_contact' => 'household_board',
         default => null,
     };
 }

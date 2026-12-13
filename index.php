@@ -47,6 +47,7 @@ $allowedPages = [
     'pets' => ['title' => 'Animali Domestici', 'file' => __DIR__ . '/modules/pets.php'],
     'garden' => ['title' => 'Giardino e Piante', 'file' => __DIR__ . '/modules/garden.php'],
     'personal_care' => ['title' => 'Cura Persona', 'file' => __DIR__ . '/modules/personal_care.php'],
+    'household_board' => ['title' => 'Bacheca & Rubrica Casa', 'file' => __DIR__ . '/modules/household_board.php'],
     'history' => ['title' => 'Storico Operativo', 'file' => __DIR__ . '/modules/history.php'],
     'users' => ['title' => 'Gestione Utenti', 'file' => __DIR__ . '/modules/users.php'],
     'settings' => ['title' => 'Impostazioni', 'file' => __DIR__ . '/modules/settings.php'],
