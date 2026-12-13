@@ -149,24 +149,7 @@ function domo_ps_guess_category(string $rawText, bool $isFood): string
 
 function domo_ps_guess_location(string $category, bool $isFood): string
 {
-    $activeLocs = domo_lookup_labels('pantry_location', true);
-    $catLow = mb_strtolower($category);
-
-    $want = 'Dispensa cucina';
-    if (str_contains($catLow, 'lattic') || str_contains($catLow, 'frigo') || str_contains($catLow, 'ortofrutt') || str_contains($catLow, 'carne') || str_contains($catLow, 'pesce')) {
-        $want = 'Frigorifero';
-    } elseif (str_contains($catLow, 'surgelat')) {
-        $want = 'Freezer';
-    } elseif (str_contains($catLow, 'detersiv') || str_contains($catLow, 'puliz') || str_contains($catLow, 'igiene') || str_contains($catLow, 'persona') || !$isFood) {
-        $want = 'Ripostiglio';
-    }
-
-    foreach ($activeLocs as $loc) {
-        if (mb_strtolower($loc) === mb_strtolower($want) || str_contains(mb_strtolower($loc), mb_strtolower(explode(' ', $want)[0]))) {
-            return $loc;
-        }
-    }
-    return $activeLocs[0] ?? 'Dispensa cucina';
+    return domo_resolve_pantry_location(null, null, $category, $isFood);
 }
 
 // ----------------------------------------------------------------------------
@@ -448,7 +431,13 @@ if ($method === 'POST') {
     $isFood = (int) ($data['is_food'] ?? 1) === 1 ? 1 : 0;
     $unit = trim((string) ($data['default_unit'] ?? 'pz')) ?: 'pz';
     $minThreshold = max(0.0, (float) ($data['default_min_threshold'] ?? 1));
-    $location = trim((string) ($data['default_location'] ?? '')) ?: domo_lookup_default_label('pantry_location', 'Dispensa cucina');
+    $location = domo_resolve_pantry_location(
+        trim((string) ($data['default_location'] ?? '')) ?: null,
+        null,
+        $category,
+        $isFood === 1,
+        $pdo
+    );
     $source = (string) ($data['lookup_source'] ?? 'openfoodfacts');
     if (!in_array($source, ['local', 'openfoodfacts', 'openproductsfacts', 'upcitemdb', 'manual'], true)) {
         $source = 'openfoodfacts';
